@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.data/
+.env
+.env.*
+!.env.example
+*.sqlite*
+coverage/
+.DS_Store
+context-log.md
+.context/
+.conductor/
+release/
+website/downloads/
+website/prototype.png
+.gstack/

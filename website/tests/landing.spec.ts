@@ -1,0 +1,1107 @@
+import { expect, test, type Page } from "@playwright/test";
+
+type EntranceWindow = Window & {
+  entrance: { states: string[]; split: number; animations: number };
+  headingSplit: number;
+};
+
+/** Open a page and wait until the first-load entrance has settled. */
+async function visit(page: Page, path = "/") {
+  await page.goto(path);
+  await page.waitForFunction(() => {
+    const state = document.documentElement.dataset.entrance;
+    return state === undefined || state === "done";
+  });
+}
+
+test("page hydrates cleanly and every section has a readable heading", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  await visit(page, "/");
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /Assign a task.*Review the changes/ }),
+  ).toBeVisible();
+  const sections = page.locator("main > section");
+  await expect(sections).toHaveCount(9);
+  for (const section of await sections.all()) {
+    await section.scrollIntoViewIfNeeded();
+    await expect(section.locator("h1,h2").first()).toBeVisible();
+    expect(
+      await section.evaluate((el) => el.scrollWidth <= window.innerWidth),
+    ).toBeTruthy();
+  }
+  await expect(page.locator("#roadmap")).toContainText(
+    "Prototype complete · simulation",
+  );
+  await expect(page.locator("#hallmark")).toContainText(
+    "example commit and simulated check results",
+  );
+  expect(errors).toEqual([]);
+});
+
+test("mobile navigation supports keyboard, Escape and anchor selection", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await visit(page, "/");
+  const menu = page.locator("button[aria-controls=mobile-navigation]");
+  await menu.focus();
+  await page.keyboard.press("Enter");
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await menu.click();
+  await page
+    .locator("#mobile-navigation")
+    .getByRole("link", { name: "Roadmap" })
+    .click();
+  await expect(menu).toHaveAttribute("aria-expanded", "false");
+  await expect(page).toHaveURL(/#roadmap$/);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBeTruthy();
+});
+
+test("all sections fit at mobile and tablet widths", async ({ page }) => {
+  for (const width of [360, 768]) {
+    await page.setViewportSize({ width, height: 900 });
+    await visit(page, "/");
+    for (const section of await page.locator("main > section").all()) {
+      await section.scrollIntoViewIfNeeded();
+      expect(
+        await section.evaluate((el) => el.scrollWidth <= window.innerWidth),
+        `Section ${await section.getAttribute("aria-labelledby")} overflows at ${width}px`,
+      ).toBeTruthy();
+    }
+    const stage = await page
+      .locator("#hallmark .cursor-ew-resize")
+      .boundingBox();
+    const record = await page.locator("#hallmark dl").first().boundingBox();
+    expect(
+      stage && record && record.y + record.height <= stage.y + stage.height,
+    ).toBeTruthy();
+  }
+});
+
+test("comparison slider supports limits without clipping its handle", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await visit(page, "/");
+  const slider = page.getByRole("slider");
+  await slider.scrollIntoViewIfNeeded();
+  await slider.focus();
+  for (const [key, value] of [
+    ["Home", "0"],
+    ["End", "100"],
+    ["ArrowLeft", "95"],
+  ]) {
+    await page.keyboard.press(key);
+    await expect(slider).toHaveAttribute("aria-valuenow", value);
+    await expect
+      .poll(async () => {
+        const handle = await slider.boundingBox();
+        const container = await page
+          .locator("#hallmark .cursor-ew-resize")
+          .boundingBox();
+        return Boolean(
+          handle &&
+          container &&
+          handle.x >= container.x &&
+          handle.x + handle.width <= container.x + container.width,
+        );
+      })
+      .toBeTruthy();
+  }
+});
+
+for (const input of ["keyboard", "pointer"] as const) {
+  test(`comparison arrival hint yields permanently to ${input} input`, async ({
+    page,
+  }) => {
+    await visit(page, "/");
+    const stage = page.locator("#hallmark .cursor-ew-resize");
+    const slider = page.getByRole("slider");
+    await stage.evaluate((el) =>
+      el.scrollIntoView({ behavior: "instant", block: "center" }),
+    );
+    if (input === "keyboard") {
+      await slider.focus();
+      await page.keyboard.press("End");
+      await expect(slider).toHaveAttribute("aria-valuenow", "100");
+    } else {
+      const box = (await stage.boundingBox())!;
+      await page.mouse.click(box.x + box.width * 0.9, box.y + box.height / 2);
+      await expect(slider).toHaveAttribute("aria-valuenow", "90");
+    }
+    const selected = await slider.getAttribute("aria-valuenow");
+    // Stay beyond the delayed spring's full lifetime, then change OS preference.
+    await page.waitForTimeout(2200);
+    await expect(slider).toHaveAttribute("aria-valuenow", selected!);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(slider).toHaveAttribute("aria-valuenow", selected!);
+  });
+}
+
+test("illustrated reconnect preserves history and worker loss requires attention", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  await page.locator("#reconnect").scrollIntoViewIfNeeded();
+  await page.getByRole("button", { name: "Close Argent", exact: true }).click();
+  await expect(page.locator("#reconnect")).toContainText("new event", {
+    timeout: 5000,
+  });
+  await page
+    .getByRole("button", { name: "Reopen Argent", exact: true })
+    .first()
+    .click();
+  await expect(page.locator("#reconnect")).toContainText("Reconnected.");
+  await page.getByRole("button", { name: "Cut the worker’s power" }).click();
+  await expect(page.locator("#reconnect")).toContainText("Needs attention");
+  await expect(
+    page.getByRole("button", { name: "Cut the worker’s power" }),
+  ).toBeDisabled();
+  await page.getByRole("button", { name: "Start over" }).click();
+  await expect(
+    page.getByRole("button", { name: "Cut the worker’s power" }),
+  ).toBeEnabled();
+});
+
+/** Brightest pixel (0-255 mean of RGB) inside a page region. */
+async function peakBrightness(
+  page: Page,
+  clip: { x: number; y: number; width: number; height: number },
+) {
+  const png = await page.screenshot({ clip });
+  return page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/png;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const context = canvas.getContext("2d")!;
+    context.drawImage(image, 0, 0);
+    const pixels = context.getImageData(0, 0, image.width, image.height).data;
+    let peak = 0;
+    for (let i = 0; i < pixels.length; i += 4)
+      peak = Math.max(peak, (pixels[i]! + pixels[i + 1]! + pixels[i + 2]!) / 3);
+    return peak;
+  }, png.toString("base64"));
+}
+
+test("hero centers the copy inside a field of interactive liquid silver", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  const liquid = page.locator("#intro [data-liquid-silver]");
+  const canvas = liquid.locator("canvas");
+  await expect(liquid).toHaveAttribute("aria-hidden", "true");
+  await expect(canvas).toHaveAttribute("data-state", "animating", {
+    timeout: 15_000,
+  });
+  await expect(page.locator("#intro button")).toHaveCount(0);
+
+  // The copy is centered and the metal fills the whole hero behind it.
+  const viewport = page.viewportSize()!;
+  const heading = (await page
+    .getByRole("heading", { level: 1 })
+    .boundingBox())!;
+  const actions = (await page.locator("#intro .hero-actions").boundingBox())!;
+  const box = (await canvas.boundingBox())!;
+  expect(
+    Math.abs(heading.x + heading.width / 2 - viewport.width / 2),
+  ).toBeLessThan(2);
+  expect(
+    Math.abs(actions.x + actions.width / 2 - viewport.width / 2),
+  ).toBeLessThan(2);
+  expect(box.x).toBeLessThanOrEqual(1);
+  expect(box.width).toBeGreaterThanOrEqual(viewport.width - 2);
+  expect(box.y).toBeLessThanOrEqual(heading.y);
+  expect(box.y + box.height).toBeGreaterThan(actions.y + actions.height);
+
+  // Two masses sit on opposite sides of the copy and render lit highlights.
+  const masses = (await canvas.getAttribute("data-masses"))!
+    .split(" ")
+    .map((pair) => pair.split(",").map(Number) as [number, number]);
+  expect(masses).toHaveLength(2);
+  expect(masses[0]![0]).toBeLessThan(heading.x);
+  expect(masses[1]![0]).toBeGreaterThan(heading.x + heading.width);
+  for (const [x, y] of masses) {
+    const cx = Math.min(Math.max(x, 70), viewport.width - 70);
+    await expect
+      .poll(
+        () =>
+          peakBrightness(page, {
+            x: cx - 60,
+            y: box.y + y - 60,
+            width: 120,
+            height: 120,
+          }),
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThan(110);
+  }
+
+  // Beside the copy, the nearest mass reaches for the pointer; over the copy
+  // it lets go so reading and clicking never drag the metal around.
+  const [ax, ay] = masses[0]!;
+  await page.mouse.move(ax + 100, box.y + ay);
+  await page.mouse.move(ax + 230, box.y + ay - 60, { steps: 8 });
+  await expect(canvas).toHaveAttribute("data-engaged", "mass", {
+    timeout: 15_000,
+  });
+  await page.mouse.move(heading.x + 40, heading.y + 20, { steps: 6 });
+  await expect(canvas).toHaveAttribute("data-engaged", "none", {
+    timeout: 15_000,
+  });
+  await expect(
+    page.getByRole("link", { name: "See it in action" }),
+  ).toBeVisible();
+});
+
+test("liquid silver pauses offscreen and holds a still frame under reduced motion", async ({
+  page,
+}) => {
+  // Software WebGL renders this raymarched shader on the CPU.
+  test.slow();
+  // Count draws instead of comparing screenshots: software compositing adds
+  // ±1 colour-level noise between captures of an unchanged canvas.
+  await page.addInitScript(() => {
+    const counted = window as typeof window & { __liquidDraws?: number };
+    counted.__liquidDraws = 0;
+    for (const proto of [
+      WebGLRenderingContext.prototype,
+      WebGL2RenderingContext.prototype,
+    ]) {
+      const draw = proto.drawArrays;
+      proto.drawArrays = function (...args: Parameters<typeof draw>) {
+        counted.__liquidDraws! += 1;
+        return draw.apply(this, args);
+      };
+    }
+  });
+  const draws = () =>
+    page.evaluate(
+      () =>
+        (window as typeof window & { __liquidDraws?: number }).__liquidDraws,
+    );
+  await visit(page, "/");
+  const canvas = page.locator("#intro [data-liquid-silver] canvas");
+  await expect(canvas).toHaveAttribute("data-state", "animating", {
+    timeout: 15_000,
+  });
+  await page.locator("#run").scrollIntoViewIfNeeded();
+  await expect(canvas).toHaveAttribute("data-state", "paused");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(canvas).toHaveAttribute("data-state", "animating");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(canvas).toHaveAttribute("data-state", "still", {
+    timeout: 15_000,
+  });
+  const box = (await canvas.boundingBox())!;
+  const settled = await draws();
+  expect(settled).toBeGreaterThan(0);
+  await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.2);
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(700);
+  expect(await draws()).toBe(settled);
+});
+
+test("hero keeps a static liquid fallback without WebGL", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (
+      this: HTMLCanvasElement,
+      kind: string,
+      ...args: unknown[]
+    ) {
+      if (kind === "webgl" || kind === "webgl2") return null;
+      return original.call(this, kind, ...args);
+    } as typeof original;
+  });
+  await visit(page, "/");
+  await expect(page.locator("#intro [data-liquid-fallback]")).toBeVisible();
+  await expect(page.locator("#intro canvas")).toHaveCount(0);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  // The atom's 2D canvas is unaffected.
+  await expect(page.locator("[data-atom-fallback]")).toHaveCount(0);
+});
+
+test("liquid silver frames the centered copy on phones", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page, "/");
+  const canvas = page.locator("#intro [data-liquid-silver] canvas");
+  await expect(canvas).toHaveAttribute("data-state", "animating", {
+    timeout: 15_000,
+  });
+  const box = (await canvas.boundingBox())!;
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  const heading = (await page
+    .getByRole("heading", { level: 1 })
+    .boundingBox())!;
+  const actions = (await page.locator("#intro .hero-actions").boundingBox())!;
+  expect(Math.abs(heading.x + heading.width / 2 - 195)).toBeLessThan(2);
+  // One mass above the copy, one below it.
+  const masses = (await canvas.getAttribute("data-masses"))!
+    .split(" ")
+    .map((pair) => Number(pair.split(",")[1]));
+  expect(Math.min(...masses)).toBeLessThan(heading.y - box.y);
+  expect(Math.max(...masses)).toBeGreaterThan(
+    actions.y + actions.height - box.y,
+  );
+});
+
+test("atom keeps its static fallback without canvas support", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    HTMLCanvasElement.prototype.getContext = (() =>
+      null) as typeof HTMLCanvasElement.prototype.getContext;
+  });
+  await visit(page, "/");
+  await expect(page.locator("[data-atom-fallback]")).toBeVisible();
+  await expect(page.locator("[data-atom-electron]")).toHaveCount(47);
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+});
+
+test("copy commands reports success and provides a failure fallback", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async (text: string) =>
+        Object.assign(window, { copiedCommands: text }),
+    });
+  });
+  await visit(page, "/");
+  await page.getByRole("button", { name: "Copy commands" }).click();
+  await expect(page.getByRole("status")).toHaveText(
+    "Commands copied to clipboard.",
+  );
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { copiedCommands: string }).copiedCommands,
+    ),
+  ).toContain("npm run demo");
+  await page.evaluate(() =>
+    Object.defineProperty(navigator.clipboard, "writeText", {
+      configurable: true,
+      value: async () => {
+        throw new Error("denied");
+      },
+    }),
+  );
+  await expect(page.getByRole("button", { name: "Copy commands" })).toBeVisible(
+    { timeout: 4000 },
+  );
+  await page.getByRole("button", { name: "Copy commands" }).click();
+  await expect(page.getByRole("status")).toContainText(
+    "Select the commands in the terminal",
+  );
+  const terminal = page.locator("#run pre[aria-hidden]");
+  await expect(terminal).toContainText("limitations");
+  expect(await terminal.evaluate((el) => getComputedStyle(el).overflowY)).toBe(
+    "auto",
+  );
+});
+
+test("section chrome and navbar reading progress are removed", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  for (const label of [
+    "The nature of Argent",
+    "A considered process",
+    "Conducting what comes next",
+    "A continuous thread",
+  ]) {
+    await expect(page.getByText(label, { exact: true })).toHaveCount(0);
+  }
+  await expect(page.locator("header > div > div[aria-hidden]")).toHaveCount(0);
+  await expect(page.locator("#lifecycle > div[aria-hidden]")).toHaveCount(0);
+  for (const section of await page.locator("main > section").all()) {
+    expect(
+      await section.evaluate((el) => getComputedStyle(el).borderTopWidth),
+    ).toBe("0px");
+  }
+});
+
+test("workflow stages are compact and keyboard selectable", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  const tabs = page.getByRole("tablist", {
+    name: "Explore the planned workflow",
+  });
+  await expect(tabs.getByRole("tab")).toHaveCount(3);
+  const first = page.getByRole("tab", { name: "Define the work" });
+  await first.focus();
+  await page.keyboard.press("ArrowRight");
+  const run = page.getByRole("tab", { name: "Run within limits" });
+  await expect(run).toBeFocused();
+  await expect(run).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel")).toContainText(
+    "Room to work. Boundaries in place.",
+  );
+  await page.keyboard.press("End");
+  await expect(
+    page.getByRole("tab", { name: "Review the evidence" }),
+  ).toBeFocused();
+  await expect(page.getByRole("tabpanel")).toContainText(
+    "The agent finishes. You decide.",
+  );
+  await expect(page.getByRole("tabpanel")).toContainText(
+    "At most one repair, then recheck",
+  );
+  await page.keyboard.press("Home");
+  await expect(first).toBeFocused();
+  await expect(page.getByRole("tabpanel")).toContainText(
+    "Written acceptance criteria",
+  );
+  expect(
+    await page
+      .locator("#lifecycle")
+      .evaluate((el) => el.getBoundingClientRect().height),
+  ).toBeLessThan(1500);
+});
+
+test("larger silver atom has no pause control, stops offscreen and respects reduced motion", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const original = CanvasRenderingContext2D.prototype.clearRect;
+    Object.assign(window, { atomFrames: 0 });
+    CanvasRenderingContext2D.prototype.clearRect = function (...args) {
+      if (this.canvas.closest("[data-silver-atom]"))
+        (window as unknown as { atomFrames: number }).atomFrames++;
+      return original.apply(this, args);
+    };
+  });
+  await visit(page, "/");
+  const atom = page.locator("[data-silver-atom] canvas");
+  await atom.scrollIntoViewIfNeeded();
+  const image = await atom.evaluate((el) =>
+    (el as HTMLCanvasElement).toDataURL(),
+  );
+  await expect
+    .poll(() => atom.evaluate((el) => (el as HTMLCanvasElement).toDataURL()))
+    .not.toBe(image);
+  await expect(page.locator("[data-silver-atom] button")).toHaveCount(0);
+  expect((await atom.boundingBox())!.width).toBeGreaterThanOrEqual(440);
+  await expect(page.locator("[data-silver-atom] p")).toHaveCount(0);
+  await expect(page.locator("[data-silver-atom] [role=img]")).toHaveAttribute(
+    "aria-label",
+    /47 electrons/,
+  );
+  await page.locator("#roadmap").scrollIntoViewIfNeeded();
+  await page.waitForTimeout(250);
+  const frames = await page.evaluate(
+    () => (window as unknown as { atomFrames: number }).atomFrames,
+  );
+  await page.waitForTimeout(400);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { atomFrames: number }).atomFrames,
+    ),
+  ).toBe(frames);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await atom.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(250);
+  const still = await atom.evaluate((el) =>
+    (el as HTMLCanvasElement).toDataURL(),
+  );
+  await page.waitForTimeout(400);
+  expect(
+    (await atom.evaluate((el) => (el as HTMLCanvasElement).toDataURL())) ===
+      still,
+  ).toBe(true);
+  await expect(
+    page.getByRole("button", { name: "Pause atom", exact: true }),
+  ).toHaveCount(0);
+});
+
+test("hero next steps fit the first mobile screen", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const [width, height] of [
+    [360, 800],
+    [390, 844],
+  ]) {
+    await page.setViewportSize({ width: width!, height: height! });
+    await visit(page, "/");
+    const hero = page.locator("#intro");
+    const demo = hero.getByRole("link", { name: "See it in action" });
+    const github = hero.getByRole("link", { name: "View on GitHub" });
+    await expect(demo).toHaveAttribute("href", "#reconnect");
+    await expect(github).toHaveAttribute(
+      "href",
+      "https://github.com/GregPat22/argent",
+    );
+    await expect(github).toHaveText("View on GitHub");
+    expect((await github.innerText()).trim()).toBe("GitHub");
+    const boxes = await Promise.all([demo.boundingBox(), github.boundingBox()]);
+    expect(Math.abs(boxes[0]!.y - boxes[1]!.y)).toBeLessThan(2);
+    expect(boxes[0]!.y + boxes[0]!.height).toBeLessThanOrEqual(height!);
+    await demo.click();
+    await expect(page).toHaveURL(/#reconnect$/);
+    await expect(
+      page.getByRole("heading", { name: /Close the app/ }),
+    ).toBeInViewport();
+  }
+});
+
+test("navigation follows the current section and local entry reaches the terminal", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await visit(page, "/");
+  for (const id of ["lifecycle", "hallmark", "faq", "roadmap"]) {
+    await page
+      .locator(`#${id}`)
+      .evaluate((el) =>
+        el.scrollIntoView({ block: "start", behavior: "instant" }),
+      );
+    await expect(page.locator(`.nav-full a[href='#${id}']`)).toHaveAttribute(
+      "aria-current",
+      "location",
+    );
+  }
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  await page
+    .locator("#mobile-navigation")
+    .getByRole("link", { name: "Try locally" })
+    .click();
+  await expect(page).toHaveURL(/#run$/);
+  await expect(
+    page.getByRole("heading", {
+      name: "Built in the open. Run the engine today.",
+    }),
+  ).toBeInViewport();
+});
+
+for (const reducedMotion of ["no-preference", "reduce"] as const) {
+  test(`FAQ supports keyboard, rapid toggles and truthful copy (${reducedMotion})`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion });
+    await visit(page, "/#faq");
+    const items = page.locator("#faq details");
+    await expect(items).toHaveCount(5);
+    await expect(items.first()).toHaveAttribute("open", "");
+    const item = items.nth(1);
+    const summary = item.locator("summary");
+    await summary.focus();
+    await page.keyboard.press("Enter");
+    await expect(item).toHaveAttribute("open", "");
+    await expect(item.locator("p")).toBeVisible();
+    await expect(item).toContainText("your Mac must stay awake");
+    await page.keyboard.press("Space");
+    await expect(item).not.toHaveAttribute("open");
+    for (let i = 0; i < 5; i++) await summary.click();
+    await expect(item).toHaveAttribute("open", "");
+    await expect(item.locator("p")).toBeVisible();
+    await expect(summary).toBeFocused();
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(item).toHaveAttribute("open", "");
+    expect(
+      await item.evaluate(
+        (el) => getComputedStyle(el, "::details-content").transitionDuration,
+      ),
+    ).toBe("0s");
+    await expect(items.first()).toContainText(
+      "signed public downloads are still planned",
+    );
+  });
+}
+
+test("FAQ answers remain readable without JavaScript", async ({ browser }) => {
+  const context = await browser.newContext({
+    javaScriptEnabled: false,
+    reducedMotion: "reduce",
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto("http://127.0.0.1:3100/#faq");
+    const question = page.locator("#faq details").nth(2);
+    await question.locator("summary").click();
+    await expect(question.locator("p")).toBeVisible();
+    await expect(question).toContainText("no AI model or repository connected");
+    expect(
+      await question
+        .locator("p")
+        .evaluate((el) => getComputedStyle(el.parentElement!).opacity),
+    ).toBe("1");
+  } finally {
+    await context.close();
+  }
+});
+
+test("magnetic links keep their hit area stable and stop moving under reduced motion", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  const link = page
+    .locator("#intro")
+    .getByRole("link", { name: "See it in action" });
+  await expect(link).toBeVisible();
+  // Measure after the hero's delayed arrival has actually settled.
+  await expect(page.locator("#intro .hero-actions").locator("..")).toHaveCSS(
+    "transform",
+    "none",
+  );
+  const before = (await link.boundingBox())!;
+  await page.mouse.move(before.x + before.width - 8, before.y + 8);
+  const after = (await link.boundingBox())!;
+  expect(after.x).toBeCloseTo(before.x, 0);
+  expect(after.y).toBeCloseTo(before.y, 0);
+  const content = link.locator(":scope > span");
+  await expect
+    .poll(() => content.evaluate((el) => getComputedStyle(el).transform))
+    .not.toBe("none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect
+    .poll(() => content.evaluate((el) => getComputedStyle(el).transform))
+    .toBe("none");
+  await link.focus();
+  await expect(link).toBeFocused();
+});
+
+test("official Argent icon loads consistently and the headline is concise", async ({
+  page,
+  request,
+}) => {
+  await visit(page, "/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Argent is a good conductor.",
+  );
+  const marks = page.locator("img.argent-mark");
+  expect(await marks.count()).toBeGreaterThanOrEqual(2);
+  for (const mark of await marks.all()) {
+    await expect(mark).toHaveAttribute("src", "/brand/argent-icon-96.webp");
+    expect(
+      await mark.evaluate(
+        (el) =>
+          (el as HTMLImageElement).complete &&
+          (el as HTMLImageElement).naturalWidth > 0,
+      ),
+    ).toBeTruthy();
+  }
+  const icons = await page
+    .locator("link[rel=icon],link[rel=apple-touch-icon]")
+    .evaluateAll((links) =>
+      links.map((link) => (link as HTMLLinkElement).href),
+    );
+  expect(icons.length).toBeGreaterThanOrEqual(2);
+  for (const icon of icons) {
+    const response = await request.get(icon);
+    expect(response.ok()).toBeTruthy();
+    expect(response.headers()["content-type"]).toMatch(/image\//);
+  }
+});
+
+test("borderless navigation compacts to one logo and preserves keyboard access", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await visit(page, "/");
+  const header = page.locator("header");
+  await expect(header).toHaveAttribute("data-compact", "false");
+  await expect(page.getByRole("link", { name: "Argent home" })).toHaveText("");
+  expect(await header.evaluate((el) => getComputedStyle(el).borderWidth)).toBe(
+    "0px",
+  );
+  await page
+    .locator("#roadmap")
+    .evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+  await expect(header).toHaveAttribute("data-compact", "true");
+  const logo = page.locator(
+    ".nav-logo-control[aria-controls=mobile-navigation]",
+  );
+  await expect(logo).toBeInViewport();
+  await expect(header.getByRole("link")).toHaveCount(0);
+  await expect(header.getByRole("button")).toHaveCount(1);
+  await expect
+    .poll(async () => (await logo.boundingBox())!.x)
+    .toBeCloseTo(20, 0);
+  await expect
+    .poll(async () => (await logo.boundingBox())!.y)
+    .toBeCloseTo(16, 0);
+  await expect
+    .poll(async () => (await logo.boundingBox())!.width)
+    .toBeCloseTo(48, 0);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await logo.focus();
+  await page.keyboard.press("Enter");
+  await expect(logo).toHaveAttribute("aria-expanded", "true");
+  await page.keyboard.press("Tab");
+  await expect(
+    page
+      .locator("#mobile-navigation")
+      .getByRole("link", { name: "How it works" }),
+  ).toBeFocused();
+  for (const target of await page.locator("#mobile-navigation a").all()) {
+    const rect = (await target.boundingBox())!;
+    expect(rect.height).toBeGreaterThanOrEqual(48);
+    expect(rect.width).toBeGreaterThanOrEqual(48);
+  }
+  await page.keyboard.press("Escape");
+  await expect(logo).toBeFocused();
+  await expect(logo).toHaveAttribute("aria-expanded", "false");
+});
+
+test("liquid buttons reflect on hover without moving the target and respect reduced motion", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  const button = page
+    .locator("#intro")
+    .getByRole("link", { name: "See it in action" });
+  const before = (await button.boundingBox())!;
+  const reflectionBefore = await button.evaluate(
+    (el) => getComputedStyle(el, "::before").transform,
+  );
+  await button.hover();
+  await expect
+    .poll(() =>
+      button.evaluate((el) => getComputedStyle(el, "::before").transform),
+    )
+    .not.toBe(reflectionBefore);
+  await expect
+    .poll(() =>
+      button.evaluate((el) => getComputedStyle(el).borderTopLeftRadius),
+    )
+    .toBe("26px");
+  const after = (await button.boundingBox())!;
+  expect(after.x).toBeCloseTo(before.x, 0);
+  expect(after.y).toBeCloseTo(before.y, 0);
+  expect(after.width).toBeCloseTo(before.width, 0);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(
+    await button.evaluate(
+      (el) => getComputedStyle(el, "::before").transitionDuration,
+    ),
+  ).toBe("0s");
+  await button.focus();
+  expect(await button.evaluate((el) => getComputedStyle(el).outlineStyle)).toBe(
+    "solid",
+  );
+});
+
+test("headings use Inter and product paragraphs describe the actual workflow", async ({
+  page,
+}) => {
+  await visit(page, "/");
+  const statement = page.locator("#statement-title").locator("..");
+  await expect(statement).toContainText(
+    "code changes, test results and independent review",
+  );
+  await expect(statement).toContainText(
+    "Today’s local desktop prototype runs simulated tasks",
+  );
+  await expect(
+    page.getByText("Silver connects. Argent coordinates.", { exact: false }),
+  ).toHaveCount(0);
+  await expect(
+    page.locator("[data-silver-atom] p, [data-silver-atom] button"),
+  ).toHaveCount(0);
+  for (const heading of await page.locator("h1, h2, h3").all()) {
+    expect(
+      await heading.evaluate((el) => getComputedStyle(el).fontFamily),
+    ).toMatch(/Inter/i);
+  }
+});
+
+test("footer uses the supplied artwork as a working home link", async ({
+  page,
+  request,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await visit(page, "/");
+  const footer = page.locator("footer");
+  const home = footer.getByRole("link", {
+    name: "Argent — back to top",
+    exact: true,
+  });
+  await home.scrollIntoViewIfNeeded();
+  const wordmark = home.getByRole("img", { name: "Argent", exact: true });
+  await expect
+    .poll(() =>
+      wordmark.evaluate((el) => (el as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
+  await expect(wordmark).toHaveAttribute(
+    "src",
+    "/brand/argent-wordmark-1600.webp",
+  );
+  expect(
+    (await request.get("/brand/argent-wordmark-800.webp")).ok(),
+  ).toBeTruthy();
+  await expect(footer).not.toContainText("Italian");
+  await expect(footer).not.toContainText("conducts electricity");
+  await expect(footer.locator("a a")).toHaveCount(0);
+  await expect(
+    footer.getByRole("link", { name: "GitHub", exact: true }),
+  ).toHaveAttribute("href", "https://github.com/GregPat22/argent");
+  for (const width of [360, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(
+      await footer.evaluate((el) => el.scrollWidth <= innerWidth),
+    ).toBeTruthy();
+  }
+  await home.click();
+  await expect(page).toHaveURL(/#top$/);
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+});
+
+test("scroll compaction reverses, handles deep links and respects live reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await visit(page, "/");
+  const widths = await page.evaluate(async () => {
+    const samples: number[] = [];
+    const started = performance.now();
+    window.scrollTo({ top: 500, behavior: "instant" });
+    while (performance.now() - started < 850) {
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => resolve()),
+      );
+      samples.push(
+        document.querySelector(".nav-logo-dock")!.getBoundingClientRect().width,
+      );
+    }
+    return samples;
+  });
+  // Read actual intermediate geometry, rather than inferring animation from props.
+  expect(widths.some((width) => width > 49 && width < 63)).toBeTruthy();
+  await visit(page, "/#faq");
+  const header = page.locator("header");
+  await expect(header).toHaveAttribute("data-compact", "true");
+  await page
+    .getByRole("button", { name: "Open navigation", exact: true })
+    .click();
+  await page
+    .locator("#mobile-navigation")
+    .getByRole("link", { name: "Back to top", exact: true })
+    .click();
+  await expect(header).toHaveAttribute("data-compact", "false");
+  await expect(
+    page.getByRole("link", { name: "Argent home" }),
+  ).toBeInViewport();
+  for (const top of [500, 0, 500])
+    await page.evaluate(
+      (top) => window.scrollTo({ top, behavior: "instant" }),
+      top,
+    );
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await expect(header).toHaveAttribute("data-compact", "true");
+  await expect
+    .poll(async () => (await page.locator(".nav-logo-dock").boundingBox())!.x)
+    .toBeCloseTo(20, 0);
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(header).toHaveAttribute("data-compact", "false");
+  await expect
+    .poll(
+      async () => (await page.locator(".nav-logo-dock").boundingBox())!.width,
+    )
+    .toBeCloseTo(64, 0);
+});
+
+test("scrolling transfers keyboard focus when navigation controls are replaced", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await visit(page, "/");
+  const home = page.getByRole("link", { name: "Argent home", exact: true });
+  const logo = page.getByRole("button", {
+    name: "Open navigation",
+    exact: true,
+  });
+  const menu = page.locator("#mobile-navigation");
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await menu.getByRole("link", { name: "How it works", exact: true }).focus();
+  // Native PageDown can keep scrolling after the compact threshold is crossed.
+  // Wait for its scrollend before reversing, so this verifies focus continuity
+  // rather than racing an unfinished browser scroll animation.
+  await Promise.all([
+    page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          window.addEventListener("scrollend", () => resolve(), { once: true });
+        }),
+    ),
+    page.keyboard.press("PageDown"),
+  ]);
+  await expect(logo).toBeFocused();
+  await expect(menu).toBeHidden();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(home).toBeFocused();
+  // Native PageDown can keep scrolling after the compact threshold is crossed.
+  // Wait for its scrollend before reversing, so this verifies focus continuity
+  // rather than racing an unfinished browser scroll animation.
+  await Promise.all([
+    page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          window.addEventListener("scrollend", () => resolve(), { once: true });
+        }),
+    ),
+    page.keyboard.press("PageDown"),
+  ]);
+  await expect(logo).toBeFocused();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("Tab");
+  await expect(
+    menu.getByRole("link", { name: "How it works", exact: true }),
+  ).toBeFocused();
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(home).toBeFocused();
+  await expect(menu).toBeHidden();
+});
+
+test("first load choreographs the header, hero and liquid silver", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    const seen = { states: [] as string[], split: 0, animations: 0 };
+    (window as unknown as EntranceWindow).entrance = seen;
+    const tick = () => {
+      const state = document.documentElement?.dataset.entrance;
+      if (state && seen.states.at(-1) !== state) seen.states.push(state);
+      seen.split = Math.max(
+        seen.split,
+        document.querySelectorAll("#intro h1 [data-split-word]").length,
+      );
+      seen.animations = Math.max(
+        seen.animations,
+        document.getAnimations().length,
+      );
+      if (state !== "done") requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  await page.goto("/");
+  await expect
+    .poll(
+      () => page.evaluate(() => document.documentElement.dataset.entrance),
+      {
+        timeout: 15_000,
+      },
+    )
+    .toBe("done");
+  const seen = await page.evaluate(
+    () => (window as unknown as EntranceWindow).entrance,
+  );
+  expect(seen.states).toEqual(["pending", "running", "done"]);
+  // Five headline words rose individually alongside nav, copy and liquid.
+  expect(seen.split).toBe(5);
+  expect(seen.animations).toBeGreaterThan(10);
+
+  // Settled state: original markup, accessible name and no leftover styles.
+  const title = page.getByRole("heading", { level: 1 });
+  await expect(title).toHaveText("Argent is a good conductor.");
+  expect(await title.getAttribute("aria-label")).toBeNull();
+  await expect(page.locator("#intro [data-split-word]")).toHaveCount(0);
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () =>
+          [
+            ...document.querySelectorAll<HTMLElement>(
+              ".site-header .nav-logo-dock, .site-header .nav-links > li, #intro .hero-copy > div > *, #intro .hero-actions > *, #intro [data-liquid-silver]",
+            ),
+          ].filter(
+            (el) => el.style.opacity || el.style.transform || el.style.filter,
+          ).length,
+      ),
+    )
+    .toBe(0);
+});
+
+test("sections reveal their heading word by word as they scroll in", async ({
+  page,
+}) => {
+  await visit(page);
+  const heading = page.locator("#roadmap h2");
+  expect(await heading.evaluate((el) => el.style.opacity)).toBe("0");
+  await page.evaluate(() => {
+    const target = document.querySelector("#roadmap h2")!;
+    const win = window as unknown as EntranceWindow;
+    win.headingSplit = 0;
+    new MutationObserver(() => {
+      win.headingSplit = Math.max(
+        win.headingSplit,
+        target.querySelectorAll("[data-split-word]").length,
+      );
+    }).observe(target, { childList: true, subtree: true });
+  });
+  await heading.scrollIntoViewIfNeeded();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as EntranceWindow).headingSplit),
+    )
+    .toBe(5);
+  await expect
+    .poll(() => heading.evaluate((el) => el.innerHTML), { timeout: 10_000 })
+    .toBe("Early, and honest<br>about it.");
+  expect(await heading.getAttribute("aria-label")).toBeNull();
+  await expect(page.locator("#roadmap li").last()).toHaveCSS("opacity", "1");
+});
+
+test("reduced motion skips the entrance and shows everything at once", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/");
+  expect(
+    await page.evaluate(() => document.documentElement.dataset.entrance),
+  ).toBeUndefined();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  await expect(page.locator("#roadmap h2")).toHaveCSS("opacity", "1");
+  await expect(page.locator(".site-header .nav-logo-dock")).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  await expect(page.locator("[data-split-word]")).toHaveCount(0);
+});
+
+test("content appears even if the app scripts never load", async ({ page }) => {
+  await page.route(/\/_next\/static\/chunks\/.+\.js/, (route) => route.abort());
+  await page.goto("/");
+  await expect
+    .poll(
+      () => page.evaluate(() => document.documentElement.dataset.entrance),
+      {
+        timeout: 8_000,
+      },
+    )
+    .toBe("done");
+  await expect(page.locator("#intro .hero-layout > *").first()).toHaveCSS(
+    "opacity",
+    "1",
+  );
+  await expect(page.locator("#roadmap")).toHaveCSS("opacity", "1");
+});
