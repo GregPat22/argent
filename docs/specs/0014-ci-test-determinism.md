@@ -1,6 +1,6 @@
 # Deterministic timing and service teardown tests
 
-Status: test hardening in development. Investigation baseline: `fae563c`,
+Status: implemented (main `74c90c2`). Investigation baseline: `fae563c`,
 8 November 2026. Product behavior and release scope are unchanged.
 
 ## Problem and evidence
