@@ -88,6 +88,10 @@ as refined there on 28 November. Six rules hold throughout:
 - The composer is narrower than today, about 620 px, centred under the
   conversation. Its own surface is opaque enough for text to stay readable over
   any part of the texture.
+- Under a local workspace's composer, beside the key hints, the note reads
+  "Runs as you · not a sandbox", in place of today's longer sentence. It stays
+  in view whenever a person sends work, in either permission mode. Settings
+  keeps the full sentence. A scripted demo keeps its own note.
 - The card column is 296 px wide. Cards inside it are 10 px apart. When
   expanded cards do not fit, the column scrolls on its own; the window never
   scrolls and the composer stays in view.
@@ -105,8 +109,8 @@ worktree path.
 Workspace details is a popover with the records Argent holds for the
 workspace: worktree path (with **Copy path**), branch, base commit, latest
 head and where it was read, the permission mode of the latest turn and
-"Local, not a sandbox: Claude Code runs as you." There is no separate
-environment line under the composer.
+"Local, not a sandbox: Claude Code runs as you." There is no
+environment line (worktree, branch, base) under the composer.
 
 ### The rail
 
@@ -628,7 +632,8 @@ One pull request per step, in order, each reviewed before the next.
 
 1. **This spec.**
 2. **Visual foundation, no behaviour change:** the compositor-only loops, the
-   islands, the centred composer, the texture Worker and its light layer, the
+   islands, the centred composer with its shortened not-a-sandbox note, the
+   texture Worker and its light layer, the
    rail, reduced motion and hidden-window pausing, with the measurements above.
 3. **Card column:** Changes, Evidence with its hallmark (the mark itself from
    its own design session), and Pull request from existing records; workspace details in the header; the docked diff and its
@@ -672,7 +677,8 @@ One pull request per step, in order, each reviewed before the next.
    a submodule entry and a file over the bound; the renderer cannot pass any
    other path.
 9. **Sizes.** At 900 × 620 and 1,380 × 900 there is no horizontal scroll, the
-   composer stays in view, cards collapse to the chip below 1,100 px, and the
+   composer stays in view with "Runs as you · not a sandbox" under it for a
+   local workspace, cards collapse to the chip below 1,100 px, and the
    dock folds the cards into the strip.
 10. **Motion.** A static test fails if any `@keyframes` used by the cockpit
     animates a property other than `transform` or `opacity`. The native smoke
@@ -703,17 +709,10 @@ left open:
 5. **A finished turn the person has not opened** is ready for a decision, not
    a reason for Needs you.
 6. **The hallmark** gets its own design session within step 3.
-
-## Open question
-
-**The not-a-sandbox sentence.** Today the composer carries "Claude Code runs
-as you, with your files, network and credentials. Not a sandbox." Spec 0013
-requires the desktop to say plainly that local execution is not a sandbox. The
-composer is where a person sends work that runs as them, in either permission
-mode, and the sentence is the only statement of it in view at that moment;
-Settings and the commit review's consent notice repeat it elsewhere. This spec
-keeps it under the composer and repeats it in workspace details until the
-maintainers decide.
+7. **The not-a-sandbox note** stays under the composer, shortened to "Runs as
+   you · not a sandbox" beside the key hints. Spec 0013 requires the desktop to
+   say plainly that local execution is not a sandbox, and the composer is where
+   a person sends work that runs as them, in either permission mode.
 
 ## What this does not change
 

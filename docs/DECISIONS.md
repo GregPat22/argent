@@ -114,7 +114,9 @@ shown as written), changes, evidence and the pull request, each folded to one
 line; the other workspaces appear in a last card only while one needs the
 person, so its arrival moves nothing above it. Workspace details (worktree,
 base, head, mode and "not a sandbox") open from the branch in the header
-instead of a card. The rules card, with its trial labels, waits for a later
+instead of a card. The composer keeps "Runs as you · not a sandbox" beside its
+key hints, a shorter form of today's sentence, always in view when work is
+sent. The rules card, with its trial labels, waits for a later
 library of optional cards; cards are not configurable yet. The sidebar lists
 every workspace with its reason, which with the changes and roadmap cards
 forms the living view of the project. When a passed check matches the latest
