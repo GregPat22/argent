@@ -285,6 +285,12 @@ where Argent's own check strikes the mark.
   again. Wearing is a 600 ms fade. There is no ripple across the window.
 - The mark is an image with an accessible name, for example "Hallmark: checks
   passed for abc1234, matching the reading at 14:02".
+- **Its own design session.** The states, their records and the timings above
+  are the contract. The mark's drawing, the strike and the wear are designed
+  in a session dedicated to this mark, original to Argent, and land in their
+  own pull request within step 3. The record's assay punch is where the design
+  starts, not where it must end; if the drawing changes, the turn record's
+  assay mark changes with it, so the two remain one mark.
 
 ### Pull request
 
@@ -447,8 +453,9 @@ A workspace is in exactly one state, chosen in this order:
    check or publication lines as its reason.
 
 Needs you lists only workspaces other than the one in view, ordered by reason
-in the order above, then most recent first. Whether a finished turn the person
-has not yet opened also counts as needing them is left to step 4.
+in the order above, then most recent first. A turn that ended in another
+workspace, even one the person has not opened since, is ready for a decision,
+not a reason for Needs you; the sidebar shows it.
 
 ## Roadmap file rules
 
@@ -623,14 +630,19 @@ One pull request per step, in order, each reviewed before the next.
 2. **Visual foundation, no behaviour change:** the compositor-only loops, the
    islands, the centred composer, the texture Worker and its light layer, the
    rail, reduced motion and hidden-window pausing, with the measurements above.
-3. **Card column:** Changes, Evidence with its hallmark, and Pull request from
-   existing records; workspace details in the header; the docked diff and its
+3. **Card column:** Changes, Evidence with its hallmark (the mark itself from
+   its own design session), and Pull request from existing records; workspace details in the header; the docked diff and its
    strip; the narrow-window chip.
 4. **Needs you and the end of each turn:** the summary record and the attention
    rule, Needs you, the sidebar's reason lines, progress lines and the next
    step.
 5. **Roadmap card:** the file choice, its reading and parsing, the comparison
    with the base and the link to the diff.
+6. **Diff-line comments and notifications:** a comment on a diff line becomes
+   a drafted next instruction carrying the commit, file and line, which only
+   the person sends; system notifications only for work that needs a person,
+   following the attention rule. Their acceptance criteria are added to this
+   spec, after step 4, before any code.
 
 ## Acceptance
 
@@ -674,31 +686,34 @@ One pull request per step, in order, each reviewed before the next.
 13. `npm run check` passes for every step, and the native smoke covers the
     cockpit at both sizes.
 
-## Open questions for review
+## Decided in review
 
-1. **The not-a-sandbox sentence.** Today the composer carries "Claude Code runs
-   as you, with your files, network and credentials. Not a sandbox." This spec
-   keeps it under the composer and repeats it in workspace details.
-   Alternative: move it into workspace details only. Recommendation: keep it
-   where it is.
-2. **The roadmap's baseline.** This spec compares with the workspace's base
-   commit, which Argent records. Alternative: read the repository's current
-   default branch, a new read of a moving reference. Recommendation: the base.
-3. **Green while a turn runs.** This spec drops green and wears the hallmark
-   while an agent turn runs in the workspace, and applies the same rule to the
-   header's Checks button. Alternative: keep the last reading green, as the
-   Checks button does today. Recommendation: drop it.
-4. **Judging changes in the Evidence card.** Store the entries with each check
-   result, or keep the count and open the candidate review for the entries.
-   Recommendation: keep the count and the link.
-5. **Item 10 beyond the cockpit.** The work queue also lists a diff-line
-   comment that becomes a drafted next instruction, and system notifications
-   for work that needs a person. They are not in the five steps above.
-   Recommendation: a sixth step, specified in an amendment to this spec after
-   step 4, since both follow the attention rule.
-6. **An unopened finished turn.** Whether a turn that ended in another
-   workspace, and that the person has not opened since, counts as needing them.
-   Recommendation: no; it is "ready for a decision", shown in the sidebar.
+On 28 November 2026 the maintainers settled the questions this spec first
+left open:
+
+1. **The roadmap's baseline** is the workspace's base commit, which Argent
+   records, not a fresh read of the repository's default branch.
+2. **Green while a turn runs** is dropped: the Evidence card and the header's
+   Checks button show the last outcome without green, and the hallmark wears,
+   until the reading at turn end.
+3. **Judging changes** stay in the candidate review; the Evidence card shows
+   the count and opens the review.
+4. **Diff-line comments and notifications** become step 6, specified in an
+   amendment to this spec after step 4.
+5. **A finished turn the person has not opened** is ready for a decision, not
+   a reason for Needs you.
+6. **The hallmark** gets its own design session within step 3.
+
+## Open question
+
+**The not-a-sandbox sentence.** Today the composer carries "Claude Code runs
+as you, with your files, network and credentials. Not a sandbox." Spec 0013
+requires the desktop to say plainly that local execution is not a sandbox. The
+composer is where a person sends work that runs as them, in either permission
+mode, and the sentence is the only statement of it in view at that moment;
+Settings and the commit review's consent notice repeat it elsewhere. This spec
+keeps it under the composer and repeats it in workspace details until the
+maintainers decide.
 
 ## What this does not change
 

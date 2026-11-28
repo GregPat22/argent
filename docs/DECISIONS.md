@@ -122,7 +122,11 @@ reading, the evidence card carries the assay hallmark; it wears when the
 workspace moves on and is absent otherwise. The sidebar, header and card
 column float over an engraved rendering of Argent's turned-silver texture,
 whose light reports state: a sheen while the workspace in view works, a warm
-tint when another needs the person, stillness otherwise.
+tint when another needs the person, stillness otherwise. While an agent turn
+runs in the workspace, the latest check outcome is shown without green, in the
+evidence card and on the header's Checks button alike, until the reading at
+turn end; this tightens the
+[check status at a glance](#check-status-at-a-glance-in-the-desktop-in-development--25-november-2026).
 
 ### Review by exception before checked links — 27 November 2026
 
