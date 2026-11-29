@@ -47,8 +47,10 @@
   --pewter-2: #1b1e25;
   --line: rgb(214 220 230 / 0.12);
   --line-strong: rgb(214 220 230 / 0.24);
-  /* Islands float over the engraving (spec 0020): raised surface at 78 %. */
-  --island: rgb(19 21 26 / 0.78);
+  /* Islands float over the engraving (spec 0020) with an opaque raised
+     surface: measured in the packaged app, a background blur cost more than
+     the texture itself while a turn runs. */
+  --island: var(--pewter);
   --island-gap: 14px;
   --wash: rgb(238 241 245 / 0.045);
   --wash-strong: rgb(238 241 245 / 0.08);
@@ -554,7 +556,6 @@ kbd {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--island);
-  backdrop-filter: blur(20px);
   box-shadow:
     inset 0 1px 0 rgb(238 241 245 / 0.07),
     0 18px 44px -22px rgb(0 0 0 / 0.75);

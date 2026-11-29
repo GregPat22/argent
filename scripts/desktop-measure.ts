@@ -95,13 +95,17 @@ process.stdin.on("end", () => {
 );
 chmodSync(claude, 0o755);
 
-const port = await new Promise<number>((done) => {
-  const server = createServer();
-  server.listen(0, "127.0.0.1", () => {
-    const address = server.address();
-    server.close(() => done(typeof address === "object" ? address!.port : 0));
+const freePort = () =>
+  new Promise<number>((done) => {
+    const server = createServer();
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => done(typeof address === "object" ? address!.port : 0));
+    });
   });
-});
+const port = await freePort();
+// The main process's inspector hides and shows the window as the app does.
+const inspector = await freePort();
 
 const environment: NodeJS.ProcessEnv = {
   ...process.env,
@@ -110,9 +114,17 @@ const environment: NodeJS.ProcessEnv = {
 };
 delete environment.ELECTRON_RUN_AS_NODE;
 delete environment.ARGENT_DESKTOP_SMOKE;
+// A sleeping display would hide the window mid-run.
+spawn("/usr/bin/caffeinate", ["-d", "-i", "-w", String(process.pid)], {
+  stdio: "ignore",
+}).unref();
 const child = spawn(
   executable,
-  [`--remote-debugging-port=${port}`, "--remote-allow-origins=*"],
+  [
+    `--remote-debugging-port=${port}`,
+    "--remote-allow-origins=*",
+    `--inspect=127.0.0.1:${inspector}`,
+  ],
   { env: environment, stdio: ["ignore", "ignore", "pipe"] },
 );
 let stderr = "";
@@ -393,10 +405,38 @@ try {
     const sorted = [...values].sort((a, b) => a - b);
     return sorted[Math.floor(sorted.length / 2)]!;
   };
-  async function measure(label: string) {
+  // A sample counts only if the page stayed as expected throughout: shown and
+  // in front, or hidden. A covered window or a sleeping display pauses
+  // animations and would understate their cost, so such a sample is retried.
+  await js(
+    `window.__visibilityChanges = 0; document.addEventListener('visibilitychange', () => window.__visibilityChanges++)`,
+  );
+  const steady = async (hidden: boolean) =>
+    (await js<boolean>("document.hidden")) === hidden;
+  async function measure(label: string, hidden = false) {
     const samples: Sample[] = [];
-    for (let run = 0; run < RUNS; run++) samples.push(await sample());
-    const trace = await frames();
+    let retried = 0;
+    while (samples.length < RUNS) {
+      if (!hidden) {
+        application("show");
+        await until(() => steady(false), "window in front");
+        await delay(500);
+      }
+      const changes = await js<number>("window.__visibilityChanges");
+      const result = await sample();
+      if (
+        (await steady(hidden)) &&
+        (await js<number>("window.__visibilityChanges")) === changes
+      )
+        samples.push(result);
+      else if (++retried > 5) throw new Error(`${label}: window not steady`);
+    }
+    let trace = await frames();
+    for (let attempt = 0; !(await steady(hidden)) && attempt < 3; attempt++) {
+      if (!hidden) application("show");
+      await until(() => steady(hidden), "window steady for the trace");
+      trace = await frames();
+    }
     const keys = Object.keys(samples[0]!) as (keyof Sample)[];
     const result = Object.fromEntries(
       keys.map((key) => [
@@ -405,7 +445,7 @@ try {
       ]),
     );
     console.error(`[measured] ${label}`);
-    return { ...result, ...trace };
+    return { ...result, ...trace, retriedSamples: retried };
   }
 
   const shell = (file: string, ...args: string[]) =>
@@ -474,13 +514,29 @@ try {
     ".texture-light { display: none !important; }",
   );
 
-  // Hide the application the way Command-H does, while the turn keeps running.
-  application("hide");
+  // Hide the window while the turn keeps running, through Electron's own
+  // BrowserWindow.hide() in the main process.
+  const main = await until(async () => {
+    const response = await fetch(`http://127.0.0.1:${inspector}/json/list`);
+    const [target] = (await response.json()) as {
+      webSocketDebuggerUrl: string;
+    }[];
+    return target;
+  }, "main process inspector");
+  const mainProcess = await Protocol.open(main.webSocketDebuggerUrl);
+  const windows = (verb: "hide" | "show") =>
+    mainProcess.send("Runtime.evaluate", {
+      expression: `require("electron").BrowserWindow.getAllWindows().forEach((window) => window.${verb}())`,
+      includeCommandLineAPI: true,
+    });
+  await windows("hide");
   await until(() => js<boolean>("document.hidden"), "window hidden");
   await delay(1000);
-  report.hidden = await measure("hidden");
+  report.hidden = await measure("hidden", true);
+  await windows("show");
   application("show");
   await until(() => js<boolean>("!document.hidden"), "window shown");
+  mainProcess.close();
 
   // Resize the real window through the browser target: narrow, then back to
   // the first size, which the texture should still hold. Each bake leaves a

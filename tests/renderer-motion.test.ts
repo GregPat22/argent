@@ -144,16 +144,19 @@ test("a hidden window pauses every animation", () => {
   ]);
 });
 
-test("islands are never animated", () => {
+test("islands are opaque and never animated", () => {
   const island = rules.find(
     ([selector]) =>
       selector.replace(/\s+/g, " ") === ".sidebar, .main-header, .changes-dock",
   );
   assert.ok(island);
   const properties = declarations(island[1]).map(([property]) => property);
-  assert.ok(properties.includes("backdrop-filter"));
+  // The step 2 measurement chose an opaque fill over a background blur.
+  assert.ok(properties.includes("background"));
   assert.equal(
-    properties.some((property) => /^(transition|animation)/.test(property)),
+    properties.some((property) =>
+      /^(transition|animation|backdrop-filter)/.test(property),
+    ),
     false,
   );
 });
