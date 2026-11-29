@@ -454,6 +454,11 @@ Scheduling remains open; the numbered work queue and L1.5 exit criteria are
 unchanged. This records intended design work only, with no implementation or
 validation evidence for an in-app merge control.
 
+The [interaction proposal](specs/0013-local-mvp.md#proposed-interaction-for-design-review)
+compares an explicit squash confirmation with a GitHub handoff and gives
+acceptance cases for both review and recovery. The choice of flow, merge
+method and delivery milestone remains open.
+
 ### What sets Argent apart, and checked links before Codex — 14 November 2026
 
 Accepted product decisions. They revise one point of the entry
@@ -1219,6 +1224,12 @@ and packaged smoke checks to CI. Packaging dependency overrides are narrow and
 temporary: remove them when the upstream dependency ranges include patched
 releases, with package compatibility and advisory checks repeated. See
 [spec 0004](specs/0004-desktop-prototype.md#delivery-regression-gates).
+
+Packaging follow-up, 27 November 2026. The unsigned ZIP at `df31f64` could
+include obsolete development output and omitted the runtime notices kept beside
+the app. Compiling into a fresh directory leaves the development `dist/` tree
+intact. The installed bundle needs its own copies of the runtime notices. See the
+[archive comparison](specs/0004-desktop-prototype.md#delivery-evidence).
 
 ### Claude Code failure summaries — 10 November 2026
 

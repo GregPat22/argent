@@ -28,7 +28,7 @@
     "check": "npm run typecheck && npm run format:check && npm test",
     "desktop": "npm run build && electron dist/src/desktop/main.js",
     "desktop:smoke": "npm run build && node dist/scripts/desktop-smoke.js",
-    "desktop:package": "npm run build && node dist/scripts/package-desktop.js",
+    "desktop:package": "node scripts/package-desktop.ts",
     "desktop:measure": "npm run build && node dist/scripts/desktop-measure.js",
     "site:preview": "npm run build && node dist/scripts/site-preview.js",
     "github:pilot": "npm run build && node dist/scripts/github-pilot.js",
