@@ -1,10 +1,12 @@
 # The cockpit: review by exception in the desktop
 
-Status: **planned**. This is the interface of work-queue item 10,
-[review by exception](../../ROADMAP.md#work-queue), which starts after the
-first public release. Nothing in this spec is implemented. It was written
-against the desktop at main `dd53c7b`; the renderer and the local service are
-unchanged since `cfceae8`. It amends the layout of
+Status: **in development**. This is the interface of work-queue item 10,
+[review by exception](../../ROADMAP.md#work-queue), which the roadmap places
+after the first public release. Only step 2 of the [delivery](#delivery), the
+visual foundation, is implemented; it adds no capability (see
+[step 2 evidence](#step-2-evidence)). Every other section is planned. The spec
+was written against the desktop at main `dd53c7b`; the renderer and the local
+service were unchanged since `cfceae8`. It amends the layout of
 [spec 0015](0015-desktop-restyle.md) and keeps every execution, consent,
 evidence and accessibility rule of specs 0013 and 0015 unless a section below
 says otherwise.
@@ -97,7 +99,8 @@ as refined there on 28 November. Six rules hold throughout:
   scrolls and the composer stays in view.
 - If the measurement in step 2 shows that the background blur costs more than
   the texture itself while a turn runs, the islands use an opaque fill instead.
-  The layout does not change either way.
+  The layout does not change either way. Step 2 found that it does, so the
+  islands are opaque ([step 2 evidence](#step-2-evidence)).
 
 ### The header
 
@@ -727,3 +730,110 @@ request as a field of its existing event (step 4), and the roadmap file's
 listing, stored choice and read at the base commit (step 5). None of them
 runs repository code. The roadmap reads use Argent's own Git commands and get a
 security review; each addition comes with its own acceptance tests.
+
+## Step 2 evidence
+
+Step 2, the visual foundation, was built on 29 November 2026 on top of
+`4c7c065`. It adds no capability; what changes is the layout and the visuals.
+
+- The sidebar, the header and the Changes panel are islands, 14 px from the
+  window edges and from each other, with a 14 px radius, a hairline border,
+  one static shadow and a 1 px highlight along the top. The conversation sits
+  on the engraving. The welcome screen is its own island.
+- The islands use the opaque raised surface, not a background blur: while a
+  turn runs, the blur cost more GPU-process time than the background light
+  (below), so the rule under [Islands](#islands) applies.
+- The sidebar collapses to a 56 px rail with its control or `⌘\`, and the
+  choice is kept across launches. A rail glyph keeps its row's accessible
+  name; its tooltip gives the branch and, for a stopped workspace, its state.
+  Reason lines come with step 4.
+- The composer is 620 px wide and centred. Under a local workspace's composer
+  the note reads "Runs as you · not a sandbox"; Settings keeps the full
+  sentence and a scripted demo keeps its own note.
+- `ui/texture-worker.js` draws the engraving at rest and lit with the same
+  geometry, keeps the drawings of two sizes, waits 120 ms after a resize and
+  caps the pixel ratio at 2. Until a new drawing arrives, the previous one is
+  stretched to fit.
+- While the workspace in view has a running turn, a soft window shows the lit
+  drawing, one pass every 5.5 s; it fades out over 700 ms when the turn ends.
+  The "Working" label's sheen is a window onto a lit copy of the label, the
+  two moving by opposite transforms; the running dots keep still and a ring
+  scales out from them and fades; the strike no longer animates a blur. Every
+  keyframe animates only `transform` and `opacity`.
+- Reduced motion keeps the drawing and removes both lights. While the
+  document is hidden, every animation is paused.
+- The one-second poll writes to the page only what changed.
+
+**Tests.** Renderer tests check that every `@keyframes` animates only
+`transform` and `opacity`, that every animation names a keyframe that exists,
+that loops run only in working states, that reduced motion removes both
+lights and keeps the drawing, that a hidden document pauses every animation,
+and that the islands are opaque and never animated. The Worker's drawing code
+is tested for one drawing per size, served again from the cache, the least
+recently used of two sizes freed, the pixel ratio capped, nothing drawn
+without the photograph or a window, a new photograph freeing the cache, and
+no lines where the photograph is dark. The page side is tested for the
+photograph handed over once, one drawing after a resize settles, a drawing
+for a size the window has left freed instead of shown, the light running,
+settling and stopping, and the pause while hidden. Further tests cover the
+rail, its persistence and tooltips, the composer note in both permission
+modes and for a demo, and the Settings sentence. The native smoke checks, for
+a local workspace at 900 × 620 and 1,380 × 900, that nothing scrolls
+sideways, that the composer and its note are in view with the exact text and
+that the composer is at most 620 px wide; the rail by its control and by
+`⌘\`; and, during a held turn, that the light runs and frames are drawn,
+that reduced motion leaves no loop running and the drawing shown, that a
+hidden window (background throttling on) pauses every animation and draws no
+frame in a one-second trace, and that the light stops when the turn ends.
+
+**Measurements.** The packaged app built by `npm run desktop:package`, on an
+Apple M1 with 8 GB and macOS 27.0.1, Electron 45.2.3, in a 1,380 × 900 window
+at device pixel ratio 1. `npm run desktop:measure` reads the DevTools
+protocol's performance metrics over three runs of ten seconds per case and
+reports the median, counts frames in one ten-second trace per case, and holds
+a turn open with a fake Claude Code CLI. Before is `4c7c065`; after is the
+step 2 branch with opaque islands.
+
+| Case                                          | Before     | After                    | Budget               |
+| --------------------------------------------- | ---------- | ------------------------ | -------------------- |
+| Idle: animation frames per second             | 1          | 0                        | 0: met               |
+| Idle: writes to the page per poll             | 41         | 0                        | 0: met               |
+| Idle: style recalculations per second         | 3          | 0                        |                      |
+| Turn running: style recalculations per second | 87.7       | 5                        |                      |
+| Same, reduced motion                          | 3          | 1                        |                      |
+| Motion adds, style recalculations per second  | 84.7       | 4                        | At most 2: not met   |
+| Turn running: main-thread ms per second       | 66.0       | 7.9                      |                      |
+| Same, reduced motion                          | 4.4        | 3.4                      |                      |
+| Motion adds, main-thread ms per second        | 61.5       | 4.5                      | At most 3: not met   |
+| Turn running: paints per second               | 122        | 4                        |                      |
+| Turn running: renderer CPU                    | 13.3 %     | 4.1 %                    |                      |
+| Turn running: GPU-process CPU                 | 19.8 %     | 22.3 %                   |                      |
+| Hidden: animation frames per second           | 0          | 0                        | 0: met               |
+| Resize: main thread per drawing               | No drawing | At most 1 ms             | At most 2 ms: met    |
+| Resize: Worker per drawing                    | No drawing | 35 ms new, 0.5 ms cached | Under 30 ms: not met |
+| First drawing at launch, in the Worker        | No drawing | 59 ms                    |                      |
+| Memory                                        | No drawing | Two sizes, tested        | Two sizes: met       |
+
+The blur was measured on the first step 2 build, which still had it: while a
+turn ran, GPU-process CPU was 29.3 % with the blur, 22.0 % without it and
+28.0 % without the background light.
+
+Why two motion numbers miss: with no loop running, a held turn causes one
+style recalculation per second, for its elapsed time. Each running animation,
+tried one at a time, whether a CSS animation or a Web Animation, with
+iterations of 1 s or 60 s, adds two to four short main-thread style passes per
+second, about 1 ms each, although the motion itself runs on the compositor.
+The label's lit copy is also rebuilt when the elapsed time changes. Meeting
+both numbers as written would mean no continuous motion while a turn runs.
+
+Limits: one machine, one window size, at device pixel ratio 1; a Retina window
+draws four times the pixels and was not measured. The fake CLI's turn sends
+few events; a real turn updates the conversation more often. Main-thread time
+is the renderer's total task time, and "motion adds" is the difference from
+reduced motion in the same build, run and turn; repeated runs of one build
+differed by about one recalculation and 0.5 ms per second. A resize was made
+by overriding the viewport through the protocol, not by dragging the window.
+CPU percentages come from `ps` over each ten-second sample. The harness keeps
+the display awake, brings the window to the front before each case and
+repeats any sample in which the page's visibility changed; none was repeated
+in these runs.
