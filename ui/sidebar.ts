@@ -1,6 +1,16 @@
 // Repositories and their workspaces, plus the local-service footer.
 import { actions } from "./actions.js";
-import { byId, enable, h, icon, setClass, setText, show } from "./dom.js";
+import {
+  assign,
+  byId,
+  enable,
+  h,
+  icon,
+  setAttr,
+  setClass,
+  setText,
+  show,
+} from "./dom.js";
 import {
   archiveLabel,
   groupWorkspaces,
@@ -47,7 +57,12 @@ export function renderSidebar(): void {
     .join(",");
   // Selection is kept out of the structure: choosing another workspace moves
   // the highlight on the existing rows, so it can transition.
-  const next = JSON.stringify([state.workspaces, activity, state.connected]);
+  const next = JSON.stringify([
+    state.workspaces,
+    activity,
+    state.connected,
+    state.rail,
+  ]);
   if (next === signature && selection !== state.selectedWorkspace) {
     selection = state.selectedWorkspace;
     for (const [id, entry] of rows) {
@@ -81,9 +96,19 @@ export function renderSidebar(): void {
           "button",
           {
             class: `workspace-row${selected ? " selected" : ""}${workspace.state === "stopped" ? " is-stopped" : ""}`,
-            title: workspace.archiveStatus
-              ? workspace.repository
-              : (workspace.local?.worktreePath ?? workspace.repository),
+            // The rail shows only the glyph, so its tooltip names the row.
+            title: state.rail
+              ? [
+                  rowLabel(workspace),
+                  workspace.state === "stopped"
+                    ? archiveLabel(workspace) || "Stopped"
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : workspace.archiveStatus
+                ? workspace.repository
+                : (workspace.local?.worktreePath ?? workspace.repository),
             data: { workspaceId: workspace.id },
             attrs: {
               type: "button",
@@ -156,7 +181,7 @@ export function renderSidebar(): void {
   }
   // The mutation lock can change while the repository rows stay identical.
   for (const add of list.querySelectorAll<HTMLButtonElement>(".repo-add"))
-    add.disabled = !state.connected || state.mutationBusy;
+    assign(add, "disabled", !state.connected || state.mutationBusy);
   show("sidebar-empty", state.workspaces.length === 0);
   show("more-workspaces", !!state.workspaceCursor);
   enable("more-workspaces", state.connected && !state.mutationBusy);
@@ -169,8 +194,11 @@ function renderService(): void {
     "service-status",
     state.connected ? "Service online" : "Service offline",
   );
-  const dot = byId("service-indicator");
-  dot.className = `status-dot ${state.connected ? "online" : "offline"}`;
+  assign(
+    byId("service-indicator"),
+    "className",
+    `status-dot ${state.connected ? "online" : "offline"}`,
+  );
   setText(
     "service-detail",
     state.connected
@@ -181,10 +209,11 @@ function renderService(): void {
   );
   const stoppable = state.connected || state.otherBuild;
   const toggle = byId<HTMLButtonElement>("service-toggle");
-  toggle.textContent = stoppable ? "Stop service…" : "Reconnect";
-  toggle.disabled = state.mutationBusy || !window.argent;
+  setText("service-toggle", stoppable ? "Stop service…" : "Reconnect");
+  assign(toggle, "disabled", state.mutationBusy || !window.argent);
   setClass(toggle, "danger", stoppable);
-  toggle.setAttribute(
+  setAttr(
+    toggle,
     "aria-label",
     stoppable
       ? "Stop local execution service"

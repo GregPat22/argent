@@ -1,5 +1,8 @@
 // Small DOM helpers. Rendering code uses only these and plain properties, so the
 // renderer runs against the minimal fake document used in the Node tests.
+// Each helper writes only a change: the one-second poll re-renders the window,
+// and a reading that finds nothing new must leave the page untouched, so it
+// costs no style recalculation, layout or frame.
 
 export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
   const found = document.getElementById(id);
@@ -50,6 +53,7 @@ export function icon(name: string, extra = ""): HTMLSpanElement {
 /** Sets or removes one class without depending on `classList`. */
 export function setClass(target: HTMLElement, name: string, on: boolean): void {
   const names = new Set(target.className.split(" ").filter(Boolean));
+  if (names.has(name) === on) return;
   if (on) names.add(name);
   else names.delete(name);
   target.className = Array.from(names).join(" ");
@@ -60,12 +64,26 @@ export function setText(id: string, text: string): void {
   if (target.textContent !== text) target.textContent = text;
 }
 
+/** Assigns a property, such as `title` or `className`, only when it differs. */
+export function assign<T extends object, K extends keyof T>(
+  target: T,
+  key: K,
+  value: T[K],
+): void {
+  if (target[key] !== value) target[key] = value;
+}
+
+/** Sets an attribute only when its value differs. */
+export function setAttr(target: Element, name: string, value: string): void {
+  if (target.getAttribute(name) !== value) target.setAttribute(name, value);
+}
+
 export function show(id: string, visible: boolean): void {
-  byId(id).hidden = !visible;
+  assign(byId(id), "hidden", !visible);
 }
 
 export function enable(id: string, enabled: boolean): void {
-  (byId(id) as HTMLButtonElement).disabled = !enabled;
+  assign(byId(id) as HTMLButtonElement, "disabled", !enabled);
 }
 
 const SVG = "http://www.w3.org/2000/svg";

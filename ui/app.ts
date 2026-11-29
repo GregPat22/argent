@@ -9,7 +9,15 @@ import { renderCommands, wireCommands } from "./commands.js";
 import { actions, api, hasBridge } from "./actions.js";
 import type { Workspace } from "../src/domain.js";
 import { renderComposer, sendMessage, wireComposer } from "./composer.js";
-import { byId, enable, setClass, setText, show } from "./dom.js";
+import {
+  assign,
+  byId,
+  enable,
+  setAttr,
+  setClass,
+  setText,
+  show,
+} from "./dom.js";
 import { mergeHistory as merge } from "./history.js";
 import {
   archiveLabel,
@@ -27,10 +35,12 @@ import { renderSidebar } from "./sidebar.js";
 import {
   currentWorkspace,
   persist,
+  persistRail,
   restore,
   state,
   turnRecord,
 } from "./state.js";
+import { startTexture } from "./texture.js";
 import {
   renderTranscript,
   rememberScroll,
@@ -48,6 +58,7 @@ let resolving = "";
 let archiving = "";
 
 restore();
+const texture = startTexture();
 
 function showError(error: unknown): void {
   byId("error-text").textContent = readableError(error);
@@ -73,11 +84,14 @@ function renderHeader(): void {
   setText("workspace-title", workspace ? workspaceTitle(workspace) : "");
   const branch = byId<HTMLButtonElement>("workspace-repository");
   setText("workspace-branch", workspace ? workspaceDetail(workspace) : "");
-  branch.title =
+  assign(
+    branch,
+    "title",
     local && !workspace?.archiveStatus
       ? `${local.worktreePath} · click to copy`
-      : (workspace?.repository ?? "");
-  branch.disabled = !local || !!workspace?.archiveStatus;
+      : (workspace?.repository ?? ""),
+  );
+  assign(branch, "disabled", !local || !!workspace?.archiveStatus);
   setClass(branch, "is-demo", !local);
   const review = state.runs.some((run) => run.status === "needs_attention");
   const working = state.runs.some((run) => isWorking(run.status));
@@ -92,10 +106,13 @@ function renderHeader(): void {
           : working
             ? "Working"
             : "Ready";
-  const pill = byId("workspace-state");
-  pill.textContent = label;
-  pill.hidden = !workspace || label === "Ready";
-  pill.className = `pill pill-${label.toLowerCase().replaceAll(" ", "-")}`;
+  setText("workspace-state", label);
+  show("workspace-state", !!workspace && label !== "Ready");
+  assign(
+    byId("workspace-state"),
+    "className",
+    `pill pill-${label.toLowerCase().replaceAll(" ", "-")}`,
+  );
   show("workspace-demo-tag", !!workspace && !local);
   show("workspace-parallel", !!local);
   enable("workspace-parallel", state.connected && !state.mutationBusy);
@@ -111,14 +128,17 @@ function renderHeader(): void {
     "workspace-lifecycle",
     !workspace?.archiveStatus && !workspace?.commitNeedsAttention,
   );
-  const lifecycle = byId<HTMLButtonElement>("workspace-lifecycle");
-  lifecycle.textContent =
-    workspace?.state === "stopped" ? "Start workspace" : "Stop workspace";
-  lifecycle.disabled =
-    !!workspace?.archiveStatus ||
-    !state.connected ||
-    state.mutationBusy ||
-    state.runs.some((run) => isActive(run.status));
+  setText(
+    "workspace-lifecycle",
+    workspace?.state === "stopped" ? "Start workspace" : "Stop workspace",
+  );
+  enable(
+    "workspace-lifecycle",
+    !workspace?.archiveStatus &&
+      state.connected &&
+      !state.mutationBusy &&
+      !state.runs.some((run) => isActive(run.status)),
+  );
   show("workspace-menu-button", !!workspace);
 }
 
@@ -132,11 +152,32 @@ function renderWelcomeActions(): void {
     "welcome-send",
     ready && !state.pending && !!welcomeInput().value?.trim(),
   );
-  welcomeInput().readOnly = state.mutationBusy;
+  assign(welcomeInput(), "readOnly", state.mutationBusy);
 }
 
 function focusComposer(): void {
   byId(currentWorkspace() ? "composer-input" : "welcome-input").focus();
+}
+
+/** The sidebar or its rail, and the light that follows the workspace in view. */
+function renderShell(): void {
+  setClass(byId("app-shell"), "rail", state.rail);
+  const toggle = byId("sidebar-toggle");
+  const label = state.rail ? "Expand sidebar" : "Collapse sidebar";
+  setAttr(toggle, "aria-expanded", String(!state.rail));
+  setAttr(toggle, "aria-label", label);
+  assign(toggle, "title", `${label} (⌘\\)`);
+  texture.setWorking(
+    !!currentWorkspace() &&
+      state.connected &&
+      state.runs.some((run) => isWorking(run.status)),
+  );
+}
+
+function toggleRail(): void {
+  state.rail = !state.rail;
+  persistRail();
+  render();
 }
 
 function render(): void {
@@ -157,6 +198,7 @@ function render(): void {
   setText("reconnect-inline", state.otherBuild ? "Stop it…" : "Reconnect");
   enable("reconnect-inline", !state.mutationBusy && hasBridge());
   renderWelcomeActions();
+  renderShell();
   renderSidebar();
   renderHeader();
   renderCommit();
@@ -700,6 +742,7 @@ byId("more-workspaces").addEventListener("click", () => {
     state.workspacePaging = true;
   });
 });
+byId("sidebar-toggle").addEventListener("click", toggleRail);
 byId("show-earlier").addEventListener("click", () => {
   state.showEarlier.add(state.selectedWorkspace);
   render();
@@ -733,6 +776,7 @@ document.addEventListener("keydown", (event) => {
         : addRepository(),
     ",": openSettings,
     l: focusComposer,
+    "\\": toggleRail,
   };
   const shortcut = shortcuts[name];
   if (!shortcut || key.shiftKey) return;

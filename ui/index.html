@@ -13,9 +13,30 @@
     <script type="module" src="./app.js"></script>
   </head>
   <body>
-    <div class="app-shell">
-      <aside class="sidebar" aria-label="Repositories and workspaces">
+    <!-- The engraved background, drawn by a Worker; light shows the lit copy. -->
+    <div id="texture" class="texture" aria-hidden="true">
+      <canvas id="texture-rest" class="texture-rest"></canvas>
+      <div class="texture-light">
+        <canvas id="texture-lit" class="texture-lit"></canvas>
+      </div>
+    </div>
+    <div id="app-shell" class="app-shell">
+      <aside
+        id="sidebar"
+        class="sidebar"
+        aria-label="Repositories and workspaces"
+      >
         <div class="sidebar-top">
+          <button
+            id="sidebar-toggle"
+            class="icon-button sidebar-toggle"
+            aria-controls="sidebar"
+            aria-expanded="true"
+            aria-label="Collapse sidebar"
+            title="Collapse sidebar (⌘\)"
+          >
+            <span class="icon icon-panel-left" aria-hidden="true"></span>
+          </button>
           <img
             class="sidebar-mark"
             src="./argent-icon.webp"

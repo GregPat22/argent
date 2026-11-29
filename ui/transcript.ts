@@ -1,7 +1,16 @@
 // The workspace conversation: every run is one turn, oldest first.
 import type { RunView } from "../src/domain.js";
 import { actions } from "./actions.js";
-import { byId, h, icon, setClass, show } from "./dom.js";
+import {
+  assign,
+  byId,
+  enable,
+  h,
+  icon,
+  setClass,
+  setText,
+  show,
+} from "./dom.js";
 import { markdown } from "./markdown.js";
 import {
   clock,
@@ -23,7 +32,9 @@ const EVENT_PAGE_SIZE = 500;
 interface Rendered {
   signature: string;
   element: HTMLElement;
+  /** The status text, and while working its lit copy for the light band. */
   status: HTMLElement;
+  light?: HTMLElement | undefined;
   eventControls: HTMLButtonElement[];
   /** A working turn's step list, extended in place as events arrive. */
   live?: { list: HTMLElement; count: number; key: string } | undefined;
@@ -227,10 +238,23 @@ function turnElement(run: RunView): Rendered {
   if (!run.simulation && run.permissionMode === "full")
     meta.append(h("span", { class: "tag tag-attention", text: "Full access" }));
   meta.append(h("span", { text: `${limitLabel(run.maxRuntimeMs)} limit` }));
-  const status = h("span", {
-    class: `status status-${run.status}`,
-    text: statusText(run, summary.lastAt),
-  });
+  const label = statusText(run, summary.lastAt);
+  const status = h("span", { class: "status-text", text: label });
+  // While working, a light band crosses a lit copy of the status, drawn from
+  // its data attribute so the text exists once for assistive technology.
+  const light = working
+    ? h("span", {
+        class: "status-light",
+        data: { label },
+        attrs: { "aria-hidden": "true" },
+      })
+    : undefined;
+  const statusBox = h(
+    "span",
+    { class: `status status-${run.status}` },
+    status,
+    light,
+  );
   const reply = h(
     "div",
     { class: "reply" },
@@ -243,7 +267,7 @@ function turnElement(run: RunView): Rendered {
         icon(run.simulation ? "flask-conical" : "terminal"),
       ),
       h("span", { class: "agent-name", text: agent }),
-      status,
+      statusBox,
     ),
   );
   if (record.events.length > EVENT_PAGE_SIZE) {
@@ -362,9 +386,18 @@ function turnElement(run: RunView): Rendered {
     signature: signature(run),
     element,
     status,
+    light,
     eventControls,
     live: liveList,
   };
+}
+
+/** The elapsed time moves on; the text and its lit copy change together. */
+function updateStatus(run: RunView, item: Rendered): void {
+  const text = statusText(run, turnFrom(turnRecord(run.id).events).lastAt);
+  assign(item.status, "textContent", text);
+  if (item.light && item.light.dataset.label !== text)
+    item.light.dataset.label = text;
 }
 
 function signature(run: RunView): string {
@@ -424,10 +457,7 @@ export function renderTranscript(): void {
   for (const run of runs) {
     let item = rendered.get(run.id);
     if (item && item.signature !== signature(run) && extendLive(run, item))
-      item.status.textContent = statusText(
-        run,
-        turnFrom(turnRecord(run.id).events).lastAt,
-      );
+      updateStatus(run, item);
     else if (!item || item.signature !== signature(run)) {
       const fresh = turnElement(run);
       // The marks strike in once; later renders show them at rest.
@@ -441,12 +471,7 @@ export function renderTranscript(): void {
       }
       item = fresh;
       rendered.set(run.id, item);
-    } else if (isWorking(run.status)) {
-      item.status.textContent = statusText(
-        run,
-        turnFrom(turnRecord(run.id).events).lastAt,
-      );
-    }
+    } else if (isWorking(run.status)) updateStatus(run, item);
     const expected: Element | null = previous
       ? previous.nextElementSibling
       : list.firstElementChild;
@@ -458,14 +483,12 @@ export function renderTranscript(): void {
   }
   const hidden = state.runs.length - runs.length;
   show("show-earlier", hidden > 0);
-  byId("show-earlier").textContent =
-    `Show ${plural(hidden, "earlier message")}`;
+  setText("show-earlier", `Show ${plural(hidden, "earlier message")}`);
   show(
     "more-runs",
     state.showEarlier.has(state.selectedWorkspace) && !!state.runCursor,
   );
-  (byId("more-runs") as HTMLButtonElement).disabled =
-    !state.connected || state.mutationBusy;
+  enable("more-runs", state.connected && !state.mutationBusy);
   if (arrived) {
     arriving = false;
     const memory = scrollMemory.get(state.selectedWorkspace);

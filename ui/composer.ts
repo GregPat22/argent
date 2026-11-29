@@ -4,7 +4,16 @@
 // idempotency key until the service accepts or rejects it.
 import type { PermissionMode } from "../src/domain.js";
 import { actions, api } from "./actions.js";
-import { byId, enable, h, setClass, setText, show } from "./dom.js";
+import {
+  assign,
+  byId,
+  enable,
+  h,
+  setAttr,
+  setClass,
+  setText,
+  show,
+} from "./dom.js";
 import { mergeHistory } from "./history.js";
 import {
   composerGate,
@@ -62,14 +71,18 @@ export function renderComposer(): void {
   }
   if (pendingHere && composer.value !== pendingHere.task)
     composer.value = pendingHere.task;
-  composer.readOnly = !!pendingHere;
+  assign(composer, "readOnly", !!pendingHere);
   const status = gate();
-  composer.disabled = !status.canType;
-  composer.placeholder = !workspace
-    ? ""
-    : local
-      ? "What should Claude Code do here?"
-      : "Describe a scripted demo task";
+  assign(composer, "disabled", !status.canType);
+  assign(
+    composer,
+    "placeholder",
+    !workspace
+      ? ""
+      : local
+        ? "What should Claude Code do here?"
+        : "Describe a scripted demo task",
+  );
 
   const kind = local ? "local" : "demo";
   const select = byId<HTMLSelectElement>("limit-select");
@@ -84,26 +97,29 @@ export function renderComposer(): void {
         }),
       );
   }
-  select.value = String(pendingHere?.maxRuntimeMs ?? limit());
-  select.disabled = !status.canType || !!pendingHere;
+  assign(select, "value", String(pendingHere?.maxRuntimeMs ?? limit()));
+  assign(select, "disabled", !status.canType || !!pendingHere);
 
   const mode = pendingHere?.permissionMode ?? permission();
   const toggle = byId<HTMLButtonElement>("permission-toggle");
   show("permission-toggle", local);
-  toggle.textContent = mode === "full" ? "Full access" : "Edits only";
-  toggle.setAttribute("aria-pressed", String(mode === "full"));
+  setText("permission-toggle", mode === "full" ? "Full access" : "Edits only");
+  setAttr(toggle, "aria-pressed", String(mode === "full"));
   setClass(toggle, "is-full", mode === "full");
-  toggle.disabled = !status.canType || !!pendingHere;
-  toggle.title =
+  assign(toggle, "disabled", !status.canType || !!pendingHere);
+  assign(
+    toggle,
+    "title",
     mode === "full"
       ? "Claude Code may run any command as you for this message. Click for edits only."
-      : "Claude Code may read and edit files in this worktree. Commands are denied.";
+      : "Claude Code may read and edit files in this worktree. Commands are denied.",
+  );
 
   setText("agent-label", local ? "Claude Code" : "Scripted demo");
   setText(
     "composer-agent-note",
     local
-      ? "Claude Code runs as you, with your files, network and credentials. Not a sandbox."
+      ? "Runs as you · not a sandbox"
       : "Scripted demo. No model, cloud resource or pull request.",
   );
   setText("composer-status", status.hint);
@@ -126,10 +142,16 @@ export function renderComposer(): void {
   const cancel = byId<HTMLButtonElement>("cancel-run");
   const active = state.runs.find((run) => isWorking(run.status));
   show("cancel-run", status.working);
-  cancel.disabled =
-    !state.connected || state.mutationBusy || active?.status === "cancelling";
-  cancel.title =
-    active?.status === "cancelling" ? "Stopping…" : "Stop this run";
+  assign(
+    cancel,
+    "disabled",
+    !state.connected || state.mutationBusy || active?.status === "cancelling",
+  );
+  assign(
+    cancel,
+    "title",
+    active?.status === "cancelling" ? "Stopping…" : "Stop this run",
+  );
   show("pending-bar", !!pendingHere);
   const closed = !!workspace?.archiveStatus;
   setText(

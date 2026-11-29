@@ -414,6 +414,16 @@ surfaces are removed. The protocol allowlist is still built at startup from stri
 filenames: the renderer's own `*.js` modules, `icons/*.svg`, `fonts/*.woff2` and
 two brand images. No bridge method, renderer privilege or network access is added.
 
+The visual foundation of [spec 0020](docs/specs/0020-cockpit.md) (its step 2)
+keeps that boundary. The engraved background is drawn by `texture-worker.js`, a
+dedicated module Worker that is one of the renderer's own allowlisted modules:
+the page decodes the packaged `turned-silver.webp`, transfers the bitmap, and the
+Worker draws into an OffscreenCanvas and returns bitmaps for two canvases. It
+loads nothing itself, and no image URL is created, so the content security policy
+is unchanged. Continuous motion animates only `transform` and `opacity`, runs
+only while the workspace in view has a running turn, and pauses while the
+document is hidden. The one-second poll writes to the page only what changed.
+
 The existing `/service/stop` response explicitly closes its keep-alive socket so
 an interrupted desktop service can finish draining and release ownership. It
 preserves the existing worker-shutdown `needs_attention` state and does not replay
