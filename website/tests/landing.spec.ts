@@ -39,8 +39,10 @@ test("page hydrates cleanly and every section has a readable heading", async ({
       await section.evaluate((el) => el.scrollWidth <= window.innerWidth),
     ).toBeTruthy();
   }
-  await expect(page.locator("#roadmap")).toContainText(
-    "In development · Claude Code runs today",
+  const nextMilestone = page.locator('#roadmap li[data-state="now"]');
+  await expect(nextMilestone).toContainText("Planned · next milestone");
+  await expect(nextMilestone.getByRole("heading")).toHaveText(
+    "Public downloads",
   );
   await expect(page.locator("#hallmark")).toContainText("Illustrative example");
   await expect(page.locator("#reconnect")).toContainText(
@@ -190,6 +192,7 @@ test("the journey follows the scroll from desk to cloud to phone", async ({
   const steps = journey.locator(".journey-step");
   await expect(steps).toHaveCount(3);
   await expect(journey).toContainText("Local MVP");
+  await expect(steps.first()).toContainText("Works today");
   await expect(steps.filter({ hasText: "Planned" })).toHaveCount(2);
   await expect(journey.locator(".journey-stage")).toHaveAttribute(
     "aria-hidden",
@@ -1429,44 +1432,42 @@ isolatedTest(
   },
 );
 
-test("hero states the promise once and today's facts under the actions", async ({
-  page,
-}) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  for (const [width, height] of [
-    [360, 800],
-    [1440, 900],
-  ]) {
-    await page.setViewportSize({ width: width!, height: height! });
-    await visit(page, "/");
-    const hero = page.locator("#intro");
-    await expect(hero.locator(".hero-description")).toHaveText(
-      "We’re building the open-source desktop app for your coding agents. Each workspace has its own branch. Review the changes; you decide what to merge.",
-    );
-    const status = hero.locator(".hero-status");
-    await expect(status).toContainText(
-      "Claude Code runs today on Apple-silicon Macs",
-    );
-    await expect(status).toContainText("Free and MIT");
-    await expect(status).toContainText("built from source, no download yet");
-    await expect(status).toContainText(
-      "Review changed tests before exact-commit checks",
-    );
-    await expect(status).toContainText("Share results in a GitHub draft");
-    // The liquid keeps clear of it, and it fits the first screen.
-    await expect(status).toHaveAttribute("data-liquid-avoid");
-    // The live dot never animates a painted property, with or without motion.
-    expect(
-      await status
-        .locator(".hero-status-dot")
-        .evaluate((el) => getComputedStyle(el).animationName),
-    ).toBe("none");
-    const box = (await status.boundingBox())!;
-    expect(box.y + box.height).toBeLessThanOrEqual(height!);
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(width!);
-  }
-});
+for (const viewport of [
+  { width: 360, height: 800 },
+  { width: 1440, height: 900 },
+]) {
+  isolatedTest(
+    `hero states the promise once and today's facts under the actions at ${viewport.width}px`,
+    async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await visit(page, "/");
+      const hero = page.locator("#intro");
+      await expect(hero.locator(".hero-description")).toHaveText(
+        "A coding agent’s word isn’t proof. Argent counts only what it ran itself: your checks, on the exact commit, in a fresh checkout. If the agent touched the tests or dependencies that vouch for it, you see that first. Change the code and the result stops counting.",
+      );
+      const status = hero.locator(".hero-status");
+      await expect(status).toContainText(
+        "Claude Code runs today on Apple-silicon Macs",
+      );
+      await expect(status).toContainText("Free and MIT");
+      await expect(status).toContainText("built from source, no download yet");
+      await expect(status).toContainText("Share results in a GitHub draft");
+      // The liquid keeps clear of it, and it fits the first screen.
+      await expect(status).toHaveAttribute("data-liquid-avoid");
+      // The live dot never animates a painted property, with or without motion.
+      expect(
+        await status
+          .locator(".hero-status-dot")
+          .evaluate((el) => getComputedStyle(el).animationName),
+      ).toBe("none");
+      const box = (await status.boundingBox())!;
+      expect(box.y + box.height).toBeLessThanOrEqual(viewport.height);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(viewport.width);
+    },
+  );
+}
 
 for (const javaScriptEnabled of [true, false]) {
   test.describe(`capability copy (scripts ${javaScriptEnabled ? "on" : "off"})`, () => {
@@ -1477,8 +1478,12 @@ for (const javaScriptEnabled of [true, false]) {
     }) => {
       await page.goto("/");
       const hero = page.locator("#intro");
-      await expect(hero).toContainText("Each workspace has its own branch");
-      await expect(hero).toContainText("exact-commit checks");
+      await expect(hero).toContainText(
+        "on the exact commit, in a fresh checkout",
+      );
+      await expect(hero).toContainText(
+        "the tests or dependencies that vouch for it",
+      );
       await expect(page.locator("#lifecycle")).toContainText(
         "Follow-up tasks reuse that workspace",
       );
