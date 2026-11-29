@@ -294,3 +294,19 @@ test("demo workspaces send in seconds without a permission mode", async () => {
     ["workspace", "scripted", 30000, "key-1", undefined],
   ]);
 });
+
+test("a local composer says plainly that work runs as you, in either mode", async () => {
+  const ui = await launch();
+  const note = () => ui.element("composer-agent-note").textContent;
+  assert.equal(note(), "Runs as you · not a sandbox");
+  ui.element("permission-toggle").click();
+  ui.element("full-access-allow").click();
+  assert.equal(ui.element("permission-toggle").textContent, "Full access");
+  assert.equal(note(), "Runs as you · not a sandbox");
+
+  const demo = await launch({ local: false });
+  assert.equal(
+    demo.element("composer-agent-note").textContent,
+    "Scripted demo. No model, cloud resource or pull request.",
+  );
+});

@@ -143,7 +143,7 @@ else {
         title: "Argent",
         backgroundColor: "#08090c",
         titleBarStyle: "hiddenInset",
-        trafficLightPosition: { x: 19, y: 20 },
+        trafficLightPosition: { x: 28, y: 33 },
         webPreferences: {
           preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
           nodeIntegration: false,

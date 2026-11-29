@@ -55,6 +55,8 @@ export const state = {
   confirmedFull: new Set<string>(),
   limits: new Map<string, number>(),
   syncedAt: 0,
+  /** The sidebar is collapsed to its rail: a display preference. */
+  rail: false,
 };
 
 export function currentWorkspace(): Workspace | undefined {
@@ -83,6 +85,7 @@ export function restore(): void {
   try {
     // Launch opens on the welcome screen; drop the selection earlier builds kept.
     localStorage.removeItem("argent.selection");
+    state.rail = localStorage.getItem("argent.sidebar") === "rail";
     const value: unknown = JSON.parse(
       localStorage.getItem("argent.pending") ?? "null",
     );
@@ -118,5 +121,15 @@ export function persist(): void {
     else localStorage.removeItem("argent.pending");
   } catch {
     /* The service remains authoritative when browser preferences are unavailable. */
+  }
+}
+
+/** The rail is kept across launches; the expanded sidebar is the default. */
+export function persistRail(): void {
+  try {
+    if (state.rail) localStorage.setItem("argent.sidebar", "rail");
+    else localStorage.removeItem("argent.sidebar");
+  } catch {
+    /* A display preference that cannot be saved lasts for this window. */
   }
 }
