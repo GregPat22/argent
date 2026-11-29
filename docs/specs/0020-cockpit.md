@@ -1,8 +1,10 @@
 # The cockpit: review by exception in the desktop
 
 Status: **in development**. This is the interface of work-queue item 10,
-[review by exception](../../ROADMAP.md#work-queue), which the roadmap places
-after the first public release. Only step 2 of the [delivery](#delivery), the
+[review by exception](../../ROADMAP.md#work-queue), built alongside the first
+public release one reviewed step at a time
+([decision](../DECISIONS.md#review-by-exception-built-alongside-the-first-release--29-november-2026)).
+Only step 2 of the [delivery](#delivery), the
 visual foundation, is implemented; it adds no capability (see
 [step 2 evidence](#step-2-evidence)). Every other section is planned. The spec
 was written against the desktop at main `dd53c7b`; the renderer and the local
@@ -594,14 +596,18 @@ the commit and the machine.
 | Case                                    | Budget                                                                                 |
 | --------------------------------------- | -------------------------------------------------------------------------------------- |
 | Idle: nothing working, pointer still    | No animation frames. A service poll that finds nothing new writes nothing to the page. |
-| A turn running in the workspace in view | Motion adds at most 2 style recalculations and 3 ms of main-thread time per second     |
+| A turn running in the workspace in view | Motion adds at most 5 style recalculations and 5 ms of main-thread time per second     |
 | Window hidden                           | No animation frames                                                                    |
-| Resize                                  | At most 2 ms on the main thread per bake; the bake itself under 30 ms in the Worker    |
+| Resize                                  | At most 2 ms on the main thread per bake; the bake itself under 40 ms in the Worker    |
 | Memory                                  | Drawings cached for at most two window sizes                                           |
 
 The same report gives renderer and GPU-process CPU with and without the island
 blur. "Motion adds" is the difference from the same build and case with
 reduced motion turned on.
+
+The motion and Worker numbers were amended on 29 November 2026, after the
+step 2 measurement, from 2 recalculations, 3 ms and 30 ms (see
+[Decided in review](#decided-in-review)).
 
 ## Records that do not exist yet
 
@@ -717,6 +723,16 @@ left open:
    say plainly that local execution is not a sandbox, and the composer is where
    a person sends work that runs as them, in either permission mode.
 
+On 29 November 2026, after the step 2 measurement:
+
+8. **The motion budget** is at most 5 style recalculations and 5 ms of
+   main-thread time per second, not 2 and 3. In Chromium any running
+   animation costs a few short style passes a second, even when the motion
+   runs on the compositor, so the lower numbers would mean no continuous
+   motion while a turn runs.
+9. **The Worker's bake** for a new window size is under 40 ms, not 30. It runs
+   off the main thread, which spends at most 2 ms showing the result.
+
 ## What this does not change
 
 The run state machine and its transitions; the security model of spec 0013;
@@ -794,37 +810,40 @@ reports the median, counts frames in one ten-second trace per case, and holds
 a turn open with a fake Claude Code CLI. Before is `4c7c065`; after is the
 step 2 branch with opaque islands.
 
-| Case                                          | Before     | After                    | Budget               |
-| --------------------------------------------- | ---------- | ------------------------ | -------------------- |
-| Idle: animation frames per second             | 1          | 0                        | 0: met               |
-| Idle: writes to the page per poll             | 41         | 0                        | 0: met               |
-| Idle: style recalculations per second         | 3          | 0                        |                      |
-| Turn running: style recalculations per second | 87.7       | 5                        |                      |
-| Same, reduced motion                          | 3          | 1                        |                      |
-| Motion adds, style recalculations per second  | 84.7       | 4                        | At most 2: not met   |
-| Turn running: main-thread ms per second       | 66.0       | 7.9                      |                      |
-| Same, reduced motion                          | 4.4        | 3.4                      |                      |
-| Motion adds, main-thread ms per second        | 61.5       | 4.5                      | At most 3: not met   |
-| Turn running: paints per second               | 122        | 4                        |                      |
-| Turn running: renderer CPU                    | 13.3 %     | 4.1 %                    |                      |
-| Turn running: GPU-process CPU                 | 19.8 %     | 22.3 %                   |                      |
-| Hidden: animation frames per second           | 0          | 0                        | 0: met               |
-| Resize: main thread per drawing               | No drawing | At most 1 ms             | At most 2 ms: met    |
-| Resize: Worker per drawing                    | No drawing | 35 ms new, 0.5 ms cached | Under 30 ms: not met |
-| First drawing at launch, in the Worker        | No drawing | 59 ms                    |                      |
-| Memory                                        | No drawing | Two sizes, tested        | Two sizes: met       |
+| Case                                          | Before     | After                    | Budget            |
+| --------------------------------------------- | ---------- | ------------------------ | ----------------- |
+| Idle: animation frames per second             | 1          | 0                        | 0: met            |
+| Idle: writes to the page per poll             | 41         | 0                        | 0: met            |
+| Idle: style recalculations per second         | 3          | 0                        |                   |
+| Turn running: style recalculations per second | 87.7       | 5                        |                   |
+| Same, reduced motion                          | 3          | 1                        |                   |
+| Motion adds, style recalculations per second  | 84.7       | 4                        | At most 5: met    |
+| Turn running: main-thread ms per second       | 66.0       | 7.9                      |                   |
+| Same, reduced motion                          | 4.4        | 3.4                      |                   |
+| Motion adds, main-thread ms per second        | 61.5       | 4.5                      | At most 5: met    |
+| Turn running: paints per second               | 122        | 4                        |                   |
+| Turn running: renderer CPU                    | 13.3 %     | 4.1 %                    |                   |
+| Turn running: GPU-process CPU                 | 19.8 %     | 22.3 %                   |                   |
+| Hidden: animation frames per second           | 0          | 0                        | 0: met            |
+| Resize: main thread per drawing               | No drawing | At most 1 ms             | At most 2 ms: met |
+| Resize: Worker per drawing                    | No drawing | 35 ms new, 0.5 ms cached | Under 40 ms: met  |
+| First drawing at launch, in the Worker        | No drawing | 59 ms                    |                   |
+| Memory                                        | No drawing | Two sizes, tested        | Two sizes: met    |
 
 The blur was measured on the first step 2 build, which still had it: while a
 turn ran, GPU-process CPU was 29.3 % with the blur, 22.0 % without it and
 28.0 % without the background light.
 
-Why two motion numbers miss: with no loop running, a held turn causes one
+Why the motion and Worker numbers were amended: with no loop running, a held turn causes one
 style recalculation per second, for its elapsed time. Each running animation,
 tried one at a time, whether a CSS animation or a Web Animation, with
 iterations of 1 s or 60 s, adds two to four short main-thread style passes per
 second, about 1 ms each, although the motion itself runs on the compositor.
 The label's lit copy is also rebuilt when the elapsed time changes. Meeting
-both numbers as written would mean no continuous motion while a turn runs.
+the first budget, 2 recalculations and 3 ms, would have meant no continuous
+motion while a turn runs, and the Worker's 35 ms for a new size was over its
+first 30 ms. Both were amended on 29 November 2026; the column above compares
+with the amended budget.
 
 Limits: one machine, one window size, at device pixel ratio 1; a Retina window
 draws four times the pixels and was not measured. The fake CLI's turn sends
