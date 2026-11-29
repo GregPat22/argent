@@ -444,8 +444,9 @@ try {
         Number(median(samples.map((value) => value[key])).toFixed(2)),
       ]),
     );
-    console.error(`[measured] ${label}`);
-    return { ...result, ...trace, retriedSamples: retried };
+    const measured = { ...result, ...trace, retriedSamples: retried };
+    console.error(`[measured] ${label} ${JSON.stringify(measured)}`);
+    return measured;
   }
 
   const shell = (file: string, ...args: string[]) =>
