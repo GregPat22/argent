@@ -1232,12 +1232,22 @@ export async function runDesktopSmoke(
       ),
     "working light over the drawn engraving",
   );
-  const looping = `document.getAnimations().filter(a => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity).map(a => a.animationName)`;
-  const running = await js<string[]>(looping);
-  for (const name of ["light-pass", "light-counter", "label-pass"])
-    assert.ok(running.includes(name), `${name} runs while working`);
+  // A runner may report reduced motion itself; state the preference under test.
   const debug = window.webContents.debugger;
   debug.attach("1.3");
+  await debug.sendCommand("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+  });
+  const looping = `document.getAnimations().filter(a => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity).map(a => a.animationName)`;
+  const running = await js<string[]>(looping);
+  const state = await js(
+    `({ hidden: document.hidden, paused: document.documentElement.dataset.hidden ?? null, reduce: matchMedia('(prefers-reduced-motion: reduce)').matches, light: getComputedStyle(document.querySelector('.texture-light')).display, animations: document.getAnimations().map(a => [a.animationName ?? a.constructor.name, a.playState]) })`,
+  );
+  for (const name of ["light-pass", "light-counter", "label-pass"])
+    assert.ok(
+      running.includes(name),
+      `${name} runs while working: ${JSON.stringify(state)}`,
+    );
   const frames = async () => {
     const renderer = window.webContents.getOSProcessId();
     let count = 0;
