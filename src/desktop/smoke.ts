@@ -121,7 +121,7 @@ export async function runDesktopSmoke(
     await until(
       () =>
         js(
-          `document.querySelector('#workspace-title').textContent === 'repository' && document.querySelector('#composer-agent-note').textContent.includes('Not a sandbox')`,
+          `document.querySelector('#workspace-title').textContent === 'repository' && document.querySelector('#composer-agent-note').textContent === 'Runs as you · not a sandbox'`,
         ),
       "local workspace created from the chosen folder",
     );
@@ -1145,6 +1145,35 @@ export async function runDesktopSmoke(
   const before = (await call<Page<Workspace>>("listWorkspaces", [])).items
     .length;
   const local = await createLocalWorkspace("#new-workspace");
+  // Spec 0020: at both window sizes the islands fit without horizontal
+  // scroll, and the narrower composer stays in view with its note.
+  for (const [width, height] of [
+    [900, 620],
+    [1380, 900],
+  ]) {
+    window.setSize(width!, height!);
+    await delay(160);
+    assert.deepEqual(
+      await js(`(() => {
+        const inside = (selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return box.width > 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; };
+        return [document.documentElement.scrollWidth <= innerWidth, inside('#composer-submit'), inside('#composer-agent-note'), document.querySelector('#composer-agent-note').textContent, inside('.sidebar'), inside('.main-header'), document.querySelector('#composer-form').getBoundingClientRect().width <= 620];
+      })()`),
+      [true, true, true, "Runs as you · not a sandbox", true, true, true],
+      `local workspace at ${width} × ${height}`,
+    );
+  }
+  // The sidebar collapses to its rail by its control, and back with ⌘\.
+  const sidebarWidth = () =>
+    js<number>(
+      `Math.round(document.querySelector('.sidebar').getBoundingClientRect().width)`,
+    );
+  await js(`document.querySelector('#sidebar-toggle').click()`);
+  assert.equal(await sidebarWidth(), 56);
+  await capture("rail");
+  await js(
+    `document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify("\\")}, metaKey: true, bubbles: true }))`,
+  );
+  assert.equal(await sidebarWidth(), 248);
   await js(`document.querySelector('#permission-toggle').click()`);
   assert.equal(
     await js(
@@ -1186,6 +1215,108 @@ export async function runDesktopSmoke(
     `document.querySelector('.steps-disclosure').open = true; document.querySelector('#conversation').scrollTop = 1e6`,
   );
   await capture("local-record");
+
+  // Spec 0020, motion: the light runs only while the turn in view works,
+  // reduced motion leaves one still frame, and a hidden window draws no
+  // animation frames. The fixture CLI holds this turn until it is released.
+  const held = await send(
+    "Hold this turn open while motion is checked",
+    local.id,
+  );
+  window.show();
+  window.focus();
+  await until(
+    () =>
+      js(
+        `!document.hidden && document.querySelector('#texture').dataset.light === 'working' && !!document.querySelector('#texture').dataset.baked && !!document.querySelector('.is-working .status-light')`,
+      ),
+    "working light over the drawn engraving",
+  );
+  const looping = `document.getAnimations().filter(a => a.playState === 'running' && a.effect.getComputedTiming().iterations === Infinity).map(a => a.animationName)`;
+  const running = await js<string[]>(looping);
+  for (const name of ["light-pass", "light-counter", "label-pass"])
+    assert.ok(running.includes(name), `${name} runs while working`);
+  const debug = window.webContents.debugger;
+  debug.attach("1.3");
+  const frames = async () => {
+    const renderer = window.webContents.getOSProcessId();
+    let count = 0;
+    let finish = () => {};
+    const complete = new Promise<void>((done) => (finish = done));
+    const listen = (
+      _event: unknown,
+      method: string,
+      params: { value?: { name: string; pid: number }[] },
+    ) => {
+      if (method === "Tracing.tracingComplete") finish();
+      if (method !== "Tracing.dataCollected") return;
+      count += (params.value ?? []).filter(
+        (event) => event.pid === renderer && event.name === "DrawFrame",
+      ).length;
+    };
+    debug.on("message", listen);
+    await debug.sendCommand("Tracing.start", {
+      categories:
+        "disabled-by-default-devtools.timeline.frame,devtools.timeline",
+      transferMode: "ReportEvents",
+    });
+    await delay(1000);
+    await debug.sendCommand("Tracing.end");
+    await complete;
+    debug.off("message", listen);
+    return count;
+  };
+  assert.ok((await frames()) > 0, "the light draws while the turn runs");
+  await debug.sendCommand("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+  });
+  assert.deepEqual(
+    await js(
+      `[${looping}, getComputedStyle(document.querySelector('.texture-light')).display, getComputedStyle(document.querySelector('.is-working .status-light')).display, getComputedStyle(document.querySelector('.texture-rest')).opacity]`,
+    ),
+    [[], "none", "none", "1"],
+    "reduced motion: the engraving, still, with no light",
+  );
+  await debug.sendCommand("Emulation.setEmulatedMedia", {
+    features: [{ name: "prefers-reduced-motion", value: "no-preference" }],
+  });
+  // Screenshots turn throttling off; a real window keeps it on.
+  window.webContents.setBackgroundThrottling(true);
+  window.hide();
+  await until(
+    () =>
+      js(`document.hidden && document.documentElement.dataset.hidden === ''`),
+    "hidden window marked for pausing",
+  );
+  assert.deepEqual(
+    await js(
+      `document.getAnimations().filter(a => 'animationName' in a && a.playState === 'running').map(a => a.animationName)`,
+    ),
+    [],
+    "every animation is paused",
+  );
+  assert.equal(await frames(), 0, "a hidden window draws no frames");
+  debug.detach();
+  window.show();
+  window.focus();
+  await until(
+    () =>
+      js(`!document.hidden && !('hidden' in document.documentElement.dataset)`),
+    "shown window resumes",
+  );
+  writeFileSync(join(process.env.ARGENT_DESKTOP_DATA_DIR!, "release-turn"), "");
+  await until(
+    async () =>
+      (await call<RunView>("getRun", [held.id])).status === "completed",
+    "held turn released",
+  );
+  await until(
+    () =>
+      js(
+        `!document.querySelector('.turn.is-working') && document.querySelector('#texture').dataset.light === undefined`,
+      ),
+    "the light stops when the turn ends",
+  );
 
   // Real temporary Git content; inspection must not create runs or replace evidence.
   const worktree = local.local!.worktreePath;

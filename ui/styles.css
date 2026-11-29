@@ -47,6 +47,9 @@
   --pewter-2: #1b1e25;
   --line: rgb(214 220 230 / 0.12);
   --line-strong: rgb(214 220 230 / 0.24);
+  /* Islands float over the engraving (spec 0020): raised surface at 78 %. */
+  --island: rgb(19 21 26 / 0.78);
+  --island-gap: 14px;
   --wash: rgb(238 241 245 / 0.045);
   --wash-strong: rgb(238 241 245 / 0.08);
   --polished: #eef1f5;
@@ -235,6 +238,9 @@ kbd {
 }
 .icon-message-square {
   mask-image: url("./icons/message-square.svg");
+}
+.icon-panel-left {
+  mask-image: url("./icons/panel-left.svg");
 }
 .icon-plus {
   mask-image: url("./icons/plus.svg");
@@ -522,14 +528,36 @@ kbd {
 /* ---------- Shell ---------- */
 
 .app-shell {
+  position: relative;
+  z-index: 1;
   display: grid;
   grid-template-columns: 248px minmax(0, 1fr);
+  gap: var(--island-gap);
   height: 100vh;
+  padding: var(--island-gap);
+  /* A closed Changes island keeps its border outside its empty column. */
+  overflow: clip;
 }
 @media (max-width: 1100px) {
   .app-shell {
     grid-template-columns: 224px minmax(0, 1fr);
   }
+}
+.app-shell.rail {
+  grid-template-columns: 56px minmax(0, 1fr);
+}
+
+/* Islands: none of these properties is ever animated. */
+.sidebar,
+.main-header,
+.changes-dock {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--island);
+  backdrop-filter: blur(20px);
+  box-shadow:
+    inset 0 1px 0 rgb(238 241 245 / 0.07),
+    0 18px 44px -22px rgb(0 0 0 / 0.75);
 }
 
 .sidebar {
@@ -537,22 +565,161 @@ kbd {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-right: 1px solid var(--line);
+  overflow: hidden;
   background:
     linear-gradient(160deg, rgb(238 241 245 / 0.035), transparent 40%),
-    var(--sidebar);
+    var(--island);
 }
 .sidebar-top {
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 2px;
   height: 52px;
   flex-shrink: 0;
-  padding: 0 17px;
+  padding: 0 12px 0 17px;
   -webkit-app-region: drag;
+}
+.sidebar-toggle {
+  -webkit-app-region: no-drag;
+  color: var(--sterling-dim);
 }
 .sidebar-mark {
   object-fit: contain;
+}
+
+/* The rail: brand mark, one glyph per workspace, Add repository, Settings.
+   The window buttons sit in the corner above it. */
+.rail .sidebar {
+  margin-top: 48px;
+}
+.rail .sidebar-top {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 8px;
+  height: auto;
+  padding: 10px 0 12px;
+}
+.rail .sidebar-search {
+  justify-content: center;
+  width: 36px;
+  margin: 0 auto 12px;
+  padding: 0;
+  font-size: 0;
+}
+.rail .sidebar-search kbd,
+.rail .sidebar-heading,
+.rail .repo-head,
+.rail .sidebar-empty,
+.rail .load-more,
+.rail .row-meta,
+.rail .add-repository kbd {
+  display: none;
+}
+.rail .sidebar-scroll {
+  padding: 0 6px 12px;
+}
+.rail .repo-group + .repo-group {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.rail .workspace-row {
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+}
+.rail .row-label,
+.rail .add-repository > span:not(.icon),
+.rail #service-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.rail .sidebar-foot {
+  justify-items: center;
+  padding: 8px 6px;
+}
+.rail .add-repository {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+}
+.rail .foot-row {
+  flex-direction: column;
+}
+.rail .service-button {
+  flex: none;
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+}
+
+/* ---------- Texture ---------- */
+
+/* The engraving behind every surface, drawn by texture-worker.js. */
+.texture {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+.texture canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  /* A resize shows the previous drawing stretched until the new one lands. */
+  width: 100vw;
+  height: 100vh;
+}
+.texture-rest {
+  opacity: 0;
+  transition: opacity 600ms var(--ease);
+}
+.texture[data-baked] .texture-rest {
+  opacity: 1;
+}
+/* Light: a soft window onto the lit drawing. The window and the drawing in it
+   move by opposite transforms, so the lit lines stay on the resting ones. */
+.texture-light {
+  --band: 46vw;
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: none;
+  width: var(--band);
+  height: 100vh;
+  overflow: hidden;
+  opacity: 0;
+  mask-image: linear-gradient(
+    100deg,
+    transparent 6%,
+    rgb(0 0 0 / 0.45) 32%,
+    #000 50%,
+    rgb(0 0 0 / 0.45) 68%,
+    transparent 94%
+  );
+  transition: opacity 700ms var(--ease);
+}
+.texture[data-baked][data-light] .texture-light {
+  display: block;
+  animation: light-pass 5.5s linear infinite;
+}
+.texture[data-baked][data-light] .texture-lit {
+  animation: light-counter 5.5s linear infinite;
+}
+.texture[data-light="working"] .texture-light {
+  opacity: 0.6;
+}
+@starting-style {
+  .texture[data-light="working"] .texture-light {
+    opacity: 0;
+  }
 }
 .sidebar-search {
   display: flex;
@@ -819,39 +986,52 @@ kbd {
   margin-bottom: 8px;
 }
 
+/* The header island, any notices, then the conversation or the welcome; the
+   Changes island takes the full height beside them when it is open. */
 .main {
-  display: flex;
-  flex-direction: column;
+  --changes-width: clamp(340px, 36vw, 720px);
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0px;
+  grid-template-rows: auto auto minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
-  background:
-    radial-gradient(
-      60rem 30rem at 50% -10%,
-      rgb(196 210 232 / 0.035),
-      transparent 70%
-    ),
-    var(--oxide);
+  transition: grid-template-columns 240ms var(--ease);
 }
-.main:has(.welcome:not([hidden])) .main-header {
+.main:has(> .workspace.with-changes:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) calc(
+      var(--changes-width) + var(--island-gap)
+    );
+}
+.main-header,
+.service-notices {
+  grid-column: 1;
+}
+/* The welcome is its own island; the empty header keeps only its drag area. */
+.main:has(> .welcome:not([hidden])) .main-header {
   z-index: 1;
   border-color: transparent;
+  background: none;
+  backdrop-filter: none;
+  box-shadow: none;
 }
-.main:has(.welcome:not([hidden]))
-  .service-notices:not(:has(.notice:not([hidden])))
-  + .welcome {
-  margin-top: -52px;
+.main:has(> .welcome:not([hidden])):not(
+    :has(> .service-notices .notice:not([hidden]))
+  )
+  > .welcome {
+  grid-row: 1 / -1;
 }
 .service-notices:has(.notice:not([hidden])) {
-  padding: 8px 16px 0;
+  padding: 10px 0 0;
 }
 .main-header {
+  grid-row: 1;
   display: flex;
   align-items: center;
   gap: 12px;
   height: 52px;
-  flex-shrink: 0;
-  padding: 0 14px 0 24px;
-  border-bottom: 1px solid var(--line);
+  min-width: 0;
+  padding: 0 10px 0 20px;
   -webkit-app-region: drag;
 }
 .crumbs {
@@ -912,6 +1092,7 @@ kbd {
   animation: surface-in 160ms var(--ease);
 }
 .pill {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -935,8 +1116,21 @@ kbd {
   color: var(--running);
   border-color: rgb(168 189 255 / 0.3);
 }
-.pill-working::before {
-  animation: pulse 1.6s var(--ease) infinite;
+/* The running dot stays still; a ring scales out from it and fades. */
+.pill-working::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 9px;
+  box-sizing: border-box;
+  width: 6px;
+  height: 6px;
+  margin-top: -3px;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  opacity: 0;
+  animation: ring 1.6s var(--ease) infinite;
+  pointer-events: none;
 }
 .pill-needs-review,
 .pill-archive-needs-attention {
@@ -989,12 +1183,16 @@ kbd {
 .welcome {
   position: relative;
   isolation: isolate;
+  grid-column: 1 / -1;
+  grid-row: 3;
   display: flex;
-  flex: 1;
   min-height: 0;
   overflow: auto;
   padding: clamp(56px, 9vh, 100px) clamp(32px, 5.8vw, 104px);
+  border: 1px solid var(--line);
+  border-radius: 14px;
   background: #101115;
+  box-shadow: 0 18px 44px -22px rgb(0 0 0 / 0.75);
 }
 .welcome-art {
   position: absolute;
@@ -1056,20 +1254,14 @@ kbd {
 
 /* ---------- Conversation ---------- */
 
-/* The conversation and, when open, the Changes panel docked beside it. */
-.workspace {
-  --changes-width: clamp(340px, 36vw, 720px);
-  position: relative;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 0px;
-  flex: 1;
-  min-height: 0;
-  transition: grid-template-columns 240ms var(--ease);
-}
-.workspace.with-changes {
-  grid-template-columns: minmax(0, 1fr) var(--changes-width);
+/* The conversation sits on the engraving, not on an island; when open, the
+   Changes island stands beside it in the main grid. */
+.workspace:not([hidden]) {
+  display: contents;
 }
 .workspace-main {
+  grid-column: 1;
+  grid-row: 3;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1099,6 +1291,9 @@ kbd {
   width: 100%;
   max-width: 740px;
   margin: 0 auto;
+}
+.dock-column {
+  max-width: 620px;
 }
 .earlier {
   display: block;
@@ -1228,18 +1423,40 @@ kbd {
 .status-needs_attention {
   color: var(--attention);
 }
-/* Liquid sheen across the status while the agent works. */
+/* While the agent works, a band of light crosses the status: a soft window
+   onto a lit copy of the text. Window and copy move by opposite transforms,
+   so the light stays on the letters. */
+.status {
+  position: relative;
+}
+.status-light {
+  display: none;
+}
 .is-working .status {
-  background: linear-gradient(
-    100deg,
-    var(--running) 20%,
-    #eef1f5 40%,
-    var(--running) 60%
+  color: var(--running);
+}
+.is-working .status-light {
+  position: absolute;
+  inset: 0;
+  display: block;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    90deg,
+    transparent 15%,
+    #000 50%,
+    transparent 85%
   );
-  background-size: 240% 100%;
-  background-clip: text;
-  color: transparent;
-  animation: sheen 2.2s linear infinite;
+  animation: label-pass 2.2s linear infinite;
+  pointer-events: none;
+}
+.is-working .status-light::after {
+  content: attr(data-label);
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--polished);
+  white-space: nowrap;
+  animation: label-counter 2.2s linear infinite;
 }
 .steps,
 .says,
@@ -1769,7 +1986,7 @@ details[open]::details-content {
 
 .dock {
   flex-shrink: 0;
-  padding: 6px 24px 14px;
+  padding: 6px 24px 0;
 }
 .notice {
   display: flex;
@@ -2386,25 +2603,60 @@ dialog[open]::backdrop {
     transform: rotate(360deg);
   }
 }
-@keyframes pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-@keyframes sheen {
+@keyframes ring {
   from {
-    background-position: 100% 0;
+    opacity: 0.7;
+    transform: scale(1);
   }
   to {
-    background-position: -140% 0;
+    opacity: 0;
+    transform: scale(2.6);
+  }
+}
+@keyframes label-pass {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+@keyframes label-counter {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(-100%);
+  }
+}
+@keyframes light-pass {
+  from {
+    transform: translateX(calc(-1 * var(--band)));
+  }
+  to {
+    transform: translateX(100vw);
+  }
+}
+@keyframes light-counter {
+  from {
+    transform: translateX(var(--band));
+  }
+  to {
+    transform: translateX(-100vw);
   }
 }
 @keyframes strike {
   from {
     opacity: 0;
     transform: scale(1.6) rotate(-8deg);
-    filter: blur(3px);
   }
+}
+
+/* While the window is hidden, nothing animates (texture.ts marks it). */
+:root[data-hidden] *,
+:root[data-hidden] *::before,
+:root[data-hidden] *::after {
+  animation-play-state: paused !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2417,9 +2669,10 @@ dialog[open]::backdrop {
     transition-duration: 0s !important;
     scroll-behavior: auto !important;
   }
-  .is-working .status {
-    background: none;
-    color: var(--running);
+  /* One still frame: the engraving is drawn, no light runs. */
+  .texture-light,
+  .status-light {
+    display: none !important;
   }
 }
 
@@ -3022,6 +3275,7 @@ dialog[open]::backdrop {
 
 /* The latest check at a glance, on the header's Checks button. */
 .check-badge {
+  position: relative;
   flex-shrink: 0;
   width: 7px;
   height: 7px;
@@ -3043,19 +3297,27 @@ dialog[open]::backdrop {
 }
 .check-badge-running {
   background: var(--running);
-  animation: pulse 1.4s var(--ease) infinite;
+}
+.check-badge-running::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--running);
+  border-radius: 50%;
+  opacity: 0;
+  animation: ring 1.4s var(--ease) infinite;
+  pointer-events: none;
 }
 
-/* The Changes panel: docked on the right, sliding in as the column opens. */
+/* The Changes island: on the right, sliding in as its column opens. */
 .changes-dock {
   grid-column: 2;
-  grid-row: 1;
+  grid-row: 1 / -1;
   min-width: 0;
   min-height: 0;
+  margin-left: var(--island-gap);
   overflow: hidden;
-  /* A shadow, not a border: a closed panel's column takes no width at all. */
-  box-shadow: inset 1px 0 0 var(--line);
-  background: var(--pewter);
   visibility: hidden;
   transition: visibility 0s linear 240ms;
 }
@@ -3114,29 +3376,34 @@ dialog[open]::backdrop {
 }
 /* Narrow windows: the panel covers the conversation instead of pushing it. */
 @media (max-width: 1100px) {
-  .workspace.with-changes {
+  .main:has(> .workspace.with-changes:not([hidden])) {
     grid-template-columns: minmax(0, 1fr) 0px;
   }
   .changes-dock {
-    /* Sized against the whole workspace, not the empty second column. */
-    grid-column: 1 / -1;
+    /* Over the conversation, below the header, not in the empty column. */
+    grid-column: 1;
+    grid-row: 3;
     position: absolute;
     z-index: 5;
-    top: 0;
+    top: 10px;
     right: 0;
     bottom: 0;
     width: min(560px, 92%);
+    margin-left: 0;
     box-shadow:
-      inset 1px 0 0 var(--line),
+      inset 0 1px 0 rgb(238 241 245 / 0.07),
       -24px 0 48px rgb(0 0 0 / 0.4);
   }
   .changes-dock-inner {
     width: 100%;
   }
   .changes-scrim {
+    grid-column: 1;
+    grid-row: 3;
     position: absolute;
     z-index: 4;
     inset: 0;
+    border-radius: 14px;
     display: block;
     background: rgb(3 4 6 / 0.45);
     opacity: 0;

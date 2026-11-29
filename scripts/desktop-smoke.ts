@@ -144,6 +144,18 @@ process.stdin.on("end", () => {
   const session = args[args.indexOf("--session-id") + 1 || args.indexOf("--resume") + 1];
   const out = (event) => process.stdout.write(JSON.stringify(event) + "\\n");
   out({ type: "system", subtype: "init", session_id: session, model: "smoke" });
+  // A held turn changes nothing and ends when the smoke writes the release file.
+  if (input.includes("Hold this turn open")) {
+    const release = ${JSON.stringify(join(directory, "release-turn"))};
+    const wait = setInterval(() => {
+      if (!fs.existsSync(release)) return;
+      clearInterval(wait);
+      fs.unlinkSync(release);
+      out({ type: "assistant", message: { content: [{ type: "text", text: "Released." }] } });
+      out({ type: "result", subtype: "success", is_error: false, num_turns: 1, duration_ms: 40, result: "done" });
+    }, 100);
+    return;
+  }
   out({ type: "assistant", message: { content: [{ type: "tool_use", name: "Write", input: { file_path: process.cwd() + "/notes.txt" } }] } });
   fs.writeFileSync("notes.txt", input + "\\n");
   out({ type: "assistant", message: { content: [{ type: "text", text: "Added notes.txt with the requested text." }] } });

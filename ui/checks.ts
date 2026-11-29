@@ -1,7 +1,16 @@
 import type { LocalCheckView } from "../src/desktop/contracts.js";
 import { api } from "./actions.js";
 import { argumentText } from "./commands.js";
-import { byId, enable, h, setClass, setText, show } from "./dom.js";
+import {
+  assign,
+  byId,
+  enable,
+  h,
+  setAttr,
+  setClass,
+  setText,
+  show,
+} from "./dom.js";
 import { isLocal, isWorking, plural, readableError } from "./model.js";
 import { currentWorkspace, state } from "./state.js";
 
@@ -312,12 +321,12 @@ function paintBadge() {
     badgeFor === state.selectedWorkspace && state.connected ? badgeView : null,
   );
   const dot = byId("checks-badge");
-  dot.hidden = !kind;
+  assign(dot, "hidden", !kind);
   for (const name of ["passed", "failed", "running", "neutral"])
     setClass(dot, `check-badge-${name}`, kind === name);
   const button = byId("workspace-checks");
-  button.setAttribute("aria-label", label ? `Checks · ${label}` : "Checks");
-  button.title = label ? `Latest check: ${label}` : "";
+  setAttr(button, "aria-label", label ? `Checks · ${label}` : "Checks");
+  assign(button, "title", label ? `Latest check: ${label}` : "");
 }
 
 export function openChecks(run = false) {

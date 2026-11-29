@@ -1,10 +1,12 @@
 # The cockpit: review by exception in the desktop
 
-Status: **planned**. This is the interface of work-queue item 10,
-[review by exception](../../ROADMAP.md#work-queue), which starts after the
-first public release. Nothing in this spec is implemented. It was written
-against the desktop at main `dd53c7b`; the renderer and the local service are
-unchanged since `cfceae8`. It amends the layout of
+Status: **in development**. This is the interface of work-queue item 10,
+[review by exception](../../ROADMAP.md#work-queue), which the roadmap places
+after the first public release. Only step 2 of the [delivery](#delivery), the
+visual foundation, is implemented; it adds no capability (see
+[step 2 evidence](#step-2-evidence)). Every other section is planned. The spec
+was written against the desktop at main `dd53c7b`; the renderer and the local
+service were unchanged since `cfceae8`. It amends the layout of
 [spec 0015](0015-desktop-restyle.md) and keeps every execution, consent,
 evidence and accessibility rule of specs 0013 and 0015 unless a section below
 says otherwise.
