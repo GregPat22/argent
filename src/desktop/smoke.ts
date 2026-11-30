@@ -166,6 +166,36 @@ export async function runDesktopSmoke(
   // shows the passed, current result with its struck hallmark, in a wide
   // window, docked beside Changes and folded into the narrow-window chip.
   const cockpitAfterCheck = async (head: string, worktree: string) => {
+    // The viewport is set through the DevTools protocol, so both sizes are
+    // checked even on a display too small for a 1,380 px window.
+    const debug = window.webContents.debugger;
+    const attached = debug.isAttached();
+    if (!attached) debug.attach("1.3");
+    const viewport = async (width: number, height: number) => {
+      await debug.sendCommand("Emulation.setDeviceMetricsOverride", {
+        width,
+        height,
+        deviceScaleFactor: 0,
+        mobile: false,
+      });
+      await until(
+        () => js(`innerWidth === ${width} && innerHeight === ${height}`),
+        `viewport ${width} × ${height}`,
+      );
+    };
+    try {
+      await viewport(1380, 900);
+      await cockpitAtBothSizes(head, worktree, viewport);
+    } finally {
+      await debug.sendCommand("Emulation.clearDeviceMetricsOverride");
+      if (!attached) debug.detach();
+    }
+  };
+  const cockpitAtBothSizes = async (
+    head: string,
+    worktree: string,
+    viewport: (width: number, height: number) => Promise<void>,
+  ) => {
     const short = head.slice(0, 7);
     await until(
       () => js(`!document.querySelector('dialog[open]')`),
@@ -325,7 +355,7 @@ export async function runDesktopSmoke(
     );
 
     // Narrow: one chip in the header opens the same cards as a popover.
-    window.setSize(900, 620);
+    await viewport(900, 620);
     await until(
       async () =>
         (await displayed("#cockpit-chip")) && !(await displayed("#cockpit")),
@@ -353,7 +383,7 @@ export async function runDesktopSmoke(
         (await js(`document.activeElement.id`)) === "cockpit-chip",
       "Escape closes the cards and returns to the chip",
     );
-    window.setSize(1380, 900);
+    await viewport(1380, 900);
     await until(
       async () =>
         (await displayed("#cockpit")) && !(await displayed("#cockpit-chip")),
