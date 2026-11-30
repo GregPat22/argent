@@ -4,9 +4,13 @@ Status: **in development**. This is the interface of work-queue item 10,
 [review by exception](../../ROADMAP.md#work-queue), built alongside the first
 public release one reviewed step at a time
 ([decision](../DECISIONS.md#review-by-exception-built-alongside-the-first-release--29-november-2026)).
-Only step 2 of the [delivery](#delivery), the
-visual foundation, is implemented; it adds no capability (see
-[step 2 evidence](#step-2-evidence)). Every other section is planned. The spec
+Steps 2 and 3 of the [delivery](#delivery) are implemented: the visual
+foundation, which adds no capability (see
+[step 2 evidence](#step-2-evidence)), and the card column with Changes,
+Evidence and Pull request, workspace details, the docked strip and the
+narrow-window chip (see [step 3 evidence](#step-3-evidence)). The hallmark's
+drawing and a few questions listed there are still open. Every other section
+is planned. The spec
 was written against the desktop at main `dd53c7b`; the renderer and the local
 service were unchanged since `cfceae8`. It amends the layout of
 [spec 0015](0015-desktop-restyle.md) and keeps every execution, consent,
@@ -856,3 +860,141 @@ CPU percentages come from `ps` over each ten-second sample. The harness keeps
 the display awake, brings the window to the front before each case and
 repeats any sample in which the page's visibility changed; none was repeated
 in these runs.
+
+## Step 3 evidence
+
+Step 3, the card column, was built on 30 November 2026 on top of `c283355`.
+It adds a capability: the cards show, beside the conversation, records the
+desktop already reads. No new record and no new service route were added.
+
+- The card column is the third island, 296 px wide: Changes, Evidence and
+  Pull request, in that order, each folded to its title and glance line.
+  Every glance line is built by `ui/cards.ts` from the rows of the tables
+  above; its inputs are records and readings, never text the agent wrote. A
+  click or Enter on a card's header expands it; expanded cards stay expanded
+  across workspace switches. Scripted demos show no cards.
+- **Reading moments.** Changes are read when the Changes card is expanded
+  where it can be seen, or when the dock opens, and then, while either stays
+  open, at the moments of spec 0013; the card and the dock share one reading,
+  and choosing a file in the card docks the diff at that file without reading
+  again. The Evidence card uses the header's Checks reading, so the two never
+  disagree. The Pull request card reads the receipt when the workspace opens,
+  after reconnecting and when a turn ends; a publication action hands it the
+  receipt the service returned, and an uncertain one makes it read again.
+  Nothing is read while an agent turn runs.
+- **States without a record yet.** Until the first reading in a window, a card
+  says so: "Reading the latest check…", "Reading the publication record…", or
+  the reading's error. A workspace opened while a turn runs shows "Not read
+  while the agent works · read when its turn ends", and an archived workspace
+  with no recorded commit shows "Archived · branch kept, no commit recorded".
+- **Green.** Only a passed check whose reading is `current`, with no agent
+  turn running, gives the verified tone and a struck hallmark. While a turn
+  runs, the card and the header's Checks button keep the outcome without green
+  and the hallmark wears.
+- **The hallmark.** Struck, worn and absent, with the accessible names above.
+  The strike sets the mark down from 1.12 × and fades it in over 420 ms, then
+  one band of light crosses it; it plays once per result in a window, never on
+  opening, a restart, a switch or an unchanged re-read. Wearing is a 600 ms
+  opacity fade. The turn record's assay punch is drawn by the same code. The
+  drawing is still open: three candidates (a shield, a cartouche and an oval
+  die) are drawn, and the shield is shown until one is chosen.
+- **Docked.** The cards fold into a strip of Evidence and Pull request chips
+  above the diff. A chip opens its card over the dock; Escape or a click
+  outside closes it.
+- **Narrow.** Below 1,100 px the column folds into the header chip, such as
+  "Passed · `abc1234`" with a small hallmark when struck. It opens the same
+  cards as a popover, closed by Escape, a click outside or the chip. Where the
+  chip leaves too little room, the header hides the repository name, which the
+  sidebar shows.
+- **Workspace details** open from the branch: the worktree path with
+  **Copy path**, branch, base, latest head and where it was read, the latest
+  turn's permission mode and "Local, not a sandbox: Claude Code runs as you."
+  The branch no longer copies the path; the workspace menu still does.
+- **Motion.** A changed glance line fades out in 90 ms and the new one rises
+  in over 160 ms; a running clock swaps its digits in place; a changed tone
+  shows as an edge that fades over 1.6 s; expanding reveals the content in
+  180 ms and the cards below glide by transform. Only a displayed element
+  animates, and a transition cut short ends at once. While the pointer rests
+  in the column, an expanded card's content waits up to 2 s before it changes.
+  No card animation loops except the pulse of a queued or running check.
+
+**Tests.** Renderer tests feed every row of the three tables, including the
+missing and refused states, and assert the exact glance text, tone and
+hallmark state; check that only a passed, current check with no turn running
+is green, on the card and the chip; that the draft number follows the
+service's rule; and that agent text claiming passing tests, naming a commit
+and a file path and using Markdown appears in no card, chip, strip or
+accessible name. In the window, bridge spies check that a folded card never
+reads, that expanding the Changes card reads once, that polling reads
+nothing, that nothing is read while a turn runs, that a turn's end reads each
+record once and that reconnecting reads again; that a refused reading shows
+its reason with Retry; that the strike plays once per result; the glance
+transition, the clock swap and a transition cut short; that nothing animates
+where it cannot be seen; the strip and its card over the dock; the chip and
+its popover with Escape and focus; workspace details; and that demos show no
+cards. A markup test checks the fixed order, that each header is a button
+reporting its expansion, and that no element takes a positive tab index. The
+motion tests now include the cards. The native smoke, after a real passed
+check, checks the Evidence card and its hallmark at 1,380 × 900, the strip
+and a card opened over the dock, the chip and the popover at 900 × 620 with
+nothing scrolling sideways, and workspace details.
+
+**Measurements.** The packaged app built by `npm run desktop:package`, on the
+same Apple M1 with 8 GB and macOS 27.0.1, Electron 45.2.3, in a 1,380 × 900
+window at device pixel ratio 1, measured by `npm run desktop:measure` as in
+step 2. Before is the step 2 column above; after is this step's branch, with
+the cards folded and no check running.
+
+| Case                                          | Step 2 | Step 3 | Budget         |
+| --------------------------------------------- | ------ | ------ | -------------- |
+| Idle: animation frames per second             | 0      | 0      | 0: met         |
+| Idle: writes to the page per poll             | 0      | 0      | 0: met         |
+| Idle: style recalculations per second         | 0      | 0      |                |
+| Turn running: style recalculations per second | 5      | 5.4    |                |
+| Same, reduced motion                          | 1      | 1      |                |
+| Motion adds, style recalculations per second  | 4      | 4.4    | At most 5: met |
+| Turn running: main-thread ms per second       | 7.9    | 8.7    |                |
+| Same, reduced motion                          | 3.4    | 5.6    |                |
+| Motion adds, main-thread ms per second        | 4.5    | 3.1    | At most 5: met |
+| Turn running: paints per second               | 4      | 6      |                |
+| Turn running: renderer CPU                    | 4.1 %  | 5.1 %  |                |
+| Turn running: GPU-process CPU                 | 22.3 % | 23.0 % |                |
+| Hidden: animation frames per second           | 0      | 0      | 0: met         |
+
+While the turn ran, the animations running were the light, the label's sheen,
+the spinner and the ring; no card animation ran.
+
+Limits: one machine, one window size, device pixel ratio 1. The cards were
+folded and no check ran, so the glance transitions, the strike and the pulse,
+which run only when a reading changes or a check is active, are not in these
+samples. With reduced motion and a turn running, main-thread time rose from
+3.4 to 5.6 ms per second; this has not yet been traced to its cause. The
+first measurement attempt was abandoned because the window was covered
+during sampling; these numbers come from a second run in which no sample was
+repeated. The harness's diagnostic case without the background blur, which
+the islands have not used since step 2, showed 23 style recalculations and
+16.2 ms per second; it is not part of the budget and was not investigated.
+
+**Open for review.**
+
+1. Which hallmark drawing to keep, and whether it sits beside both lines, as
+   now, which shortens "5 judging changes" in the 296 px column, or smaller on
+   the title row, which leaves the glance line whole.
+2. Whether the mark stays in this step's pull request or lands in its own, as
+   [Delivery](#delivery) and [Cards](#the-hallmark) say.
+3. Whether the states without a record yet, listed above, join the tables.
+4. **Latest head after a restart.** A commit made through the Commit dialog
+   counts only in the window that made it. After a restart, if the person
+   committed after the newest turn and published a draft of that commit, the
+   Pull request card compares the receipt with the older turn head and says
+   the workspace is elsewhere. The receipt carries no time to compare. A
+   proposed fix is to return the publication time the service already stores
+   with the receipt and compare by time; it is a new field and is not built.
+5. At 900 px the chip and the header's actions leave the branch name almost
+   no room; the branch still opens workspace details and the sidebar shows
+   it.
+6. The Changes card shows its latest reading, which can be older than a
+   later commit shown on the Evidence card; the expanded card gives the
+   reading's time.
+7. The README, the website and the roadmap describe the cards only if this
+   step merges before the first release is cut; that is not decided yet.
