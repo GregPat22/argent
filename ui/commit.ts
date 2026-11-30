@@ -112,6 +112,7 @@ async function execute(confirm: boolean) {
   try {
     if (confirm && expected) {
       const receipt = await api().commitStagedChanges(id, input, expected);
+      actions.noteCommit(id, receipt.commitSha);
       if (valid())
         setText("commit-status", `Created commit ${receipt.commitSha}.`);
       void actions.refresh();

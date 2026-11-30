@@ -101,7 +101,7 @@ test("only working states loop: an idle window animates nothing", () => {
   for (const selector of loops)
     assert.match(
       selector,
-      /is-working|pill-working|check-badge-running|row-glyph\.working|\[data-light\]/,
+      /is-working|pill-working|check-badge-running|row-glyph\.working|\[data-light\]|\[data-pulse="true"\]/,
       `${selector} loops outside a working state`,
     );
 });
@@ -147,7 +147,8 @@ test("a hidden window pauses every animation", () => {
 test("islands are opaque and never animated", () => {
   const island = rules.find(
     ([selector]) =>
-      selector.replace(/\s+/g, " ") === ".sidebar, .main-header, .changes-dock",
+      selector.replace(/\s+/g, " ") ===
+      ".sidebar, .main-header, .changes-dock, .card",
   );
   assert.ok(island);
   const properties = declarations(island[1]).map(([property]) => property);

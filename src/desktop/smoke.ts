@@ -116,6 +116,269 @@ export async function runDesktopSmoke(
     )!;
   };
 
+  /**
+   * Captures one element and its surroundings at a higher scale, through the
+   * DevTools protocol: the same layout and styles, drawn with more pixels.
+   */
+  const captureElement = async (
+    name: string,
+    selector: string,
+    scale = 4,
+    pad = 14,
+  ) => {
+    progress(`capture: ${name}`);
+    if (!shots) return;
+    window.show();
+    window.focus();
+    window.webContents.setBackgroundThrottling(false);
+    const clip = await js<{
+      x: number;
+      y: number;
+      width: number;
+      height: number;
+    } | null>(`(() => {
+      const element = document.querySelector(${JSON.stringify(selector)});
+      if (!element) return null;
+      const box = element.getBoundingClientRect();
+      const x = Math.max(0, Math.floor(box.left - ${pad}));
+      const y = Math.max(0, Math.floor(box.top - ${pad}));
+      return { x, y, width: Math.min(innerWidth - x, Math.ceil(box.width + ${2 * pad})), height: Math.min(innerHeight - y, Math.ceil(box.height + ${2 * pad})) };
+    })()`);
+    if (!clip) return;
+    const debug = window.webContents.debugger;
+    const attached = debug.isAttached();
+    if (!attached) debug.attach("1.3");
+    try {
+      const { data } = (await debug.sendCommand("Page.captureScreenshot", {
+        format: "png",
+        clip: { ...clip, scale },
+      })) as { data: string };
+      writeFileSync(
+        shots.replace(/\.png$/, `-${name}.png`),
+        Buffer.from(data, "base64"),
+      );
+    } finally {
+      if (!attached) debug.detach();
+    }
+  };
+
+  // The card column (spec 0020) after a check Argent ran: the Evidence card
+  // shows the passed, current result with its struck hallmark, in a wide
+  // window, docked beside Changes and folded into the narrow-window chip.
+  const cockpitAfterCheck = async (head: string, worktree: string) => {
+    const short = head.slice(0, 7);
+    await until(
+      () => js(`!document.querySelector('dialog[open]')`),
+      "dialogs closed over the cards",
+    );
+    await until(
+      () =>
+        js(
+          `document.querySelector('#card-evidence-mark').dataset.state === 'struck'`,
+        ),
+      "evidence card struck",
+    );
+    assert.equal(
+      await js(
+        `document.querySelector('#card-evidence-head').getAttribute('aria-label')`,
+      ),
+      `Evidence: Passed for ${short}, 5 judging changes`,
+    );
+    assert.equal(
+      await js(`document.querySelector('#card-evidence').dataset.tone`),
+      "verified",
+    );
+    assert.match(
+      await js<string>(
+        `document.querySelector('#card-evidence-mark').getAttribute('aria-label')`,
+      ),
+      new RegExp(
+        `^Hallmark: checks passed for ${short}, matching the reading at `,
+      ),
+    );
+    assert.equal(
+      await js(
+        `document.querySelector('#card-publication-head').getAttribute('aria-label')`,
+      ),
+      "Pull request: No draft",
+    );
+    const displayed = (selector: string) =>
+      js<boolean>(
+        `(() => { const element = document.querySelector(${JSON.stringify(selector)}); return !!element && element.checkVisibility({ visibilityProperty: true }); })()`,
+      );
+    assert.equal(await displayed("#cockpit"), true, "wide: the card column");
+    assert.equal(await displayed("#cockpit-chip"), false, "wide: no chip");
+    assert.equal(
+      await js(
+        `document.documentElement.scrollWidth <= innerWidth && document.querySelector('#cockpit').getBoundingClientRect().right <= innerWidth`,
+      ),
+      true,
+    );
+    await capture("cockpit-wide");
+    if (process.env.ARGENT_HALLMARK_CANDIDATES) {
+      // The hallmark's design session, still open: each candidate drawing
+      // in the running app's Evidence card, beside both lines and on the
+      // title row, then a specimen of all three side by side in the card's
+      // states and as the turn record's unstruck punch, drawn by the app's
+      // own styles. Only the chosen drawing remains once it is chosen.
+      for (const design of ["shield", "cartouche", "die"]) {
+        await js(`document.documentElement.dataset.hallmark = '${design}'`);
+        await delay(300);
+        await captureElement(`hallmark-${design}-card`, "#card-evidence");
+        // The alternative placement: on the title row, leaving the glance
+        // line its full width.
+        await js(`{
+          Object.assign(document.querySelector('#card-evidence-mark').style, { top: '7px', width: '28px', height: '18px', transition: 'none' });
+          document.querySelector('#card-evidence .card-glance').style.marginRight = '0';
+        }`);
+        await delay(300);
+        await captureElement(`hallmark-${design}-title-row`, "#card-evidence");
+        await js(`{
+          document.querySelector('#card-evidence-mark').removeAttribute('style');
+          document.querySelector('#card-evidence .card-glance').removeAttribute('style');
+        }`);
+      }
+      await js(`delete document.documentElement.dataset.hallmark`);
+      await js(`{
+        const art = document.querySelector('#card-evidence-mark .hm-art');
+        const panel = document.createElement('div');
+        panel.id = 'hallmark-specimen';
+        panel.className = 'card';
+        Object.assign(panel.style, {
+          position: 'fixed', left: '300px', top: '90px', zIndex: 50,
+          display: 'grid', gridTemplateColumns: '120px repeat(4, 190px)',
+          alignItems: 'center', gap: '18px 10px', padding: '22px 26px',
+        });
+        const label = (text) => {
+          const span = document.createElement('span');
+          span.textContent = text;
+          Object.assign(span.style, { color: 'var(--faint)', font: '600 11px/1.2 var(--display)', letterSpacing: '0.07em', textTransform: 'uppercase' });
+          return span;
+        };
+        panel.append(label(''), label('Struck'), label('Worn'), label('Card size'), label('Record, unstruck'));
+        for (const design of ['shield', 'cartouche', 'die']) {
+          const only = (svg) => {
+            for (const group of svg.querySelectorAll('.hm-design'))
+              group.style.display = group.classList.contains('hm-' + design) ? 'inline' : 'none';
+            return svg;
+          };
+          const mark = (state, width, height) => {
+            const holder = document.createElement('span');
+            holder.className = 'hallmark';
+            holder.dataset.state = state;
+            Object.assign(holder.style, { position: 'static', display: 'block', width: width + 'px', height: height + 'px', transition: 'none' });
+            holder.append(only(art.cloneNode(true)));
+            return holder;
+          };
+          const record = document.createElement('span');
+          record.className = 'mark unstruck';
+          const glyph = only(art.cloneNode(true));
+          glyph.setAttribute('class', 'mark-glyph');
+          glyph.setAttribute('stroke', 'currentColor');
+          glyph.setAttribute('stroke-width', '2');
+          record.append(glyph);
+          panel.append(label(design), mark('struck', 160, 104), mark('worn', 160, 104), mark('struck', 46, 30), record);
+        }
+        document.body.append(panel);
+      }`);
+      await delay(300);
+      await captureElement("hallmark-specimen", "#hallmark-specimen", 2, 0);
+      await js(`document.querySelector('#hallmark-specimen').remove()`);
+    }
+
+    // Docked: the other cards fold into a strip above the diff.
+    await js(`document.querySelector('#workspace-changes').click()`);
+    await until(
+      () =>
+        js(
+          `document.querySelector('#cockpit').classList.contains('is-docked') && !document.querySelector('#card-strip').hidden`,
+        ),
+      "docked diff folds the cards into the strip",
+    );
+    assert.equal(
+      await js(
+        `document.querySelector('#strip-evidence').getAttribute('aria-label')`,
+      ),
+      `Evidence: Passed for ${short}, 5 judging changes. Opens the card.`,
+    );
+    await js(`document.querySelector('#strip-evidence').click()`);
+    await until(
+      () => displayed("#card-evidence-body"),
+      "the strip chip opens its card over the dock",
+    );
+    await capture("cockpit-docked");
+    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+    await until(
+      async () =>
+        !(await displayed("#card-evidence-body")) &&
+        (await js(`document.activeElement.id`)) === "strip-evidence",
+      "Escape closes the card over the dock",
+    );
+    await js(`document.querySelector('#changes-close').click()`);
+    await until(
+      () =>
+        js(
+          `!document.querySelector('#cockpit').classList.contains('is-docked') && document.querySelector('#card-strip').hidden`,
+        ),
+      "closing the dock unfolds the cards",
+    );
+
+    // Narrow: one chip in the header opens the same cards as a popover.
+    window.setSize(900, 620);
+    await until(
+      async () =>
+        (await displayed("#cockpit-chip")) && !(await displayed("#cockpit")),
+      "narrow: the cards fold into the chip",
+    );
+    assert.equal(await text("#cockpit-chip-text"), `Passed · ${short}`);
+    assert.equal(await displayed("#cockpit-chip-mark"), true);
+    assert.equal(
+      await js(
+        `document.documentElement.scrollWidth <= innerWidth && document.querySelector('.main-header').scrollWidth <= document.querySelector('.main-header').clientWidth + 1`,
+      ),
+      true,
+      "the chip fits the narrow header",
+    );
+    await capture("cockpit-narrow");
+    await js(`document.querySelector('#cockpit-chip').click()`);
+    await until(() => displayed("#cockpit"), "the chip opens the cards");
+    assert.equal(await js(`document.activeElement.id`), "card-changes-head");
+    await capture("cockpit-narrow-open");
+    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+    await until(
+      async () =>
+        !(await displayed("#cockpit")) &&
+        (await js(`document.activeElement.id`)) === "cockpit-chip",
+      "Escape closes the cards and returns to the chip",
+    );
+    window.setSize(1380, 900);
+    await until(
+      async () =>
+        (await displayed("#cockpit")) && !(await displayed("#cockpit-chip")),
+      "wide again: the card column returns",
+    );
+
+    // The branch opens workspace details instead of copying the path.
+    await js(`document.querySelector('#workspace-repository').click()`);
+    await until(
+      () =>
+        js(
+          `document.querySelector('#workspace-details').matches(':popover-open')`,
+        ),
+      "workspace details",
+    );
+    assert.equal(await text("#details-worktree"), worktree);
+    assert.match(await text("#details-head"), new RegExp(`^${short} · `));
+    assert.match(
+      await text("#workspace-details"),
+      /Local, not a sandbox: Claude Code runs as you\./,
+    );
+    await capture("workspace-details");
+    await js(`document.querySelector('#workspace-details').hidePopover()`);
+  };
+
   const createLocalWorkspace = async (button: string): Promise<Workspace> => {
     await js(`document.querySelector(${JSON.stringify(button)}).click()`);
     await until(
@@ -380,6 +643,7 @@ export async function runDesktopSmoke(
     );
     await capture("checks-passed");
     await js(`document.querySelector('#checks-close').click()`);
+    await cockpitAfterCheck(checkedHead, local.local!.worktreePath);
     await js(`document.querySelector('#workspace-commands').click()`);
     await until(
       () => js(`!document.querySelector('#commands-review').disabled`),
