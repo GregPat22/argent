@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import type { RunView, Workspace, WorkspaceChanges } from "../src/domain.js";
 import type { LocalCheckView } from "../src/local-checks.js";
 import type { PublicationStatus } from "../src/publication-record.js";
+import type { WorkspaceSummary } from "../src/workspace-summary.js";
 import {
   type FakeElement,
   fakeDocument,
@@ -143,9 +144,36 @@ interface Deferred<T> {
   reject(error: Error): void;
 }
 
-async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
+const emptySummary = (id: string): WorkspaceSummary => ({
+  kind: "workspace-summary",
+  workspaceId: id,
+  agent: null,
+  check: null,
+  publication: null,
+});
+/** Another workspace whose latest agent run failed: it needs the person. */
+const failedSummary = (id: string, endedAt = 50): WorkspaceSummary => ({
+  ...emptySummary(id),
+  agent: {
+    id: "f",
+    status: "failed",
+    createdAt: 40,
+    endedAt,
+    headSha: null,
+  },
+});
+
+async function launch(
+  options: {
+    narrow?: boolean;
+    runs?: RunView[];
+    summaries?: Record<string, WorkspaceSummary>;
+  } = {},
+) {
   const { element, document } = fakeDocument();
   let online = true;
+  let summaries: Record<string, WorkspaceSummary> = options.summaries ?? {};
+  const summaryReads: string[][] = [];
   let narrow = options.narrow ?? false;
   let runs: RunView[] = options.runs ?? [];
   let timer: (() => void) | undefined;
@@ -185,6 +213,10 @@ async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
           ],
           nextCursor: null,
         }),
+        workspaceSummaries: async (ids: string[]) => {
+          summaryReads.push(ids);
+          return ids.map((id) => summaries[id] ?? emptySummary(id));
+        },
         listRuns: async () => ({
           items: runs.map((item) => ({ ...item })),
           nextCursor: null,
@@ -245,8 +277,12 @@ async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
     receiptReads,
     changeReads,
     glance,
+    summaryReads,
     setRuns(value: RunView[]) {
       runs = value;
+    },
+    setSummaries(value: Record<string, WorkspaceSummary>) {
+      summaries = value;
     },
     setNarrow(value: boolean) {
       narrow = value;
@@ -296,14 +332,17 @@ function cardText(app: App): string {
     "cockpit-chip-text",
     "strip-evidence-text",
     "strip-publication-text",
-    ...["changes", "evidence", "publication"].flatMap((key) => [
+    "strip-needs-text",
+    "cockpit-chip-needs",
+    "needs-announcer",
+    ...["changes", "evidence", "publication", "needs"].flatMap((key) => [
       `card-${key}-glance`,
       `card-${key}-body`,
     ]),
   ];
   return [
     ...ids.map((id) => content(app.element(id))),
-    ...["changes", "evidence", "publication"].map(
+    ...["changes", "evidence", "publication", "needs"].map(
       (key) => app.element(`card-${key}-head`).getAttribute("aria-label") ?? "",
     ),
     app.element("cockpit-chip").getAttribute("aria-label") ?? "",
@@ -700,9 +739,10 @@ const html = readFileSync(resolve(root, "ui/index.html"), "utf8");
 test("cards keep a fixed order, each header a named button in reading order", () => {
   const stack = html.slice(html.indexOf('id="card-stack"'));
   const order = [
-    ...stack.matchAll(/id="card-(changes|evidence|publication)"/g),
+    ...stack.matchAll(/id="card-(changes|evidence|publication|needs)"/g),
   ].map((match) => match[1]);
-  assert.deepEqual(order, ["changes", "evidence", "publication"]);
+  // Needs you is last, so its arrival moves nothing above it.
+  assert.deepEqual(order, ["changes", "evidence", "publication", "needs"]);
   for (const key of order) {
     const head = new RegExp(
       `<h3 class="card-heading">\\s*<button\\s+id="card-${key}-head"[^>]*aria-expanded="false"[^>]*aria-controls="card-${key}-body"`,
@@ -718,10 +758,15 @@ test("cards keep a fixed order, each header a named button in reading order", ()
     html.indexOf('id="card-stack"'),
   );
   assert.deepEqual(
-    [...strip.matchAll(/id="strip-(evidence|publication)"/g)].map(
+    [...strip.matchAll(/id="strip-(evidence|publication|needs)"/g)].map(
       (match) => match[1],
     ),
-    ["evidence", "publication"],
+    ["evidence", "publication", "needs"],
+  );
+  // Only the arrival of Needs you is announced, politely.
+  assert.match(
+    html,
+    /id="needs-announcer"\s+class="sr-only"\s+role="status"\s+aria-live="polite"/,
   );
   // Keyboard order is the reading order: nothing jumps ahead.
   assert.doesNotMatch(html, /tabindex="[1-9]/);
@@ -805,4 +850,150 @@ test("nothing animates where it cannot be seen", async () => {
   const mark = app.element("card-evidence-mark");
   assert.ok(!classes(mark).includes("striking"));
   assert.ok(!classes(app.element("card-evidence")).includes("edge"));
+});
+
+/* ---------- Needs you and the sidebar's reasons (step 4) ---------- */
+
+test("Needs you appears last, only for another workspace that needs the person", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  // Only local workspaces are summarised, each poll, by id.
+  assert.deepEqual([...app.summaryReads.at(-1)!].sort(), ["one", "two"]);
+  assert.equal(app.element("card-needs").hidden, true);
+  assert.equal(app.element("needs-announcer").textContent, "");
+  assert.equal(app.element("cockpit-chip-needs").hidden, true);
+
+  // The workspace in view is never listed.
+  app.setSummaries({ one: failedSummary("one") });
+  await app.poll();
+  assert.equal(app.element("card-needs").hidden, true);
+
+  app.setSummaries({ two: failedSummary("two") });
+  await app.poll();
+  assert.equal(app.element("card-needs").hidden, false);
+  assert.equal(
+    app.glance("needs"),
+    "Needs you: 1 workspace needs you, argent/two",
+  );
+  assert.equal(app.element("card-needs").dataset.tone, "attention");
+  // Its arrival is announced, politely, once.
+  assert.equal(
+    app.element("needs-announcer").textContent,
+    "1 workspace needs you",
+  );
+
+  // The narrow chip carries " · 1"; its name keeps the full wording.
+  assert.equal(app.element("cockpit-chip-needs").textContent, " · 1");
+  assert.equal(app.element("cockpit-chip-needs").hidden, false);
+  assert.match(
+    app.element("cockpit-chip").getAttribute("aria-label") ?? "",
+    /\. 1 workspace needs you\. Show the cards\.$/,
+  );
+  // The docked strip folds it into a chip like the other cards.
+  assert.equal(app.element("strip-needs").hidden, false);
+  assert.equal(
+    app.element("strip-needs").getAttribute("aria-label"),
+    "Needs you: 1 workspace needs you, argent/two. Opens the card.",
+  );
+
+  // Expanded: the workspace and its reason; selecting it switches to it.
+  app.element("card-needs-head").click();
+  await settle();
+  const body = app.element("card-needs-body");
+  assert.equal(body.hidden, false);
+  const row = body.find((node) => node.className === "needs-row");
+  assert.ok(row);
+  assert.equal(
+    row.getAttribute("aria-label"),
+    "argent/two: Claude Code failed",
+  );
+  row.click();
+  await settle();
+  await settle();
+  assert.equal(app.element("details-branch").textContent, "argent/two");
+
+  // When none needs the person, the card leaves and nothing is announced.
+  app.setSummaries({});
+  await app.poll();
+  assert.equal(app.element("card-needs").hidden, true);
+  assert.equal(app.element("needs-announcer").textContent, "");
+});
+
+test("Needs you orders by reason, then most recent first, and is not announced on opening", async () => {
+  const third: Record<string, WorkspaceSummary> = {
+    two: failedSummary("two", 60),
+  };
+  const app = await launch({
+    runs: [run("r1", "completed")],
+    summaries: third,
+  });
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  // Present from the first render: not an arrival.
+  assert.equal(app.element("card-needs").hidden, false);
+  assert.equal(app.element("needs-announcer").textContent, "");
+  assert.equal(
+    app.glance("needs"),
+    "Needs you: 1 workspace needs you, argent/two",
+  );
+});
+
+test("each sidebar row gains its reason line and state glyph from the summary", async () => {
+  const app = await launch({
+    runs: [run("r1", "completed")],
+    summaries: {
+      two: {
+        ...emptySummary("two"),
+        check: {
+          id: "c",
+          status: "completed",
+          outcome: "failed",
+          headSha: D,
+          endedAt: 70,
+        },
+      },
+    },
+  });
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  const list = app.element("workspace-list");
+  const rowFor = (id: string) =>
+    list.find((node) => node.dataset.workspaceId === id)!;
+  const reason = (id: string) =>
+    rowFor(id).find((node) => node.className === "row-reason")!;
+  const glyphLabel = (id: string) =>
+    rowFor(id)
+      .find((node) => node.className.startsWith("row-glyph"))!
+      .getAttribute("aria-label");
+  assert.equal(reason("two").textContent, "Checks failed on def5678");
+  assert.equal(reason("two").hidden, false);
+  assert.equal(glyphLabel("two"), "Needs you");
+  assert.equal(reason("one").textContent, "No task yet");
+  assert.equal(glyphLabel("one"), "Ready");
+  // A scripted demo has no reason line.
+  assert.equal(reason("demo").hidden, true);
+
+  // A poll that finds nothing new leaves the rows as they were.
+  const before = reason("two");
+  await app.poll();
+  assert.equal(reason("two"), before);
+
+  // Working: the glyph spins and the reason counts whole minutes.
+  app.setSummaries({
+    two: {
+      ...emptySummary("two"),
+      agent: {
+        id: "w",
+        status: "running",
+        createdAt: Date.now() - 125_000,
+        endedAt: null,
+        headSha: null,
+      },
+    },
+  });
+  await app.poll();
+  assert.equal(reason("two").textContent, "Claude Code working · 2m");
+  assert.equal(glyphLabel("two"), "Working");
+  assert.doesNotMatch(content(list), /All tests pass|fedcba9|agent-only/);
 });

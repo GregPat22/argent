@@ -1694,6 +1694,57 @@ export async function runDesktopSmoke(
     2,
     "workspaces group by repository",
   );
+  // Step 4 of spec 0020: every row's reason from the store's summary, and
+  // Needs you for another workspace whose agent run failed.
+  const rowReason = (id: string) =>
+    js<string>(
+      `document.querySelector('[data-workspace-id="${id}"] .row-reason')?.textContent ?? ''`,
+    );
+  await until(
+    async () => (await rowReason(parallel.id)) === "No task yet",
+    "a new workspace's reason line",
+  );
+  assert.match(
+    await rowReason(local.id),
+    /^[0-9a-f]{7} recorded · not tested$|^Claude Code cancelled$|^Checks (passed|failed) on [0-9a-f]{7}$/,
+  );
+  await send("Fail this turn", parallel.id);
+  await until(
+    async () =>
+      (await call<Page<RunView>>("listRuns", [parallel.id])).items[0]
+        ?.status === "failed",
+    "the failing turn ends failed",
+  );
+  await js(
+    `document.querySelector('[data-workspace-id="${local.id}"]').click()`,
+  );
+  await until(
+    () => js(`!document.querySelector('#card-needs').hidden`),
+    "Needs you lists the failed workspace",
+  );
+  assert.equal(
+    await js(
+      `document.querySelector('#card-needs-head').getAttribute('aria-label')`,
+    ),
+    `Needs you: 1 workspace needs you, ${parallel.local!.branch}`,
+  );
+  assert.equal(await rowReason(parallel.id), "Claude Code failed");
+  assert.equal(
+    await js(
+      `document.querySelector('[data-workspace-id="${parallel.id}"] .row-glyph').getAttribute('aria-label')`,
+    ),
+    "Needs you",
+  );
+  await capture("needs-you");
+  await js(`document.querySelector('#card-needs-head').click()`);
+  await js(`document.querySelector('#card-needs-body .needs-row').click()`);
+  await until(
+    () =>
+      js(
+        `document.querySelector('#workspace-branch').textContent === ${JSON.stringify(parallel.local!.branch)}`,
+      ),
+    "Needs you opens the workspace",
+  );
   await capture("parallel");
   const screenshot = shots;
   if (shots) {

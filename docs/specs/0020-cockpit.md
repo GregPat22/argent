@@ -8,7 +8,10 @@ Steps 2 and 3 of the [delivery](#delivery) are implemented: the visual
 foundation, which adds no capability (see
 [step 2 evidence](#step-2-evidence)), and the card column with Changes,
 Evidence and Pull request, workspace details, the docked strip and the
-narrow-window chip (see [step 3 evidence](#step-3-evidence)). The hallmark's
+narrow-window chip (see [step 3 evidence](#step-3-evidence)). The first
+part of step 4 is implemented too: the summary record, the attention rule,
+Needs you and the sidebar's reason lines (see
+[step 4a evidence](#step-4a-evidence)). The hallmark's
 drawing and the other questions that step left open were settled on
 1 December 2026 (see [Decided in review](#decided-in-review)). Every other
 section is planned. The spec
@@ -455,14 +458,31 @@ Every workspace row keeps its branch and state glyph and gains one reason
 line from the [attention rule](#the-attention-rule): "Claude Code working ·
 3m", "Checks failed on `7d21f90`", "Draft #124 · `41ab0e2`", "`abc1234`
 recorded · not tested". The rail shows the same line in each glyph's tooltip.
-Today only the workspace in view shows live activity; this needs the summary
-record below.
+The glyph follows the same state: the attention dot for Needs you, the
+spinning ring for Working, otherwise ready or stopped. The workspace in view
+also shows its own runs, which it reads every second.
+
+| State                | Records                                  | Reason line                                                                                                        |
+| -------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Working              | Agent run queued, running, cancelling    | "Claude Code queued", "Claude Code working · 3m" (whole minutes since the run was created), "Stopping Claude Code" |
+| Working              | Check queued, running, cancelling        | "Check queued · `abc1234`", "Checks running · `abc1234`", "Stopping the check · `abc1234`"                         |
+| Ready for a decision | Archived                                 | "Archived · branch kept"                                                                                           |
+| Ready for a decision | Newest line: a completed turn            | "`abc1234` recorded · not tested"                                                                                  |
+| Ready for a decision | Newest line: a cancelled turn            | "Claude Code cancelled"                                                                                            |
+| Ready for a decision | Newest line: a check result              | "Checks passed on `abc1234`" or "Checks failed on `abc1234`", never with freshness                                 |
+| Ready for a decision | Newest line: a cancelled or broken check | "Check cancelled · `abc1234`", "Check failed before a result · `abc1234`"                                          |
+| Ready for a decision | Newest line: a published receipt         | "Draft #124 · `41ab0e2`"                                                                                           |
+| Ready for a decision | No run, check or receipt                 | "No task yet"                                                                                                      |
+
+A scripted demo has no reason line. Until the first summary arrives, a row
+shows none.
 
 ### The attention rule
 
-**Not built; needs a record that does not exist on main.** A cheap summary of
+**Built in step 4.** A cheap summary of
 every listed workspace, read from the store with the existing one-second
-poll: the latest agent run's status and end time, the latest check's status,
+poll (`GET /workspace-summaries?id=…`, at most 100 distinct workspaces per
+reading, validated field by field by the desktop bridge): the latest agent run's status and end time, the latest check's status,
 outcome and checked commit without freshness, the publication status and the
 workspace flags. It reads no repository and calls no network; a check's
 freshness is never claimed for a workspace that is not in view.
@@ -634,7 +654,7 @@ step 2 measurement, from 2 recalculations, 3 ms and 30 ms (see
 
 | Needed for                               | Record                                                                                   | Step  |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------- | ----- |
-| Needs you, sidebar reasons               | Summary of every workspace from the store, without repository reads                      | 4     |
+| Needs you, sidebar reasons               | Summary of every workspace from the store, without repository reads (built in step 4)    | 4     |
 | "Commands" in a progress line            | The kind of each tool request as a field of its `agent.log` event                        | 4     |
 | Earlier checks in the conversation       | A list of a workspace's checks; today only the latest is read                            | later |
 | Roadmap card                             | The chosen file per repository, the listing of candidates and the read at the base       | 5     |
@@ -668,8 +688,9 @@ One pull request per step, in order, each reviewed before the next.
 3. **Card column:** Changes, Evidence with its hallmark (the mark itself from
    its own design session, in the same pull request), and Pull request from existing records; workspace details in the header; the docked diff and its
    strip; the narrow-window chip.
-4. **Needs you and the end of each turn:** the summary record and the attention
-   rule, Needs you, the sidebar's reason lines, progress lines and the next
+4. **Needs you and the end of each turn,** in two pull requests: first the
+   summary record and the attention rule, Needs you and the sidebar's reason
+   lines; then the kind of each tool request, the progress lines and the next
    step.
 5. **Roadmap card:** the file choice, its reading and parsing, the comparison
    with the base and the link to the diff.
@@ -775,6 +796,9 @@ On 1 December 2026, after the step 3 review:
     This keeps room for the branch name at 900 px.
 16. **An older Changes reading** stays as it is: the Changes card shows its
     latest reading, and the expanded card gives that reading's time.
+17. **Step 4 lands in two pull requests,** so each stays small enough to
+    review: the summary record with Needs you and the sidebar's reasons, then
+    the progress lines with the next step.
 
 ## What this does not change
 
@@ -1051,3 +1075,70 @@ were:
    reading's time.
 7. The README, the website and the roadmap describe the cards only if this
    step merges before the first release is cut; that is not decided yet.
+
+## Step 4a evidence
+
+The first part of step 4 was built on 1 December 2026 on top of `f7f4f5a`.
+It adds a capability: the sidebar says why each local workspace needs the
+person, is working or is ready, and the card column lists the other
+workspaces that need the person.
+
+- **The summary record.** The local service answers
+  `GET /workspace-summaries` for up to 100 distinct workspaces from the store
+  alone: the newest agent run's status, creation and end time, and the head
+  its worktree record names; the newest check's status, recorded outcome,
+  checked commit and end time, without freshness; and the draft receipt's
+  status, commit, URL and recorded time. It reads no repository and calls no
+  network. The desktop bridge accepts a reply only when every field has
+  exactly the expected shape; anything else refuses the whole reply. The
+  window reads it with the existing one-second poll; a failed reading keeps
+  the last summaries and shows no error.
+- **The attention rule** is `ui/attention.ts`, a pure function of the
+  workspace record and its summary, following the order above; the reasons
+  for Working and Ready are the rows of the sidebar's table.
+- **Needs you** is the last card. It is present only while another workspace
+  needs the person, lists them by reason and then most recent first, and
+  opens a workspace when one is chosen. Its arrival is announced once,
+  politely; opening the window or switching workspaces is not an arrival. It
+  folds into the strip beside the docked diff, and the narrow chip shows
+  " · 2" with "2 workspaces need you" in its accessible name.
+- **The sidebar.** Each row shows its reason line under the branch, and its
+  glyph follows the rule. Rows are rebuilt only when the list changes;
+  glyphs, reasons and tooltips are written only when they change, so a poll
+  that finds nothing new writes nothing.
+
+**Tests.** Renderer tests run every Needs you reason in order, the "no agent
+turn has ended since" exception, every Working and Ready reason, demos and
+unread summaries, and the order of Needs you. In the window: the card appears
+only for another workspace, its glance, tone, strip chip, narrow chip and
+accessible names, the announcement only on arrival, choosing a workspace
+from it, the sidebar's reasons and glyphs, an unchanged poll leaving the rows
+as they were, and no agent text in any card, strip, chip or reason. Service
+tests read the summary through a real check run without a freshness field,
+show that a changed worktree does not change it, and that the route refuses
+duplicate, malformed, unknown or more than 100 ids; bridge tests refuse
+extra fields, agent text, impossible states and unchecked URLs. The native
+smoke, in the workspace suite, reads a new workspace's "No task yet", fails
+a turn in a second workspace with the fake CLI, and checks that Needs you
+lists it with "Claude Code failed" and opens it.
+
+**Measurements.** The packaged app, measured by `npm run desktop:measure` on
+the same machine and window as step 3, with one workspace and the cards
+folded.
+
+| Case                                          | Step 3 | Step 4a | Budget         |
+| --------------------------------------------- | ------ | ------- | -------------- |
+| Idle: animation frames per second             | 0      | 0       | 0: met         |
+| Idle: style recalculations per second         | 0      | 0       |                |
+| Turn running: style recalculations per second | 5.4    | 5.1     |                |
+| Same, reduced motion                          | 1      | 1       |                |
+| Motion adds, style recalculations per second  | 4.4    | 4.1     | At most 5: met |
+| Turn running: main-thread ms per second       | 8.7    | 9.1     |                |
+| Same, reduced motion                          | 5.6    | 4.7     |                |
+| Motion adds, main-thread ms per second        | 3.1    | 4.4     | At most 5: met |
+| Hidden: animation frames per second           | 0      | 0       | 0: met         |
+
+Idle shows no style recalculation with the summary read every second, so an
+unchanged reading writes nothing to the page. Limits: one machine, one
+window size, one workspace; the measurement does not include another
+workspace working, whose sidebar glyph spins while it works.

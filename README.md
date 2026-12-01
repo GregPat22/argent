@@ -49,8 +49,10 @@ Follow the build on X: [@Argent_build](https://x.com/Argent_build).
   Argent's own records, never from the agent's words: **Changes** against the
   base, **Evidence** for the latest check, with a hallmark only when a passed
   check matches the current files, and **Pull request** for the draft's
-  receipt. In a narrow window they fold into one header chip. They are the
-  first part of review by exception, built ahead of the release.
+  receipt. In a narrow window they fold into one header chip. The sidebar
+  gives every local workspace one reason line from the same records, and a
+  **Needs you** card lists the other workspaces that need a person and why.
+  They are the first part of review by exception, built ahead of the release.
 - Close and reopen the desktop to reconnect to the local service and its
   recorded history. An uncertain run requires investigation before the
   workspace can continue. After a service restart on the same boot, choose
@@ -112,8 +114,8 @@ The signed release comes next.
 
 The planned first update is review by exception: one list that says which
 workspaces need a person and why, from the evidence Argent collected. It is
-built alongside the release, one reviewed step at a time; its card column for
-the workspace in view is already in the app. Checked
+built alongside the release, one reviewed step at a time; its card column and
+the list of every workspace with its reason are already in the app. Checked
 links between workspaces follow as an experiment. A link grants no access and carries no messages between agents. Codex and
 per-run model choice follow, then Cursor and OpenCode. Each agent offers its
 own models. Work that continues with the laptop closed comes first on a host

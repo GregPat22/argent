@@ -111,6 +111,7 @@ every request.
 | POST   | `/workspaces`                               | `{"repository":"https://github.com/owner/repo"}`; metadata only.                                                                                |
 | POST   | `/workspaces` (desktop service only)        | `{"source":"local","path":"/absolute/repo"}`; creates a branch and worktree.                                                                    |
 | GET    | `/workspaces?limit=50&before=<id>`          | Keyset-paginated workspace list.                                                                                                                |
+| GET    | `/workspace-summaries?id=<id>&id=<id>`      | Up to 100 distinct workspaces: each one's newest agent run, newest check without freshness, and draft receipt, read from the store alone.       |
 | GET    | `/workspaces/:id/runs?limit=50&before=<id>` | Keyset-paginated task history.                                                                                                                  |
 | GET    | `/workspaces/:id`                           | Read persisted workspace state.                                                                                                                 |
 | POST   | `/workspaces/:id/stop` or `/start`          | Preserve identity and files; refuse active or uncertain work.                                                                                   |
