@@ -156,6 +156,9 @@ async function readConfiguration(): Promise<void> {
       );
     view = shown;
     pending = false;
+    // The next step reads the same answer (spec 0020, "The next step").
+    if (shown.configuration) state.approvals.set(id, !!shown.approval);
+    else state.approvals.delete(id);
     if (!shown.configuration) {
       show("commands-example", true);
       status(

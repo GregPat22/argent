@@ -35,6 +35,12 @@ import {
 } from "./changes.js";
 import { checkReading, openChecks } from "./checks.js";
 import { needingYou, type Attention } from "./attention.js";
+import {
+  checkLine,
+  nextStep,
+  publicationLine,
+  type NextStep,
+} from "./progress.js";
 import type { Workspace } from "../src/domain.js";
 import { byId, h, icon, setAttr, setClass, setText, show } from "./dom.js";
 import { hallmarkArt } from "./hallmark.js";
@@ -206,6 +212,25 @@ async function readReceipt(id: string): Promise<void> {
   actions.render();
 }
 
+/**
+ * Whether the base commit's commands are approved, for the next step: read
+ * once when a turn ends, from the configuration at the base commit and the
+ * stored approval, never the worktree.
+ */
+let approvalVersion = 0;
+async function readApproval(id: string): Promise<void> {
+  const version = ++approvalVersion;
+  try {
+    const shown = await api().commandConfiguration(id);
+    if (version !== approvalVersion || shown.workspaceId !== id) return;
+    if (shown.configuration) state.approvals.set(id, !!shown.approval);
+    else state.approvals.delete(id);
+  } catch {
+    if (version === approvalVersion) state.approvals.delete(id);
+  }
+  actions.render();
+}
+
 /** When the workspace opens, after reconnecting and when an agent turn ends. */
 function receiptMoments(): void {
   const workspace = currentWorkspace();
@@ -225,7 +250,10 @@ function receiptMoments(): void {
   if (turns === receiptTurns) return;
   const before = receiptTurns;
   receiptTurns = turns;
-  if (before !== "" && turns !== "working") void readReceipt(key);
+  if (before !== "" && turns !== "working") {
+    void readReceipt(key);
+    if (before === "working") void readApproval(key);
+  }
 }
 
 /* ---------- Drawing ---------- */
@@ -1026,6 +1054,53 @@ export function wireCockpit(): void {
       String((event as ToggleEvent).newState === "open"),
     ),
   );
+}
+
+/**
+ * The records the conversation shows after its turns (spec 0020, "Progress
+ * lines" and "The next step"): the latest check and receipt, each with the
+ * commit it names, and the next step. Built from the same readings as the
+ * cards, so the conversation and the cards never disagree.
+ */
+export function conversationRecords(): {
+  check: { line: Line; sha: string } | null;
+  publication: { line: Line; sha: string } | null;
+  next: NextStep | null;
+} {
+  const workspace = currentWorkspace();
+  if (!isLocal(workspace) || state.runsLoaded !== state.selectedWorkspace)
+    return { check: null, publication: null, next: null };
+  const { head } = heads();
+  const input = evidenceInput(head);
+  const evidence = evidenceLine(input);
+  const receipt = receipts.get(state.selectedWorkspace);
+  const turn = turnEvidence();
+  const now = Date.now();
+  return {
+    check: input.check
+      ? {
+          line: checkLine(input.check, evidence.tone, now),
+          sha: input.check.headSha,
+        }
+      : null,
+    publication: receipt
+      ? { line: publicationLine(receipt), sha: receipt.headSha }
+      : null,
+    next: nextStep({
+      workspace: workspace!,
+      runs: state.runs,
+      turn: turn
+        ? {
+            headSha: turn.evidence.headSha,
+            files: turn.evidence.changedFiles,
+          }
+        : null,
+      head: head?.sha ?? null,
+      check: input.check,
+      receipt,
+      approved: state.approvals.get(state.selectedWorkspace),
+    }),
+  };
 }
 
 /** A commit made through Argent's Commit dialog in this window. */

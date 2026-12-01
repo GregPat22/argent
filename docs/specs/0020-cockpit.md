@@ -11,7 +11,9 @@ Evidence and Pull request, workspace details, the docked strip and the
 narrow-window chip (see [step 3 evidence](#step-3-evidence)). The first
 part of step 4 is implemented too: the summary record, the attention rule,
 Needs you and the sidebar's reason lines (see
-[step 4a evidence](#step-4a-evidence)). The hallmark's
+[step 4a evidence](#step-4a-evidence)), and so is the second: the kind of
+each tool request, the progress lines and the next step (see
+[step 4b evidence](#step-4b-evidence)). The hallmark's
 drawing and the other questions that step left open were settled on
 1 December 2026 (see [Decided in review](#decided-in-review)). Every other
 section is planned. The spec
@@ -448,7 +450,10 @@ words, and names files only as links to the docked diff.
 Whether the base commands are approved comes from the existing command
 configuration reading, taken once when a turn ends; it reads the base commit
 and the stored approval, never the worktree, and the Commands dialog keeps its
-own reading rules. The line is drawn with a hairline silver rule on its left
+own reading rules. The dialog's own readings update the answer too, so an
+approval made there replaces "Approve the commands in Commands" without a
+further reading. Until either has been read in this window, that row is
+skipped rather than guessed. The line is drawn with a hairline silver rule on its left
 and the word "Next" in small capitals. It is replaced, not appended, when the
 records change.
 
@@ -655,7 +660,7 @@ step 2 measurement, from 2 recalculations, 3 ms and 30 ms (see
 | Needed for                               | Record                                                                                   | Step  |
 | ---------------------------------------- | ---------------------------------------------------------------------------------------- | ----- |
 | Needs you, sidebar reasons               | Summary of every workspace from the store, without repository reads (built in step 4)    | 4     |
-| "Commands" in a progress line            | The kind of each tool request as a field of its `agent.log` event                        | 4     |
+| "Commands" in a progress line            | The kind of each tool request as a field of its `agent.log` event (built in step 4)      | 4     |
 | Earlier checks in the conversation       | A list of a workspace's checks; today only the latest is read                            | later |
 | Roadmap card                             | The chosen file per repository, the listing of candidates and the read at the base       | 5     |
 | Judging changes inside the Evidence card | Today only the count is stored with a result; the entries come from the candidate review | open  |
@@ -799,6 +804,17 @@ On 1 December 2026, after the step 3 review:
 17. **Step 4 lands in two pull requests,** so each stays small enough to
     review: the summary record with Needs you and the sidebar's reasons, then
     the progress lines with the next step.
+18. **The kind of a tool request** is recorded by the adapter from the tool's
+    name: `Bash` is a command; `Edit`, `MultiEdit`, `Write` and
+    `NotebookEdit` an edit; `Read`, `Glob`, `Grep` and `LS` a read;
+    `WebFetch` and `WebSearch` a web request; anything else "other". A tool's
+    error result carries the kind of the request it answers. The CLI's own
+    failure, recorded as a tool error without a kind, is not counted as a
+    tool error; runs recorded before the kind existed count every tool error
+    as before and show no command count.
+19. **An ended run whose terminal event is not read yet** says only its state
+    ("Completed", "Failed · _reason_"), because its events are still loading
+    and a time or count would be partial.
 
 ## What this does not change
 
@@ -1142,3 +1158,63 @@ Idle shows no style recalculation with the summary read every second, so an
 unchanged reading writes nothing to the page. Limits: one machine, one
 window size, one workspace; the measurement does not include another
 workspace working, whose sidebar glyph spins while it works.
+
+## Step 4b evidence
+
+The second part of step 4 was built on 1 December 2026 on top of step 4a. It
+adds a capability: each turn, check and draft in the conversation is one line
+from Argent's records, and one line after the latest turn names the next
+step.
+
+- **The kind of each tool request.** The Claude Code adapter records the kind
+  of each tool request as a field of its `agent.log` event, and gives a
+  tool's error result the kind of the request it answers (decided item 18).
+  The store refuses an unknown kind, or a kind on any other log line. Nothing
+  parses the recorded summary text.
+- **Progress lines** are `ui/progress.ts`, pure functions of the run's events,
+  the worktree record, the check reading and the publication receipt. The
+  turn's status reads "Worked 2m 14s · 9 tool calls · 3 commands"; the
+  worktree record folds into "Argent recorded `abc1234` · 5 files · not
+  tested", which expands into the existing hallmark record; the latest check
+  and receipt follow the turn whose recorded head they name, or the last turn.
+  Each line is written only when its text changes. Scripted demos keep their
+  plain state.
+- **The next step** follows the latest turn and is replaced when the records
+  change. Its button is the existing action for the row: Check agent process
+  group, Open Checks, Draft publication status, Open Commands, or Review this
+  commit. Rows that need the person to read something offer no button.
+
+**Tests.** Unit tests run every progress line and every row of the next-step
+table in order, unread readings and unknown approval, the log limit's "at
+least", runs recorded before the kind, and agent text in tasks, messages,
+tool summaries and failure reasons. In the window: the turn's line, the
+folded record, the check line's placement, the next step's text and action,
+no next step while a turn works, the approval read once when a turn ends,
+and the reconcile action. Service tests record the kind through the fake
+CLI, leave the CLI's own failure without one, and refuse unknown or misplaced
+kinds. The native smoke checks the turn's line, the folded record and the
+next step after a real fake-CLI turn.
+
+**Measurements.** The packaged app, measured by `npm run desktop:measure` on
+the same machine and window as step 4a, with one workspace and the cards
+folded.
+
+| Case                                          | Step 4a | Step 4b | Budget         |
+| --------------------------------------------- | ------- | ------- | -------------- |
+| Idle: animation frames per second             | 0       | 0       | 0: met         |
+| Idle: style recalculations per second         | 0       | 0       |                |
+| Turn running: style recalculations per second | 5.1     | 4.3     |                |
+| Same, reduced motion                          | 1       | 1       |                |
+| Motion adds, style recalculations per second  | 4.1     | 3.3     | At most 5: met |
+| Turn running: main-thread ms per second       | 9.1     | 5.7     |                |
+| Same, reduced motion                          | 4.7     | 3.3     |                |
+| Motion adds, main-thread ms per second        | 4.4     | 2.4     | At most 5: met |
+| Hidden: animation frames per second           | 0       | not run |                |
+
+Idle stays at no style recalculation with the progress lines and the next
+step drawn every second, so an unchanged poll writes nothing. The hidden
+case was not run: on the measuring machine that day, macOS did not report
+the app's hidden window as hidden, on step 4a's build as well, so the case
+and the native smoke's matching check could not complete. Nothing in step 4b
+touches the pausing rule. Limits: one machine, one window size, one
+workspace.

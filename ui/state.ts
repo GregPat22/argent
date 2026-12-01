@@ -63,6 +63,12 @@ export const state = {
    * workspace without one shows no reason line until it is read.
    */
   summaries: new Map<string, WorkspaceSummary>(),
+  /**
+   * Whether each workspace's base commands are approved, from the last
+   * configuration reading: the one taken when a turn ends, or the Commands
+   * dialog's own. Absent while unknown or when there is no configuration.
+   */
+  approvals: new Map<string, boolean>(),
   /** The sidebar is collapsed to its rail: a display preference. */
   rail: false,
 };

@@ -50,6 +50,7 @@ import {
 import { startTexture } from "./texture.js";
 import {
   renderTranscript,
+  wireNextStep,
   rememberScroll,
   resetTranscript,
   visibleRuns,
@@ -547,6 +548,7 @@ wirePublication();
 wireComposer();
 wirePalette();
 wireCockpit();
+wireNextStep();
 
 welcomeInput().addEventListener("input", renderWelcomeActions);
 byId("welcome-form").addEventListener("submit", (event) => {
