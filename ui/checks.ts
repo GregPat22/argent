@@ -1,5 +1,5 @@
 import type { LocalCheckView } from "../src/desktop/contracts.js";
-import { api } from "./actions.js";
+import { actions, api } from "./actions.js";
 import { argumentText } from "./commands.js";
 import {
   assign,
@@ -92,7 +92,8 @@ async function read(auto = false) {
     status("Reading check state and current commit…");
   }
   const version = generation,
-    id = workspaceId;
+    id = workspaceId,
+    requestedAt = Date.now();
   try {
     const result = await (runAction
       ? api().latestRunAction(id)
@@ -105,7 +106,7 @@ async function read(auto = false) {
       throw new Error(
         "The service returned a different command action. Refresh to try again.",
       );
-    if (!runAction) noteCheck(id, result);
+    if (!runAction) noteCheck(id, result, requestedAt);
     if (auto && shown(result) === shown(view)) {
       // Only the elapsed time moves; the rest of the display stays as it is.
       if (result && active(result)) status(activeLine(result));
@@ -242,28 +243,37 @@ function schedule() {
 }
 
 /*
- * The header's Checks button carries the latest check at a glance. It is read
+ * The header's Checks button carries the latest check at a glance, and the
+ * Evidence card shows the same reading, so the two never disagree. It is read
  * when a workspace opens, after reconnecting and when an agent turn ends, and
  * again every few seconds while a check is queued or running. Each reading is
- * point-in-time: nothing watches the files in between.
+ * point-in-time: nothing watches the files in between. While an agent turn
+ * runs, nothing is read and neither shows green (spec 0020).
  */
 let badgeFor = "",
   badgeKey = "",
   badgeVersion = 0,
-  badgeAt = 0;
-let badgeView: LocalCheckView | null = null;
+  badgeAt = 0,
+  badgeError = "";
+/** Undefined until the workspace in view has been read in this window. */
+let badgeView: LocalCheckView | null | undefined;
 let badgeTimer: ReturnType<typeof setTimeout> | undefined;
 function stopBadgeTimer() {
   if (badgeTimer !== undefined) clearTimeout(badgeTimer);
   badgeTimer = undefined;
 }
 
-function noteCheck(id: string, result: LocalCheckView | null) {
+function noteCheck(
+  id: string,
+  result: LocalCheckView | null,
+  requestedAt: number,
+) {
   if (id !== state.selectedWorkspace) return;
   badgeVersion++;
   badgeFor = id;
   badgeView = result;
-  badgeAt = Date.now();
+  badgeAt = requestedAt;
+  badgeError = "";
   stopBadgeTimer();
   if (active(result))
     badgeTimer = setTimeout(() => {
@@ -271,10 +281,12 @@ function noteCheck(id: string, result: LocalCheckView | null) {
       void readBadge();
     }, POLL_MS);
   paintBadge();
+  actions.render();
 }
 async function readBadge() {
   const id = state.selectedWorkspace,
-    version = ++badgeVersion;
+    version = ++badgeVersion,
+    requestedAt = Date.now();
   stopBadgeTimer();
   try {
     const result = await api().latestCheck(id);
@@ -285,19 +297,43 @@ async function readBadge() {
       (result && result.kind !== "local-check")
     )
       return;
-    noteCheck(id, result);
-  } catch {
+    noteCheck(id, result, requestedAt);
+  } catch (error) {
     // The badge keeps its last reading; the Checks dialog reports errors.
+    if (version !== badgeVersion || id !== state.selectedWorkspace) return;
+    if (badgeFor !== id) badgeView = undefined;
+    badgeFor = id;
+    badgeError = readableError(error);
+    actions.render();
   }
 }
 function resetBadge() {
   badgeVersion++;
   stopBadgeTimer();
   badgeFor = "";
-  badgeView = null;
+  badgeView = undefined;
+  badgeError = "";
+}
+
+export interface CheckReading {
+  /** Undefined until this workspace has been read in this window. */
+  view: LocalCheckView | null | undefined;
+  /** When the reading was requested, in this window's clock. */
+  at: number;
+  /** Why the latest reading failed, while none has succeeded. */
+  error: string;
+}
+/** The latest check reading of the workspace in view: the badge's own. */
+export function checkReading(): CheckReading {
+  const mine = badgeFor === state.selectedWorkspace;
+  return {
+    view: mine ? badgeView : undefined,
+    at: mine ? badgeAt : 0,
+    error: mine && badgeView === undefined ? badgeError : "",
+  };
 }
 type Badge = "" | "passed" | "failed" | "running" | "neutral";
-function badge(result: LocalCheckView | null): [Badge, string] {
+function badge(result: LocalCheckView | null | undefined): [Badge, string] {
   if (!result) return ["", ""];
   const at = clock(badgeAt);
   if (isWorking(result.status))
@@ -309,6 +345,10 @@ function badge(result: LocalCheckView | null): [Badge, string] {
         ? ["failed", "failed before a result was recorded"]
         : ["neutral", result.status];
   const outcome = result.result.outcome === "passed" ? "passed" : "failed";
+  // The last reading cannot say whether the files still match while the
+  // agent works, so the outcome stays and green goes until the turn ends.
+  if (state.runs.some((run) => isWorking(run.status)))
+    return ["neutral", `${outcome}, read before this agent turn at ${at}`];
   return result.freshness === "current"
     ? [outcome, `${outcome}, matches the reading at ${at}`]
     : [

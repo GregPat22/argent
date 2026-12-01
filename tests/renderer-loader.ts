@@ -81,9 +81,10 @@ export class FakeElement {
       " ",
     );
   }
-  replaceChildren(): void {
+  replaceChildren(...children: (FakeElement | string)[]): void {
     for (const child of this.children) child.parent = null;
     this.children = [];
+    this.append(...children);
   }
   setAttribute(name: string, value: string): void {
     this.attributes.set(name, value);
@@ -162,6 +163,11 @@ export function fakeDocument() {
     createElement: (tag: string) => {
       const created = new FakeElement();
       created.tagName = tag.toUpperCase();
+      return created;
+    },
+    createElementNS: (_namespace: string, tag: string) => {
+      const created = new FakeElement();
+      created.tagName = tag;
       return created;
     },
     querySelectorAll: () => [],

@@ -4,7 +4,7 @@ import type {
   PublicationReview,
   PublicationStatus,
 } from "../src/desktop/contracts.js";
-import { api } from "./actions.js";
+import { actions, api } from "./actions.js";
 import { byId, enable, setText, show } from "./dom.js";
 import { isActive, isLocal, plural, readableError } from "./model.js";
 import { currentWorkspace, state } from "./state.js";
@@ -250,6 +250,8 @@ async function publish() {
       candidate = null;
       setText("publication-message", receiptText(result));
     }
+    // After the dialog has the result: telling the card renders the window.
+    actions.notePublication(id, result);
   } catch (error) {
     if (
       error instanceof Error &&
@@ -263,10 +265,12 @@ async function publish() {
         readableError(error) +
           " Open Draft publication status from the workspace menu to inspect the outcome.",
       );
+    actions.notePublication(id);
   }
 }
 
-async function openReceipt() {
+/** Opens the saved publication status, from the menu or the Pull request card. */
+export async function openPublicationStatus() {
   if (!state.connected || !isLocal(currentWorkspace()) || receiptDialog().open)
     return;
   const id = state.selectedWorkspace,
@@ -338,7 +342,7 @@ export function wirePublication() {
   byId("publication-confirm").addEventListener("click", () => void publish());
   byId("workspace-publication").addEventListener(
     "click",
-    () => void openReceipt(),
+    () => void openPublicationStatus(),
   );
   byId("publication-status-close").addEventListener("click", closeReceipt);
   receiptDialog().addEventListener("cancel", (event) => {

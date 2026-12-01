@@ -13,6 +13,33 @@
     <script type="module" src="./app.js"></script>
   </head>
   <body>
+    <!-- Shared drawing definitions for the assay hallmark (spec 0020). -->
+    <svg
+      class="svg-defs"
+      width="0"
+      height="0"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <defs>
+        <linearGradient
+          id="hallmark-polish"
+          gradientUnits="userSpaceOnUse"
+          x1="6"
+          y1="4"
+          x2="74"
+          y2="48"
+        >
+          <stop offset="0" stop-color="#f4f7fb" />
+          <stop offset="0.42" stop-color="#aab3c0" />
+          <stop offset="0.66" stop-color="#f0f4fa" />
+          <stop offset="1" stop-color="#97a0ad" />
+        </linearGradient>
+        <clipPath id="hallmark-die-field">
+          <ellipse cx="40" cy="26" rx="28.5" ry="16.5" />
+        </clipPath>
+      </defs>
+    </svg>
     <!-- The engraved background, drawn by a Worker; light shows the lit copy. -->
     <div id="texture" class="texture" aria-hidden="true">
       <canvas id="texture-rest" class="texture-rest"></canvas>
@@ -109,12 +136,72 @@
           <div id="workspace-header-copy" class="crumbs" hidden>
             <h1 id="workspace-title"></h1>
             <span class="crumb-separator" aria-hidden="true">/</span>
-            <button id="workspace-repository" class="branch">
+            <button
+              id="workspace-repository"
+              class="branch"
+              popovertarget="workspace-details"
+              aria-haspopup="dialog"
+              aria-expanded="false"
+            >
               <span class="icon icon-git-branch" aria-hidden="true"></span
               ><span id="workspace-branch"></span>
             </button>
             <span id="workspace-demo-tag" class="tag" hidden>Demo</span>
             <span id="workspace-state" class="pill" role="status" hidden></span>
+          </div>
+          <!-- Below 1,100 px the card column folds into this chip. -->
+          <button
+            id="cockpit-chip"
+            class="cockpit-chip"
+            aria-controls="cockpit"
+            aria-expanded="false"
+            hidden
+          >
+            <span class="tone-dot" aria-hidden="true"></span
+            ><span id="cockpit-chip-text" class="glance-text"></span
+            ><span
+              id="cockpit-chip-mark"
+              class="hallmark hallmark-small"
+              aria-hidden="true"
+              hidden
+            ></span>
+          </button>
+          <div
+            id="workspace-details"
+            class="popover details-popover"
+            popover
+            role="dialog"
+            aria-labelledby="workspace-details-title"
+          >
+            <h2 id="workspace-details-title">Workspace details</h2>
+            <dl class="details-facts">
+              <div>
+                <dt>Worktree</dt>
+                <dd id="details-worktree" class="mono"></dd>
+              </div>
+              <div>
+                <dt>Branch</dt>
+                <dd id="details-branch" class="mono"></dd>
+              </div>
+              <div>
+                <dt>Base</dt>
+                <dd id="details-base" class="mono"></dd>
+              </div>
+              <div>
+                <dt>Latest head</dt>
+                <dd id="details-head"></dd>
+              </div>
+              <div>
+                <dt>Latest turn</dt>
+                <dd id="details-mode"></dd>
+              </div>
+            </dl>
+            <p class="details-note">
+              Local, not a sandbox: Claude Code runs as you.
+            </p>
+            <button id="details-copy-path" class="button small">
+              <span class="icon icon-copy" aria-hidden="true"></span> Copy path
+            </button>
           </div>
           <div
             class="workspace-tools"
@@ -452,6 +539,137 @@
               </div>
             </div>
           </div>
+
+          <!-- The card column (spec 0020): one true line per card, from records. -->
+          <aside
+            id="cockpit"
+            class="cockpit"
+            aria-label="Workspace cards"
+            hidden
+          >
+            <div
+              id="card-strip"
+              class="card-strip"
+              role="group"
+              aria-label="Cards folded beside Changes"
+              hidden
+            >
+              <button
+                id="strip-evidence"
+                class="strip-chip"
+                data-card="evidence"
+                data-tone="silver"
+                aria-haspopup="true"
+                aria-expanded="false"
+              >
+                <span class="tone-dot" aria-hidden="true"></span
+                ><span id="strip-evidence-text" class="glance-text"></span>
+              </button>
+              <button
+                id="strip-publication"
+                class="strip-chip"
+                data-card="publication"
+                data-tone="silver"
+                aria-haspopup="true"
+                aria-expanded="false"
+              >
+                <span class="tone-dot" aria-hidden="true"></span
+                ><span id="strip-publication-text" class="glance-text"></span>
+              </button>
+            </div>
+            <div id="card-stack" class="card-stack">
+              <section
+                id="card-changes"
+                class="card"
+                data-card="changes"
+                data-tone="silver"
+              >
+                <h3 class="card-heading">
+                  <button
+                    id="card-changes-head"
+                    class="card-head"
+                    aria-expanded="false"
+                    aria-controls="card-changes-body"
+                  >
+                    <span class="card-title">Changes</span
+                    ><span class="card-glance"
+                      ><span class="tone-dot" aria-hidden="true"></span
+                      ><span id="card-changes-glance" class="glance-text"></span
+                    ></span>
+                    <span
+                      class="icon icon-chevron-right card-chevron"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                </h3>
+                <div id="card-changes-body" class="card-body" hidden></div>
+              </section>
+              <section
+                id="card-evidence"
+                class="card"
+                data-card="evidence"
+                data-tone="silver"
+              >
+                <h3 class="card-heading">
+                  <button
+                    id="card-evidence-head"
+                    class="card-head"
+                    aria-expanded="false"
+                    aria-controls="card-evidence-body"
+                  >
+                    <span class="card-title">Evidence</span
+                    ><span class="card-glance"
+                      ><span class="tone-dot" aria-hidden="true"></span
+                      ><span
+                        id="card-evidence-glance"
+                        class="glance-text"
+                      ></span
+                    ></span>
+                    <span
+                      class="icon icon-chevron-right card-chevron"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                </h3>
+                <span
+                  id="card-evidence-mark"
+                  class="hallmark"
+                  role="img"
+                  hidden
+                ></span>
+                <div id="card-evidence-body" class="card-body" hidden></div>
+              </section>
+              <section
+                id="card-publication"
+                class="card"
+                data-card="publication"
+                data-tone="silver"
+              >
+                <h3 class="card-heading">
+                  <button
+                    id="card-publication-head"
+                    class="card-head"
+                    aria-expanded="false"
+                    aria-controls="card-publication-body"
+                  >
+                    <span class="card-title">Pull request</span
+                    ><span class="card-glance"
+                      ><span class="tone-dot" aria-hidden="true"></span
+                      ><span
+                        id="card-publication-glance"
+                        class="glance-text"
+                      ></span
+                    ></span>
+                    <span
+                      class="icon icon-chevron-right card-chevron"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                </h3>
+                <div id="card-publication-body" class="card-body" hidden></div>
+              </section>
+            </div>
+          </aside>
 
           <!-- On narrow windows the panel covers the conversation; the scrim closes it. -->
           <div

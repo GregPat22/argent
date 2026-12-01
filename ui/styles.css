@@ -540,7 +540,7 @@ kbd {
   /* A closed Changes island keeps its border outside its empty column. */
   overflow: clip;
 }
-@media (max-width: 1100px) {
+@media (max-width: 1099px) {
   .app-shell {
     grid-template-columns: 224px minmax(0, 1fr);
   }
@@ -552,7 +552,8 @@ kbd {
 /* Islands: none of these properties is ever animated. */
 .sidebar,
 .main-header,
-.changes-dock {
+.changes-dock,
+.card {
   border: 1px solid var(--line);
   border-radius: 14px;
   background: var(--island);
@@ -991,6 +992,7 @@ kbd {
    Changes island takes the full height beside them when it is open. */
 .main {
   --changes-width: clamp(340px, 36vw, 720px);
+  --cards-width: 296px;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 0px;
@@ -998,6 +1000,12 @@ kbd {
   min-width: 0;
   min-height: 0;
   transition: grid-template-columns 240ms var(--ease);
+}
+/* The card column stands beside the conversation for a local workspace. */
+.main:has(> .workspace.with-cards:not([hidden])) {
+  grid-template-columns: minmax(0, 1fr) calc(
+      var(--cards-width) + var(--island-gap)
+    );
 }
 .main:has(> .workspace.with-changes:not([hidden])) {
   grid-template-columns: minmax(0, 1fr) calc(
@@ -1026,6 +1034,7 @@ kbd {
   padding: 10px 0 0;
 }
 .main-header {
+  container: header / inline-size;
   grid-row: 1;
   display: flex;
   align-items: center;
@@ -1055,6 +1064,7 @@ kbd {
 }
 .branch {
   position: relative;
+  anchor-name: --workspace-branch;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1894,6 +1904,27 @@ details[open]::details-content {
 .mark.unstruck .mark-letter {
   opacity: 0.6;
 }
+.mark-glyph .hm-inner {
+  stroke-width: 0.8;
+  opacity: 0.7;
+}
+.mark-glyph .hm-field path {
+  stroke-width: 0.9;
+  opacity: 0.6;
+}
+.mark-glyph .hm-knock {
+  fill: #0e1015;
+  stroke: #0e1015;
+  stroke-width: 4.5;
+  stroke-dasharray: none;
+  paint-order: stroke;
+}
+/* Unstruck, the record keeps only the outline of the mark. */
+.mark.unstruck .hm-field,
+.mark.unstruck .hm-knock,
+.mark.unstruck .hm-inner {
+  display: none;
+}
 .mark-copy {
   display: grid;
   gap: 1px;
@@ -2646,6 +2677,47 @@ dialog[open]::backdrop {
     transform: translateX(-100vw);
   }
 }
+@keyframes glance-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes glance-in {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+@keyframes card-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+@keyframes edge-fade {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes hallmark-set {
+  from {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+@keyframes hallmark-glint {
+  from {
+    opacity: 1;
+    transform: translateX(-120%) skewX(-18deg);
+  }
+  to {
+    opacity: 0.6;
+    transform: translateX(260%) skewX(-18deg);
+  }
+}
 @keyframes strike {
   from {
     opacity: 0;
@@ -3311,6 +3383,520 @@ dialog[open]::backdrop {
   pointer-events: none;
 }
 
+/* ---------- Cards (spec 0020) ---------- */
+
+.svg-defs {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+.cockpit {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  min-height: 0;
+  margin-left: var(--island-gap);
+}
+.workspace.with-changes > .cockpit {
+  grid-row: 1;
+}
+.workspace.with-cards > .changes-dock {
+  grid-row: 2 / -1;
+  margin-top: var(--island-gap);
+}
+.card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.cockpit.is-docked .card-stack {
+  display: none;
+}
+.card {
+  position: relative;
+  flex-shrink: 0;
+  border-radius: 12px;
+}
+/* A changed tone: a coloured edge whose opacity alone fades, over 1.6 s. */
+.card::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--tone-colour, var(--line-strong));
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+.card.edge::after {
+  animation: edge-fade 1.6s var(--ease) both;
+}
+[data-tone="running"] {
+  --tone-colour: var(--running);
+}
+[data-tone="verified"] {
+  --tone-colour: var(--verified);
+}
+[data-tone="attention"] {
+  --tone-colour: var(--attention);
+}
+[data-tone="fault"] {
+  --tone-colour: var(--fault);
+}
+.card-heading {
+  margin: 0;
+  font: inherit;
+  letter-spacing: normal;
+}
+.card-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 8px;
+  row-gap: 3px;
+  width: 100%;
+  padding: 10px 12px 11px;
+  border-radius: 12px;
+  text-align: left;
+}
+.card-head:focus-visible {
+  outline: 2px solid var(--line-strong);
+  outline-offset: -2px;
+}
+.card-title {
+  grid-column: 1;
+  color: var(--faint);
+  font: 600 11px/1.2 var(--display);
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+}
+.card-glance {
+  grid-column: 1;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--polished);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+.card-chevron {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  width: 13px;
+  height: 13px;
+  flex-basis: 13px;
+  color: var(--faint);
+  transition: transform 180ms var(--ease);
+}
+.card.open .card-chevron {
+  transform: rotate(90deg);
+}
+.glance-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.glance-text.glance-out {
+  animation: glance-out 90ms var(--ease) forwards;
+}
+.glance-text.glance-in {
+  animation: glance-in 160ms var(--ease);
+}
+.commit {
+  font: 450 11.5px var(--mono);
+  color: inherit;
+}
+.tone-dot {
+  position: relative;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--faint);
+}
+[data-tone="running"] > .tone-dot,
+[data-tone="running"] .card-glance > .tone-dot {
+  background: var(--running);
+  box-shadow: none;
+}
+[data-tone="verified"] > .tone-dot,
+[data-tone="verified"] .card-glance > .tone-dot {
+  background: var(--verified);
+  box-shadow: none;
+}
+[data-tone="attention"] > .tone-dot,
+[data-tone="attention"] .card-glance > .tone-dot {
+  background: var(--attention);
+  box-shadow: none;
+}
+[data-tone="fault"] > .tone-dot,
+[data-tone="fault"] .card-glance > .tone-dot {
+  background: var(--fault);
+  box-shadow: none;
+}
+/* Queued or running: a ring scales out from the still dot and fades. */
+[data-pulse="true"] .tone-dot::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  border: 1px solid var(--running);
+  border-radius: 50%;
+  opacity: 0;
+  animation: ring 1.6s var(--ease) infinite;
+  pointer-events: none;
+}
+.card-body {
+  margin: 0 12px;
+  padding: 10px 0 12px;
+  border-top: 1px solid var(--line);
+  color: var(--sterling);
+  font-size: 12px;
+}
+.card-body.revealing {
+  animation: card-reveal 180ms var(--ease);
+}
+.card-body > * + * {
+  margin-top: 8px;
+}
+.card-note {
+  color: var(--sterling);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.card-refused {
+  color: var(--polished);
+}
+.card-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 10px;
+  margin: 0;
+}
+.card-facts > div {
+  display: contents;
+}
+.card-facts dt {
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.card-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--sterling);
+  overflow-wrap: anywhere;
+}
+.commit-copy {
+  padding: 0 3px;
+  border-radius: 4px;
+  color: var(--polished);
+}
+.commit-copy:hover,
+.commit-copy:focus-visible {
+  background: var(--wash-strong);
+}
+.commit-copy.copied {
+  color: var(--verified);
+}
+.card-phases {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.phase-head {
+  display: block;
+  color: var(--polished);
+}
+.phase-argv {
+  display: block;
+  color: var(--faint);
+  font: 450 11px/1.45 var(--mono);
+  overflow-wrap: anywhere;
+}
+.card-url {
+  color: var(--sterling);
+  overflow-wrap: anywhere;
+}
+.card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.card-files {
+  display: grid;
+  gap: 2px;
+  max-height: 40vh;
+  overflow: auto;
+  margin-inline: -8px;
+}
+.card-files .file-status {
+  min-width: 56px;
+}
+
+/* The assay hallmark, at the right of the Evidence card. */
+.card[data-card="evidence"]:has(> .hallmark:not([hidden])) .card-glance {
+  margin-right: 52px;
+}
+.hallmark {
+  position: absolute;
+  top: 10px;
+  right: 30px;
+  width: 46px;
+  height: 30px;
+  overflow: hidden;
+  border-radius: 6px;
+  pointer-events: none;
+  transition: opacity 600ms var(--ease);
+}
+.hallmark[data-state="worn"] {
+  opacity: 0.3;
+}
+.hm-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.hm-design {
+  display: none;
+}
+:root:not([data-hallmark]) .hm-shield,
+:root[data-hallmark="shield"] .hm-shield,
+:root[data-hallmark="cartouche"] .hm-cartouche,
+:root[data-hallmark="die"] .hm-die {
+  display: inline;
+}
+.hallmark .hm-outline {
+  stroke: url(#hallmark-polish);
+  stroke-width: 2.4;
+}
+.hallmark .hm-inner {
+  stroke: url(#hallmark-polish);
+  stroke-width: 0.9;
+  opacity: 0.7;
+}
+.hallmark .hm-field path {
+  stroke: url(#hallmark-polish);
+  stroke-width: 1;
+  opacity: 0.75;
+}
+.hallmark .hm-letters {
+  fill: url(#hallmark-polish);
+  stroke: none;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.hm-letters.hm-knock {
+  fill: var(--knock, var(--island));
+  stroke: var(--knock, var(--island));
+  stroke-width: 4.5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+/* The strike: the mark sets down, then one band of light crosses it. */
+.hallmark.striking .hm-art {
+  animation: hallmark-set 420ms var(--ease-liquid) both;
+}
+.hm-glint {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: 0;
+  width: 45%;
+  background: linear-gradient(
+    100deg,
+    transparent,
+    rgb(255 255 255 / 0.9),
+    transparent
+  );
+  mix-blend-mode: overlay;
+  opacity: 0;
+  transform: translateX(-120%) skewX(-18deg);
+}
+.hallmark.striking .hm-glint {
+  animation: hallmark-glint 560ms 380ms var(--ease) both;
+}
+.hallmark-small {
+  position: static;
+  width: 22px;
+  height: 14px;
+  margin-left: 2px;
+  border-radius: 3px;
+}
+
+/* Docked diff: the other cards fold into one line of chips above it. */
+.card-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 52px;
+  min-width: 0;
+}
+.strip-chip,
+.cockpit-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 17px;
+  background: var(--island);
+  color: var(--polished);
+  font-size: 12px;
+  transition:
+    background-color 120ms var(--ease),
+    border-color 120ms var(--ease);
+}
+.strip-chip {
+  flex: 1 1 0;
+}
+.strip-chip:hover,
+.strip-chip[aria-expanded="true"],
+.cockpit-chip:hover,
+.cockpit-chip[aria-expanded="true"] {
+  border-color: var(--line-strong);
+  background: var(--pewter-2);
+}
+.cockpit.is-docked[data-overlay="evidence"] .card-stack,
+.cockpit.is-docked[data-overlay="publication"] .card-stack {
+  display: flex;
+  position: absolute;
+  top: 60px;
+  left: 0;
+  right: 0;
+  z-index: 7;
+  max-height: calc(100vh - 120px);
+}
+.cockpit[data-overlay="evidence"] .card:not([data-card="evidence"]),
+.cockpit[data-overlay="publication"] .card:not([data-card="publication"]) {
+  display: none;
+}
+.cockpit[data-overlay] .card {
+  box-shadow:
+    inset 0 1px 0 rgb(238 241 245 / 0.07),
+    0 24px 56px -12px rgb(0 0 0 / 0.85);
+}
+.cockpit-chip {
+  display: none;
+  flex-shrink: 1;
+  max-width: 240px;
+  height: 28px;
+  -webkit-app-region: no-drag;
+}
+
+/* Workspace details, opened from the branch in the header. */
+#workspace-details {
+  position-anchor: --workspace-branch;
+  position-area: bottom span-right;
+  margin-top: 6px;
+  width: 340px;
+  max-width: 340px;
+}
+#workspace-details h2 {
+  margin-bottom: 10px;
+  font-size: 13px;
+}
+.details-facts {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 12px;
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+.details-facts > div {
+  display: contents;
+}
+.details-facts dt {
+  color: var(--faint);
+}
+.details-facts dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--sterling);
+  overflow-wrap: anywhere;
+}
+#workspace-details .details-note {
+  margin: 0 0 10px;
+  color: var(--polished);
+}
+
+/* Narrow windows: the cards fold into the header chip and open as a popover. */
+@media (max-width: 1099px) {
+  /* Where the chip leaves too little room, the branch keeps it: the sidebar
+     already names the repository. */
+  @container header (max-width: 760px) {
+    .main-header:has(> .cockpit-chip:not([hidden])) .crumbs h1,
+    .main-header:has(> .cockpit-chip:not([hidden])) .crumb-separator {
+      display: none;
+    }
+  }
+  .main:has(> .workspace.with-cards:not([hidden])) {
+    grid-template-columns: minmax(0, 1fr) 0px;
+  }
+  .cockpit-chip:not([hidden]) {
+    display: inline-flex;
+  }
+  .cockpit {
+    grid-column: 1;
+    grid-row: 3;
+    position: absolute;
+    z-index: 6;
+    top: 10px;
+    right: 0;
+    width: min(320px, 92%);
+    max-height: calc(100% - 10px);
+    margin-left: 0;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-4px);
+    transition:
+      opacity 180ms var(--ease),
+      transform 180ms var(--ease),
+      visibility 0s linear 180ms;
+  }
+  .workspace.with-changes > .cockpit {
+    grid-row: 3;
+  }
+  .cockpit.is-popped,
+  .cockpit.is-docked {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+    transition-delay: 0s;
+  }
+  .cockpit.is-docked {
+    width: min(560px, 92%);
+  }
+  .cockpit.is-popped .card-stack {
+    display: flex;
+  }
+  .card-strip {
+    height: 44px;
+  }
+  .workspace.with-cards > .changes-dock {
+    grid-row: 3;
+    top: 62px;
+    margin-top: 0;
+  }
+}
+
 /* The Changes island: on the right, sliding in as its column opens. */
 .changes-dock {
   grid-column: 2;
@@ -3376,7 +3962,7 @@ dialog[open]::backdrop {
   color: var(--polished);
 }
 /* Narrow windows: the panel covers the conversation instead of pushing it. */
-@media (max-width: 1100px) {
+@media (max-width: 1099px) {
   .main:has(> .workspace.with-changes:not([hidden])) {
     grid-template-columns: minmax(0, 1fr) 0px;
   }

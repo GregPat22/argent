@@ -115,7 +115,10 @@ async function launch() {
   const previews: Deferred<unknown>[] = [];
   const publications: Deferred<unknown>[] = [],
     publicationReviews: Deferred<unknown>[] = [];
+  // Reads by the publication dialogs, and the Pull request card's own reads
+  // at the moments of spec 0020 (workspace opened, turn ended, publication).
   const statusReads: string[] = [];
+  const cardStatusReads: string[] = [];
   let savedPublication: unknown = null;
   const checkRequests: Deferred<unknown>[] = [];
   const runReads: Deferred<CandidateReviewView>[] = [],
@@ -169,7 +172,11 @@ async function launch() {
             previews.push({ args, resolve, reject }),
           ),
         publicationStatus: async (id: string) => {
-          statusReads.push(id);
+          (element("draft-evidence-dialog").open ||
+          element("publication-status-dialog").open
+            ? statusReads
+            : cardStatusReads
+          ).push(id);
           return savedPublication;
         },
         reviewPublication: (...args: unknown[]) =>
@@ -222,6 +229,7 @@ async function launch() {
     publicationReviews,
     publications,
     statusReads,
+    cardStatusReads,
     savePublication: (saved: unknown) => {
       savedPublication = saved;
     },
@@ -877,6 +885,13 @@ test("publication requires separate confirmation of the exact destination, commi
     app.element("publication-receipt").textContent.includes(published.url),
   );
   assert.deepEqual(app.statusReads, ["one", "one", "one"]);
+  // The card read the receipt once, when the workspace opened; the
+  // publication handed it the service's receipt, and it shows that draft.
+  assert.deepEqual(app.cardStatusReads, ["one"]);
+  assert.match(
+    app.element("card-publication-head").getAttribute("aria-label")!,
+    /^Pull request: Draft #/,
+  );
   assert.equal(app.publications.length, 1);
 });
 

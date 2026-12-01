@@ -413,6 +413,37 @@ export function renderCandidate(): void {
     );
   }
 }
+function openReview(run: boolean): void {
+  if (
+    !state.connected ||
+    !isLocal(currentWorkspace()) ||
+    currentWorkspace()?.archiveStatus ||
+    dialog().open
+  )
+    return;
+  if (byId<HTMLDialogElement>("commands-dialog").open)
+    byId("commands-close").click();
+  clear();
+  runAction = run;
+  setText(
+    "candidate-title",
+    runAction ? "Review commit for run command" : "Review this commit",
+  );
+  setText(
+    "candidate-notice",
+    `Review every changed file before consenting to the approved setup and ${command()} commands for this commit. Commands can execute changed scripts. Local execution is not a sandbox. Recording consent runs nothing. ${runAction ? "Start run command" : "Run checks"} separately starts setup and ${command()} in a fresh checkout with a thirty-minute execution limit. Cancellation and cleanup may take longer. Cancellation stops each command's process group; a process a command starts in a new session, or one left running if the service stops unexpectedly, is not stopped.${runAction ? " Run results are not test evidence. Workspace edits are not used. Raw output is not retained." : ""}`,
+  );
+  workspaceId = state.selectedWorkspace;
+  connected = state.connected;
+  dialog().showModal();
+  resetNotice("candidate-notice");
+  byId("candidate-close").focus();
+  void read();
+}
+/** The Evidence card's "Review this commit": the existing candidate review. */
+export function openCandidateReview(): void {
+  openReview(false);
+}
 export function wireCandidate(): void {
   wireNotice("candidate-notice");
   byId("candidate-evidence").addEventListener("click", async () => {
@@ -517,31 +548,11 @@ export function wireCandidate(): void {
   });
   const open = (run: boolean) => {
     if (
-      !state.connected ||
-      !isLocal(currentWorkspace()) ||
-      currentWorkspace()?.archiveStatus ||
-      dialog().open ||
       byId<HTMLButtonElement>(run ? "commands-review-run" : "commands-review")
         .disabled
     )
       return;
-    byId("commands-close").click();
-    clear();
-    runAction = run;
-    setText(
-      "candidate-title",
-      runAction ? "Review commit for run command" : "Review this commit",
-    );
-    setText(
-      "candidate-notice",
-      `Review every changed file before consenting to the approved setup and ${command()} commands for this commit. Commands can execute changed scripts. Local execution is not a sandbox. Recording consent runs nothing. ${runAction ? "Start run command" : "Run checks"} separately starts setup and ${command()} in a fresh checkout with a thirty-minute execution limit. Cancellation and cleanup may take longer. Cancellation stops each command's process group; a process a command starts in a new session, or one left running if the service stops unexpectedly, is not stopped.${runAction ? " Run results are not test evidence. Workspace edits are not used. Raw output is not retained." : ""}`,
-    );
-    workspaceId = state.selectedWorkspace;
-    connected = state.connected;
-    dialog().showModal();
-    resetNotice("candidate-notice");
-    byId("candidate-close").focus();
-    void read();
+    openReview(run);
   };
   byId("commands-review").addEventListener("click", () => open(false));
   byId("commands-review-run").addEventListener("click", () => open(true));

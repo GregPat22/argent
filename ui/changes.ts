@@ -1,24 +1,40 @@
 import type { WorkspaceChange, WorkspaceChanges } from "../src/domain.js";
-import { api } from "./actions.js";
+import { actions, api } from "./actions.js";
+import type { ChangesSummary } from "./cards.js";
 import { byId, enable, h, setClass, setText, show } from "./dom.js";
 import { renderDiff } from "./diff-view.js";
 import { diffStats, isLocal, isWorking, readableError } from "./model.js";
 import { currentWorkspace, state } from "./state.js";
 
+/*
+ * Changes are read only on request (spec 0013): when the docked panel opens
+ * or the Changes card is expanded, then, while either stays open, when
+ * another workspace is selected, after reconnecting and once when an agent
+ * turn ends. Nothing reads while an agent turn runs, and a folded card or a
+ * closed panel never reads. The panel and the card show the same reading.
+ */
 let generation = 0;
-let workspaceId = "";
-let connected = false;
 let pending = false;
+/** The workspace and connection the open views were last read for. */
+let wantKey = "";
+/** A reading is owed: `fresh` clears the panel first, `auto` keeps it. */
+let need: "" | "fresh" | "auto" = "";
 let result: WorkspaceChanges | null = null;
 let selected = "";
 /** The panel is docked beside the conversation and stays open while you work. */
 let open = false;
+/** The Changes card is expanded where a person can see it. */
+let cardOpen = false;
 /** The last agent-turn state seen: a finished turn reads the changes again. */
 let seenTurns = "";
+/** The latest reading, or refusal, per workspace in this window. */
+const summaries = new Map<string, ChangesSummary>();
+const refusals = new Map<string, { reason: string; at: number }>();
+
 /** Preserve line structure but make invisible controls and bidi overrides visible. */
 export function displayText(text: string): string {
   return text.replace(
-    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g,
+    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/g,
     (character) =>
       `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
   );
@@ -29,15 +45,82 @@ function lineCounts(counted: { added: number; removed: number }): string {
   return `+${counted.added} −${counted.removed}`;
 }
 
+/** One changed file, drawn the same way in the panel and in the card. */
+export function changeFileButton(
+  file: WorkspaceChange,
+  onSelect: () => void,
+): HTMLButtonElement {
+  // The quoted label is split at its last slash so the file name stands
+  // out; both parts are the same escaped text, shown whole.
+  const label = fileName(file.path);
+  const slash = label.lastIndexOf("/") + 1;
+  return h(
+    "button",
+    {
+      class: "changes-file",
+      data: { path: file.path },
+      attrs: { type: "button", "aria-pressed": "false" },
+      on: { click: onSelect },
+    },
+    h("span", {
+      class: `file-status file-${file.status}`,
+      text: file.status,
+    }),
+    h(
+      "span",
+      { class: "file-name" },
+      slash > 0 &&
+        h("span", { class: "file-dir", text: label.slice(0, slash) }),
+      h("span", { class: "file-base", text: label.slice(slash) }),
+    ),
+    h("span", {
+      class: "file-counts",
+      text: file.binary ? "binary" : lineCounts(diffStats(file.diff)),
+    }),
+  );
+}
+
+export interface ChangesView {
+  /** The latest reading of this workspace in this window. */
+  summary: ChangesSummary | null;
+  /** The latest refused reading, with the service's reason. */
+  refused: { reason: string; at: number } | null;
+  pending: boolean;
+  /** A reading is owed and waits for the agent's turn to end. */
+  waiting: boolean;
+  /** The files of the latest reading, for the workspace in view only. */
+  files: WorkspaceChange[] | null;
+}
+
+export function changesView(workspaceId: string): ChangesView {
+  const inView = workspaceId === state.selectedWorkspace;
+  return {
+    summary: summaries.get(workspaceId) ?? null,
+    refused: refusals.get(workspaceId) ?? null,
+    pending: inView && pending,
+    waiting: inView && !!need && turns() === "working",
+    files: inView && result?.workspaceId === workspaceId ? result.files : null,
+  };
+}
+
+/** The cockpit says whether the Changes card is expanded and in view. */
+export function setChangesCardOpen(value: boolean): void {
+  cardOpen = value;
+}
+export function changesDocked(): boolean {
+  return open;
+}
+
+/** Drops the reading and invalidates any reading in flight. */
 function clear(): void {
   generation++;
   pending = false;
-  empty();
-}
-/** Removes what the panel shows, without invalidating a reading in flight. */
-function empty(): void {
   result = null;
   selected = "";
+  empty();
+}
+/** Removes what the panel shows; the card keeps the reading. */
+function empty(): void {
   byId("changes-files").replaceChildren();
   byId("changes-diff").replaceChildren();
   setText("changes-diff", "");
@@ -82,35 +165,70 @@ function selectFile(file: WorkspaceChange): void {
   pre.scrollTop = 0;
   byId("changes-diff").scrollLeft = 0;
 }
+
+/** Draws a reading in the docked panel, keeping the selected file. */
+function showReading(changes: WorkspaceChanges, scroll?: number): void {
+  const previous = selected;
+  byId("changes-files").replaceChildren();
+  const total = { added: 0, removed: 0 };
+  for (const file of changes.files) {
+    const counted = diffStats(file.binary ? "" : file.diff);
+    total.added += counted.added;
+    total.removed += counted.removed;
+  }
+  status(
+    changes.files.length
+      ? `${changes.files.length} changed ${changes.files.length === 1 ? "file" : "files"} · ${lineCounts(total)}. Live observation — not tested. Refresh to read again.`
+      : "No changes against the workspace base. Live observation — not tested.",
+  );
+  setText(
+    "changes-base",
+    `Base ${changes.baseSha.slice(0, 12)} · HEAD ${changes.headSha.slice(0, 12)}`,
+  );
+  for (const file of changes.files)
+    byId("changes-files").append(
+      changeFileButton(file, () => {
+        if (result === changes) selectFile(file);
+      }),
+    );
+  show("changes-content", changes.files.length > 0);
+  const file =
+    changes.files.find((item) => item.path === previous) ?? changes.files[0];
+  if (file) selectFile(file);
+  if (scroll !== undefined && file?.path === previous)
+    byId("changes-diff").scrollTop = scroll;
+}
+
 /**
- * Reads the workspace's changes. Opening and Refresh clear the panel while
+ * Reads the workspace's changes. A fresh reading clears the panel while
  * reading; `auto`, after an agent turn ends, keeps it until the new reading
  * arrives, then keeps the selected file and its scroll position.
  */
 async function readChanges(auto = false): Promise<void> {
   const workspace = currentWorkspace();
-  if (!open || pending || !state.connected || !isLocal(workspace)) return;
+  if (pending || !state.connected || !isLocal(workspace)) return;
   const previous = selected;
   const scroll = byId("changes-diff").scrollTop;
   if (auto) generation++;
   else clear();
+  selected = previous;
   const version = generation;
   const id = workspace!.id;
+  const requestedAt = Date.now();
   pending = true;
   status(
     auto
       ? "Reading workspace changes after the agent's turn…"
       : "Reading workspace changes…",
   );
+  const current = () =>
+    version === generation &&
+    wanted() &&
+    state.selectedWorkspace === id &&
+    state.connected;
   try {
     const changes = await api().workspaceChanges(id);
-    if (
-      version !== generation ||
-      !open ||
-      state.selectedWorkspace !== id ||
-      !state.connected
-    )
-      return;
+    if (!current()) return;
     if (
       changes.workspaceId !== id ||
       changes.baseSha !== workspace!.local!.baseSha ||
@@ -122,70 +240,36 @@ async function readChanges(auto = false): Promise<void> {
       throw new Error(
         "The service returned changes for a different workspace or base. Refresh to try again.",
       );
-    empty();
-    result = changes;
     pending = false;
+    result = changes;
     const total = { added: 0, removed: 0 };
     for (const file of changes.files) {
       const counted = diffStats(file.binary ? "" : file.diff);
       total.added += counted.added;
       total.removed += counted.removed;
     }
-    status(
-      changes.files.length
-        ? `${changes.files.length} changed ${changes.files.length === 1 ? "file" : "files"} · ${lineCounts(total)}. Live observation — not tested. Refresh to read again.`
-        : "No changes against the workspace base. Live observation — not tested.",
-    );
-    setText(
-      "changes-base",
-      `Base ${changes.baseSha.slice(0, 12)} · HEAD ${changes.headSha.slice(0, 12)}`,
-    );
-    for (const file of changes.files) {
-      // The quoted label is split at its last slash so the file name stands
-      // out; both parts are the same escaped text, shown whole.
-      const label = fileName(file.path);
-      const slash = label.lastIndexOf("/") + 1;
-      const button = h(
-        "button",
-        {
-          class: "changes-file",
-          data: { path: file.path },
-          attrs: { type: "button", "aria-pressed": "false" },
-          on: {
-            click: () => {
-              if (result === changes) selectFile(file);
-            },
-          },
-        },
-        h("span", {
-          class: `file-status file-${file.status}`,
-          text: file.status,
-        }),
-        h(
-          "span",
-          { class: "file-name" },
-          slash > 0 &&
-            h("span", { class: "file-dir", text: label.slice(0, slash) }),
-          h("span", { class: "file-base", text: label.slice(slash) }),
-        ),
-        h("span", {
-          class: "file-counts",
-          text: file.binary ? "binary" : lineCounts(diffStats(file.diff)),
-        }),
-      );
-      byId("changes-files").append(button);
-    }
-    show("changes-content", changes.files.length > 0);
-    const file =
-      changes.files.find((item) => item.path === previous) ?? changes.files[0];
-    if (file) selectFile(file);
-    if (auto && file?.path === previous)
-      byId("changes-diff").scrollTop = scroll;
+    summaries.set(id, {
+      files: changes.files.length,
+      ...total,
+      headSha: changes.headSha,
+      baseSha: changes.baseSha,
+      at: requestedAt,
+    });
+    refusals.delete(id);
+    if (open) showReading(changes, auto ? scroll : undefined);
+    else status("");
   } catch (error) {
-    if (version !== generation || !open || state.selectedWorkspace !== id)
-      return;
-    clear();
+    if (!current()) return;
+    pending = false;
+    result = null;
+    empty();
+    refusals.set(id, { reason: readableError(error), at: requestedAt });
     status(readableError(error));
+  } finally {
+    if (version === generation) {
+      pending = false;
+      actions.render();
+    }
   }
 }
 
@@ -196,6 +280,35 @@ function turns(): string {
     ? "working"
     : String(state.runs.length);
 }
+function wanted(): boolean {
+  const workspace = currentWorkspace();
+  return (open || cardOpen) && isLocal(workspace) && !workspace!.archiveStatus;
+}
+/** Owes a reading; it happens as soon as no agent turn is running. */
+function request(kind: "fresh" | "auto"): void {
+  need = need === "fresh" ? "fresh" : kind;
+  flush();
+}
+function flush(): void {
+  if (!need || pending) return;
+  if (!wanted() || !state.connected) {
+    need = "";
+    return;
+  }
+  const now = turns();
+  if (now === "") return;
+  if (now === "working") {
+    if (open)
+      status(
+        "Changes are not read while the agent works. They are read once when its turn ends.",
+      );
+    return;
+  }
+  const kind = need;
+  need = "";
+  void readChanges(kind === "auto");
+}
+
 function setOpen(value: boolean): void {
   open = value;
   setClass(byId("changes-panel"), "is-open", value);
@@ -204,26 +317,9 @@ function setOpen(value: boolean): void {
   setClass(byId("workspace-changes"), "is-active", value);
   byId("workspace-changes").setAttribute("aria-expanded", String(value));
 }
-/** Shows the selected workspace in the open panel and reads its changes. */
-function start(): void {
-  clear();
-  workspaceId = state.selectedWorkspace;
-  connected = state.connected;
-  seenTurns = turns();
-  setText("changes-base", "");
-  if (!isLocal(currentWorkspace()))
-    status(
-      "Scripted demo — no repository is checked out and no real diff is available.",
-    );
-  else if (!connected)
-    status(
-      "The local service is disconnected. Reconnect, then refresh changes.",
-    );
-  else void readChanges();
-}
 
 /**
- * Called during ordinary renders. The open panel reads when it opens, when
+ * Called during ordinary renders. The open views read when they open, when
  * another workspace is selected, after reconnecting and when an agent turn
  * ends; polling never reads on its own.
  */
@@ -231,38 +327,104 @@ export function renderChanges(): void {
   const workspace = currentWorkspace();
   show("workspace-changes", !!workspace);
   enable("workspace-changes", !!workspace && !workspace.archiveStatus);
-  if (!open) return;
-  if (!workspace || workspace.archiveStatus) {
+  if (open && (!workspace || workspace.archiveStatus)) {
     closeChanges(false);
     return;
   }
-  if (workspaceId !== state.selectedWorkspace) {
-    start();
+  if (open && !isLocal(workspace)) {
+    if (wantKey || result) {
+      clear();
+      wantKey = "";
+      need = "";
+    }
+    status(
+      "Scripted demo — no repository is checked out and no real diff is available.",
+    );
     return;
   }
-  if (connected !== state.connected) {
-    connected = state.connected;
-    seenTurns = turns();
-    if (connected) void readChanges();
-    else {
+  const key = wanted() ? `${state.selectedWorkspace}|${state.connected}` : "";
+  const now = turns();
+  if (key !== wantKey) {
+    const before = wantKey;
+    wantKey = key;
+    seenTurns = now;
+    if (!key) {
+      need = "";
+      return;
+    }
+    if (before.split("|")[0] !== state.selectedWorkspace) {
+      clear();
+      setText("changes-base", "");
+    }
+    if (!state.connected) {
       clear();
       status(
         "The local service is disconnected. Reconnect, then refresh changes.",
       );
+      return;
     }
+    request(before ? "auto" : "fresh");
     return;
   }
-  const now = turns();
-  if (now === seenTurns) return;
-  const before = seenTurns;
-  seenTurns = now;
-  // A turn that ended (or a new finished one) may have changed files.
-  if (before !== "" && now !== "" && now !== "working") void readChanges(true);
+  if (!key) return;
+  if (now !== seenTurns) {
+    const before = seenTurns;
+    seenTurns = now;
+    // A turn that ended (or a new finished one) may have changed files.
+    if (before !== "" && now !== "" && now !== "working") request("auto");
+  }
+  flush();
+}
+
+/** Docks the panel. A file chosen in the card opens at that file. */
+function openPanel(path = ""): void {
+  const workspace = currentWorkspace();
+  if (!workspace || workspace.archiveStatus) return;
+  const reuse = !!path && result?.workspaceId === workspace.id && !pending;
+  setOpen(true);
+  if (!isLocal(workspace)) {
+    clear();
+    status(
+      "Scripted demo — no repository is checked out and no real diff is available.",
+    );
+  } else if (reuse) {
+    // The card's reading is already the latest; docking does not read again.
+    selected = path;
+    wantKey = `${state.selectedWorkspace}|${state.connected}`;
+    seenTurns = turns();
+    showReading(result!);
+  } else {
+    selected = path;
+    wantKey = `${state.selectedWorkspace}|${state.connected}`;
+    seenTurns = turns();
+    if (!state.connected) {
+      clear();
+      status(
+        "The local service is disconnected. Reconnect, then refresh changes.",
+      );
+    } else request("fresh");
+  }
+  actions.render();
+}
+export function openChangesAt(path: string): void {
+  openPanel(path);
+  byId("changes-diff").focus();
+}
+export function retryChanges(): void {
+  if (wanted() && !pending) request("fresh");
 }
 function closeChanges(focus = true): void {
-  clear();
   setOpen(false);
+  empty();
+  // The expanded card keeps its reading; otherwise nothing is owed.
+  if (!wanted()) {
+    generation++;
+    pending = false;
+    need = "";
+    wantKey = "";
+  }
   if (focus) byId("workspace-changes").focus();
+  actions.render();
 }
 export function wireChanges(): void {
   byId("workspace-changes").addEventListener("click", () => {
@@ -271,11 +433,13 @@ export function wireChanges(): void {
       return;
     }
     if (!currentWorkspace() || currentWorkspace()?.archiveStatus) return;
-    setOpen(true);
-    start();
+    openPanel();
     byId("changes-close").focus();
   });
-  byId("changes-refresh").addEventListener("click", () => void readChanges());
+  // A click while reading does not queue another reading.
+  byId("changes-refresh").addEventListener("click", () => {
+    if (!pending) request("fresh");
+  });
   // Up and down move through the file list and show each file's diff.
   byId("changes-files").addEventListener("keydown", (event) => {
     const key = (event as KeyboardEvent).key;

@@ -4,6 +4,7 @@
 import type { ArtifactView } from "../src/desktop/contracts.js";
 import type { RunView } from "../src/domain.js";
 import { h, svg } from "./dom.js";
+import { assayGlyph } from "./hallmark.js";
 import { limitLabel, plural } from "./model.js";
 
 interface Mark {
@@ -75,12 +76,8 @@ function marks(run: RunView, artifact: ArtifactView): Mark[] {
       value: worktree ? "Not verified" : "SHA-256 checked · simulated",
       struck: !worktree,
       ...(worktree ? {} : { tone: "verified" as const }),
-      glyph: () => [
-        svg("path", {
-          d: "M14 8h52v18c0 12-12 20-26 24-14-4-26-12-26-24z",
-        }),
-        text(40, 34, 18, "Ag"),
-      ],
+      // The same mark the Evidence card strikes when a check matches.
+      glyph: assayGlyph,
     },
   ];
 }
