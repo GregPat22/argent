@@ -3,7 +3,12 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { RunView, Workspace, WorkspaceChanges } from "../src/domain.js";
+import type {
+  RunEvent,
+  RunView,
+  Workspace,
+  WorkspaceChanges,
+} from "../src/domain.js";
 import type { LocalCheckView } from "../src/local-checks.js";
 import type { PublicationStatus } from "../src/publication-record.js";
 import type { WorkspaceSummary } from "../src/workspace-summary.js";
@@ -168,12 +173,18 @@ async function launch(
     narrow?: boolean;
     runs?: RunView[];
     summaries?: Record<string, WorkspaceSummary>;
+    /** Each run's events, by run id; the agent's own words otherwise. */
+    events?: Record<string, RunEvent[]>;
+    /** Whether the base commands are approved, when a turn end reads it. */
+    approved?: boolean;
   } = {},
 ) {
   const { element, document } = fakeDocument();
   let online = true;
   let summaries: Record<string, WorkspaceSummary> = options.summaries ?? {};
   const summaryReads: string[][] = [];
+  const reconciles: string[] = [];
+  const configurationReads: string[] = [];
   let narrow = options.narrow ?? false;
   let runs: RunView[] = options.runs ?? [];
   let timer: (() => void) | undefined;
@@ -221,11 +232,11 @@ async function launch(
           items: runs.map((item) => ({ ...item })),
           nextCursor: null,
         }),
-        events: async (_id: string, after: number) => ({
+        events: async (id: string, after: number) => ({
           // The agent's own words, in the conversation only.
           events:
             after === 0
-              ? [
+              ? (options.events?.[id] ?? [
                   {
                     cursor: 1,
                     runId: "r1",
@@ -233,10 +244,27 @@ async function launch(
                     data: { text: AGENT },
                     createdAt: 1,
                   },
-                ]
+                ])
               : [],
-          nextCursor: Math.max(after, 1),
+          nextCursor: Math.max(
+            after,
+            options.events?.[id]?.at(-1)?.cursor ?? 1,
+          ),
         }),
+        commandConfiguration: async (id: string) => {
+          configurationReads.push(id);
+          return {
+            kind: "local-command-configuration",
+            workspaceId: id,
+            configuration: options.approved === undefined ? null : {},
+            approval: options.approved ? {} : null,
+            executionAllowed: false,
+          };
+        },
+        reconcileAgent: async (id: string) => {
+          reconciles.push(id);
+          return { ...run(id, "failed") };
+        },
         artifact: async () => ({
           simulation: false,
           content: { summary: AGENT },
@@ -278,6 +306,8 @@ async function launch(
     changeReads,
     glance,
     summaryReads,
+    reconciles,
+    configurationReads,
     setRuns(value: RunView[]) {
       runs = value;
     },
@@ -996,4 +1026,193 @@ test("each sidebar row gains its reason line and state glyph from the summary", 
   assert.equal(reason("two").textContent, "Claude Code working · 2m");
   assert.equal(glyphLabel("two"), "Working");
   assert.doesNotMatch(content(list), /All tests pass|fedcba9|agent-only/);
+});
+
+/* ---------- Spec 0020, "Progress lines" and "The next step" ---------- */
+
+const words = (node: FakeElement): string =>
+  node.text.replace(/\s+/g, " ").trim();
+function all(
+  node: FakeElement,
+  predicate: (element: FakeElement) => boolean,
+): FakeElement[] {
+  return node.children.flatMap((child) => [
+    ...(predicate(child) ? [child] : []),
+    ...all(child, predicate),
+  ]);
+}
+const progressLines = (node: FakeElement): string[] =>
+  all(node, (item) => classes(item).includes("progress-line")).map(words);
+let eventCursor = 10;
+const runEvent = (
+  runId: string,
+  type: string,
+  createdAt: number,
+  data: Record<string, unknown> = {},
+): RunEvent => ({ cursor: ++eventCursor, runId, type, data, createdAt });
+/** A finished turn: 2m 14s, three tool requests (one a command), one error. */
+const workedEvents = (runId: string): RunEvent[] => [
+  runEvent(runId, "run.started", 2_000),
+  runEvent(runId, "agent.message", 3_000, { text: AGENT }),
+  runEvent(runId, "agent.log", 4_000, {
+    kind: "tool",
+    message: AGENT,
+    request: "command",
+    simulation: false,
+  }),
+  runEvent(runId, "agent.log", 4_100, {
+    kind: "tool",
+    message: AGENT,
+    request: "edit",
+    simulation: false,
+  }),
+  runEvent(runId, "agent.log", 4_200, {
+    kind: "tool",
+    message: AGENT,
+    request: "read",
+    simulation: false,
+  }),
+  runEvent(runId, "agent.log", 4_300, {
+    kind: "tool_error",
+    message: AGENT,
+    request: "edit",
+    simulation: false,
+  }),
+  runEvent(runId, "run.completed", 136_000),
+];
+
+test("a turn ends in progress lines from records, and one next step follows the latest", async () => {
+  const app = await launch({
+    runs: [run("r1", "completed")],
+    events: { r1: workedEvents("r1") },
+  });
+  const transcript = app.element("transcript");
+  assert.ok(
+    all(transcript, (item) => classes(item).includes("status-text")).some(
+      (item) =>
+        item.textContent ===
+        "Worked 2m 14s · 3 tool calls · 1 tool error · 1 command",
+    ),
+  );
+  // The worktree record is one line, which expands into the hallmark record.
+  const record = all(transcript, (item) =>
+    classes(item).includes("record-disclosure"),
+  );
+  assert.equal(record.length, 1);
+  assert.equal(record[0]!.tagName.toLowerCase(), "details");
+  assert.equal(
+    (record[0] as unknown as { open?: boolean }).open ?? false,
+    false,
+  );
+  assert.deepEqual(progressLines(record[0]!), [
+    "Argent recorded abc1234 · 5 files · not tested",
+  ]);
+
+  // Until the check and receipt are read, the next step says nothing.
+  assert.equal(app.element("next-step").hidden, true);
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  const tail = all(transcript, (item) => classes(item).includes("turn-tail"));
+  assert.equal(tail.length, 1);
+  assert.deepEqual(progressLines(tail[0]!), [
+    "Checks passed for abc1234 · 0 judging changes · 0s",
+  ]);
+  assert.equal(app.element("next-step").hidden, false);
+  assert.equal(
+    words(app.element("next-step-text")),
+    "Open a draft pull request for abc1234",
+  );
+  assert.equal(
+    app.element("next-step-action").textContent,
+    "Review this commit",
+  );
+  assert.equal(app.element("next-step-action").hidden, false);
+
+  // A new turn: no next step while it works; the line is replaced when it
+  // ends, never appended. The approval is read once, when the turn ends.
+  assert.deepEqual(app.configurationReads, []);
+  app.setRuns([run("r2", "running", 20), run("r1", "completed")]);
+  await app.poll();
+  assert.equal(app.element("next-step").hidden, true);
+  app.setRuns([run("r2", "completed", 20), run("r1", "completed")]);
+  await app.poll();
+  assert.deepEqual(app.configurationReads, ["one"]);
+  await app.answer(app.receiptReads, receipt());
+  assert.deepEqual(
+    progressLines(transcript).filter((line) => line.startsWith("Draft")),
+    ["Draft #123 opened for abc1234"],
+  );
+  assert.equal(
+    words(app.element("next-step-text")),
+    "Review the draft on GitHub; merging is yours",
+  );
+  assert.equal(
+    app.element("next-step-action").textContent,
+    "Draft publication status",
+  );
+
+  // No agent text in any progress line or the next step.
+  const shown = [
+    ...progressLines(transcript),
+    ...all(transcript, (item) => classes(item).includes("status-text")).map(
+      words,
+    ),
+    words(app.element("next-step")),
+  ].join("\n");
+  for (const agent of [
+    "All tests pass",
+    "fedcba9",
+    "agent-only",
+    "Ready to merge",
+    "<img",
+  ])
+    assert.ok(!shown.includes(agent), agent);
+});
+
+test("the check line follows the turn whose head it names, or the last turn", async () => {
+  const app = await launch({
+    runs: [run("r2", "completed", 20), run("r1", "completed")],
+  });
+  await app.answer(app.checkReads, check("c1", "failed", "stale", D));
+  await app.answer(app.receiptReads, null);
+  const tails = all(app.element("transcript"), (item) =>
+    classes(item).includes("turn-tail"),
+  );
+  // Both turns recorded abc1234; none names def5678: the last turn has it.
+  assert.equal(tails.length, 2);
+  assert.deepEqual(progressLines(tails[0]!), []);
+  assert.deepEqual(progressLines(tails[1]!), [
+    "Checks failed for def5678 · test exited 1 · 0s",
+  ]);
+  assert.equal(
+    words(app.element("next-step-text")),
+    "Review abc1234 for checks",
+  );
+});
+
+test("unapproved commands come before checks, and an uncertain run offers its existing action", async () => {
+  const app = await launch({
+    runs: [run("r1", "running")],
+    approved: false,
+  });
+  // Nothing is read while the turn runs; its end reads the approval.
+  app.setRuns([run("r1", "completed")]);
+  await app.poll();
+  await app.answer(app.receiptReads, null);
+  assert.equal(
+    words(app.element("next-step-text")),
+    "Approve the commands in Commands",
+  );
+  assert.equal(app.element("next-step-action").textContent, "Open Commands");
+
+  const uncertain = await launch({ runs: [run("r1", "needs_attention")] });
+  assert.equal(
+    words(uncertain.element("next-step-text")),
+    "Check what happened before continuing",
+  );
+  const action = uncertain.element("next-step-action");
+  assert.equal(action.textContent, "Check agent process group");
+  action.click();
+  await settle();
+  assert.deepEqual(uncertain.reconciles, ["r1"]);
 });

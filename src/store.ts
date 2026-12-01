@@ -38,6 +38,7 @@ import {
   type Page,
 } from "./domain.js";
 import type { SummaryAgentRun } from "./workspace-summary.js";
+import { TOOL_REQUESTS, type ToolRequest } from "./adapters.js";
 
 type Row = Record<string, unknown>;
 const ACTIVE = "('queued', 'running', 'cancelling')";
@@ -1346,10 +1347,18 @@ export class Store {
     message: string,
     at?: number,
     kind: LogKind = "text",
+    request?: ToolRequest,
   ): void {
     this.requireAgentRun(id);
     requireString(message, "message", 2048);
     if (!LOG_KINDS.has(kind)) throw new DomainError(400, "Invalid log kind");
+    // Only a tool request or a tool's error result carries its kind.
+    if (
+      request !== undefined &&
+      (!TOOL_REQUESTS.includes(request) ||
+        (kind !== "tool" && kind !== "tool_error"))
+    )
+      throw new DomainError(400, "Invalid tool request kind");
     this.transaction(() => {
       const now = at ?? Date.now();
       const run = this.owned(id, token, now);
@@ -1371,7 +1380,12 @@ export class Store {
         "agent.log",
         run.simulation
           ? { message, simulation: true }
-          : { message, kind, simulation: false },
+          : {
+              message,
+              kind,
+              ...(request ? { request } : {}),
+              simulation: false,
+            },
         now,
       );
     });

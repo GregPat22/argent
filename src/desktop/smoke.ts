@@ -1447,9 +1447,36 @@ export async function runDesktopSmoke(
     [2, 2, "Not tested", true, true],
     "a Claude Code record strikes only the marks Argent has data for",
   );
+  // Spec 0020, "Progress lines" and "The next step": the turn's line counts
+  // the CLI's one Write request, the record folds into its own line, and the
+  // uncommitted change asks for a commit before any check.
+  const lastTurn = `[...document.querySelectorAll('#transcript .turn')].at(-1)`;
+  assert.match(
+    await js<string>(`${lastTurn}.querySelector('.status-text').textContent`),
+    /^Worked \d+s · 1 tool call$/,
+  );
+  assert.equal(
+    await js(`${lastTurn}.querySelector('.record-disclosure').open`),
+    false,
+    "the record starts folded into its line",
+  );
+  assert.match(
+    await js<string>(
+      `${lastTurn}.querySelector('.record-disclosure > summary').textContent`,
+    ),
+    /^Argent recorded [0-9a-f]{7} · 1 file · not tested$/,
+  );
+  await until(
+    () =>
+      js(
+        `!document.querySelector('#next-step').hidden && document.querySelector('#next-step-text').textContent === 'Commit the changes to check them' && document.querySelector('#next-step-action').hidden`,
+      ),
+    "the next step asks for a commit",
+  );
   await capture("local-session");
   await js(
-    `document.querySelector('.steps-disclosure').open = true; document.querySelector('#conversation').scrollTop = 1e6`,
+    `document.querySelectorAll('.record-disclosure').forEach((item) => { item.open = true; });
+    document.querySelector('.steps-disclosure').open = true; document.querySelector('#conversation').scrollTop = 1e6`,
   );
   await capture("local-record");
 
