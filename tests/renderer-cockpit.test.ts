@@ -1,0 +1,785 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import type { RunView, Workspace, WorkspaceChanges } from "../src/domain.js";
+import type { LocalCheckView } from "../src/local-checks.js";
+import type { PublicationStatus } from "../src/publication-record.js";
+import {
+  type FakeElement,
+  fakeDocument,
+  loadRenderer,
+  openWorkspace,
+  settle,
+} from "./renderer-loader.js";
+
+// Spec 0020, "Cards", "Docked diff and the folded strip", "The narrow-window
+// chip" and "The header", as the window draws them from records: reading
+// moments, green only when verified, the strike once per result, the strip,
+// the chip, workspace details, accessible names and no agent text.
+
+const BASE = "9f3c2e1" + "0".repeat(33);
+const A = "abc1234" + "0".repeat(33);
+const D = "def5678" + "0".repeat(33);
+/** Text the agent wrote: its task and its record's content. */
+/**
+ * What the agent wrote: a claim of passing tests, a commit, a file path and
+ * Markdown, none of which Argent recorded (acceptance 2).
+ */
+const AGENT =
+  "All tests pass. Committed fedcba9 to `src/agent-only.ts`. **Ready to merge** <img src=x onerror=alert(1)>";
+
+const workspace = (id: string): Workspace => ({
+  id,
+  provider: "local-worktree",
+  repository: "/repo",
+  state: "running",
+  createdAt: 1,
+  local: {
+    repositoryPath: "/repo",
+    worktreePath: `/worktrees/${id}`,
+    branch: `argent/${id}`,
+    baseSha: BASE,
+  },
+});
+
+const run = (
+  id: string,
+  status: RunView["status"],
+  createdAt = 10,
+): RunView => ({
+  id,
+  workspaceId: "one",
+  task: AGENT,
+  status,
+  simulation: false,
+  permissionMode: "edits",
+  maxRuntimeMs: 600_000,
+  createdAt,
+  deadlineAt: null,
+  leaseExpiresAt: null,
+});
+
+function check(
+  id: string,
+  outcome: "passed" | "failed" = "passed",
+  freshness: LocalCheckView["freshness"] = "current",
+  sha = A,
+): LocalCheckView {
+  return {
+    kind: "local-check",
+    id,
+    workspaceId: "one",
+    headSha: sha,
+    createdAt: 1,
+    status: outcome === "passed" ? "completed" : "failed",
+    freshness,
+    result: {
+      policy: "argent-local-check-v1",
+      headSha: sha,
+      baseSha: BASE,
+      treeId: "c".repeat(40),
+      consentId: "consent",
+      reviewIdentity: "d".repeat(64),
+      configurationIdentity: "e".repeat(64),
+      outcome,
+      judgingChangeCount: 0,
+      phases: [
+        {
+          action: "test",
+          argv: ["npm", "test"],
+          outcome: "exited",
+          exitCode: outcome === "passed" ? 0 : 1,
+          signal: null,
+          startedAt: 1,
+          durationMs: 2,
+          stdout: { bytes: 0, sha256: "f".repeat(64) },
+          stderr: { bytes: 0, sha256: "0".repeat(64) },
+        },
+      ],
+    },
+  };
+}
+
+const receipt = (sha = A): PublicationStatus => ({
+  workspaceId: "one",
+  identity: "i".repeat(64),
+  repository: "example/project",
+  baseBranch: "main",
+  baseSha: BASE,
+  branch: "argent/one",
+  headSha: sha,
+  phase: "complete",
+  status: "published",
+  url: "https://github.com/example/project/pull/123",
+});
+
+const changes = (id = "one"): WorkspaceChanges => ({
+  kind: "workspace-changes",
+  workspaceId: id,
+  baseSha: BASE,
+  headSha: D,
+  simulation: false,
+  tested: false,
+  consistency: "live",
+  files: [
+    {
+      path: "src/a.ts",
+      previousPath: null,
+      status: "modified",
+      oldMode: "100644",
+      newMode: "100644",
+      binary: false,
+      diff: "@@ -1 +1,2 @@\n-a\n+b\n+c\n",
+    },
+  ],
+});
+
+interface Deferred<T> {
+  id: string;
+  resolve(value: T): void;
+  reject(error: Error): void;
+}
+
+async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
+  const { element, document } = fakeDocument();
+  let online = true;
+  let narrow = options.narrow ?? false;
+  let runs: RunView[] = options.runs ?? [];
+  let timer: (() => void) | undefined;
+  let checkTimer: (() => void) | undefined;
+  const checkReads: Deferred<LocalCheckView | null>[] = [];
+  const receiptReads: Deferred<PublicationStatus | null>[] = [];
+  const changeReads: Deferred<WorkspaceChanges>[] = [];
+  const pending = <T>(list: Deferred<T>[], id: string) =>
+    new Promise<T>((resolve, reject) => list.push({ id, resolve, reject }));
+  const media = (query: string) => ({
+    get matches() {
+      return query.includes("max-width") ? narrow : false;
+    },
+    addEventListener() {},
+  });
+  loadRenderer({
+    Error,
+    Map,
+    Set,
+    matchMedia: media,
+    document,
+    window: {
+      addEventListener() {},
+      argent: {
+        status: async () => ({ connected: online }),
+        listWorkspaces: async () => ({
+          items: [
+            workspace("one"),
+            workspace("two"),
+            {
+              id: "demo",
+              provider: "local-simulation",
+              repository: "https://github.com/test/repo",
+              state: "running",
+              createdAt: 1,
+            },
+          ],
+          nextCursor: null,
+        }),
+        listRuns: async () => ({
+          items: runs.map((item) => ({ ...item })),
+          nextCursor: null,
+        }),
+        events: async (_id: string, after: number) => ({
+          // The agent's own words, in the conversation only.
+          events:
+            after === 0
+              ? [
+                  {
+                    cursor: 1,
+                    runId: "r1",
+                    type: "agent.message",
+                    data: { text: AGENT },
+                    createdAt: 1,
+                  },
+                ]
+              : [],
+          nextCursor: Math.max(after, 1),
+        }),
+        artifact: async () => ({
+          simulation: false,
+          content: { summary: AGENT },
+          evidence: {
+            kind: "worktree-record",
+            passed: true,
+            simulation: false,
+            tested: false,
+            branch: "argent/one",
+            baseSha: BASE,
+            headSha: A,
+            changedFiles: 5,
+            diffSha256: "a".repeat(64),
+          },
+        }),
+        latestCheck: (id: string) => pending(checkReads, id),
+        publicationStatus: (id: string) => pending(receiptReads, id),
+        workspaceChanges: (id: string) => pending(changeReads, id),
+      },
+    },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    setTimeout: (callback: () => void, ms: number) => {
+      if (ms === 0 || ms === 1000) timer = callback;
+      // The 3 s re-reading of a queued, running or cancelling check.
+      if (ms === 3000) checkTimer = callback;
+      return 1;
+    },
+    clearTimeout: () => {},
+  });
+  await settle();
+  await openWorkspace(element, "one");
+  await settle();
+  const glance = (key: string) =>
+    element(`card-${key}-head`).getAttribute("aria-label");
+  return {
+    element,
+    checkReads,
+    receiptReads,
+    changeReads,
+    glance,
+    setRuns(value: RunView[]) {
+      runs = value;
+    },
+    setNarrow(value: boolean) {
+      narrow = value;
+    },
+    setOnline(value: boolean) {
+      online = value;
+    },
+    async poll() {
+      assert.ok(timer);
+      timer();
+      await settle();
+      await settle();
+    },
+    checkPoll() {
+      assert.ok(checkTimer, "an active check is read again");
+      const callback = checkTimer;
+      checkTimer = undefined;
+      callback();
+    },
+    async select(id: string) {
+      await openWorkspace(element, id);
+      await settle();
+    },
+    async answer<T>(list: Deferred<T>[], value: T) {
+      const next = list.at(-1);
+      assert.ok(next, "a reading was requested");
+      next.resolve(value);
+      await settle();
+      await settle();
+    },
+  };
+}
+type App = Awaited<ReturnType<typeof launch>>;
+
+const classes = (node: FakeElement) => node.className.split(" ");
+/** Displays a node, as layout would: motion runs only on what is shown. */
+function display(node: FakeElement): void {
+  (node as unknown as { checkVisibility(): boolean }).checkVisibility = () =>
+    true;
+}
+/** All text below a node, joined as `textContent` joins it. */
+const content = (node: FakeElement): string =>
+  node.textContent + node.children.map(content).join("");
+/** Every text a card, the strip or the chip shows, including expanded ones. */
+function cardText(app: App): string {
+  const ids = [
+    "cockpit-chip-text",
+    "strip-evidence-text",
+    "strip-publication-text",
+    ...["changes", "evidence", "publication"].flatMap((key) => [
+      `card-${key}-glance`,
+      `card-${key}-body`,
+    ]),
+  ];
+  return [
+    ...ids.map((id) => content(app.element(id))),
+    ...["changes", "evidence", "publication"].map(
+      (key) => app.element(`card-${key}-head`).getAttribute("aria-label") ?? "",
+    ),
+    app.element("cockpit-chip").getAttribute("aria-label") ?? "",
+    app.element("card-evidence-mark").getAttribute("aria-label") ?? "",
+  ].join("\n");
+}
+
+test("cards start folded and say each record in words, never the agent's", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  assert.equal(app.element("cockpit").hidden, false);
+  assert.match(app.element("workspace-content").className, /with-cards/);
+  // Before any reading: say so, never guess.
+  assert.equal(app.glance("evidence"), "Evidence: Reading the latest check…");
+  assert.equal(
+    app.glance("publication"),
+    "Pull request: Reading the publication record…",
+  );
+  // The turn record backs the Changes card until a reading.
+  assert.equal(
+    app.glance("changes"),
+    "Changes: 5 files at abc1234, recorded at turn end",
+  );
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  assert.equal(
+    app.glance("evidence"),
+    "Evidence: Passed for abc1234, 0 judging changes",
+  );
+  assert.equal(app.element("card-evidence").dataset.tone, "verified");
+  assert.equal(app.element("card-evidence-mark").dataset.state, "struck");
+  assert.equal(app.element("card-evidence-mark").hidden, false);
+  assert.equal(
+    app.element("card-evidence-mark").getAttribute("aria-label"),
+    "Hallmark: checks passed for abc1234, matching the reading at " +
+      new Date().toLocaleTimeString(undefined, {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+  );
+  assert.equal(app.glance("publication"), "Pull request: No draft");
+  for (const key of ["changes", "evidence", "publication"]) {
+    assert.equal(
+      app.element(`card-${key}-head`).getAttribute("aria-expanded"),
+      "false",
+    );
+    assert.equal(app.element(`card-${key}-body`).hidden, true);
+  }
+  // Expanded, every card still shows records only.
+  for (const key of ["changes", "evidence", "publication"])
+    app.element(`card-${key}-head`).click();
+  await settle();
+  await app.answer(app.changeReads, changes());
+  assert.equal(app.element("card-evidence-body").hidden, false);
+  assert.ok(content(app.element("card-changes-body")).includes('"src/a.ts"'));
+  assert.doesNotMatch(
+    cardText(app),
+    /all tests pass|fedcba9|agent-only|ready to merge|\*\*|onerror/i,
+  );
+});
+
+test("a published receipt whose head differs from the latest head asks for attention", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  await app.answer(app.checkReads, null);
+  await app.answer(app.receiptReads, receipt(D));
+  assert.equal(
+    app.glance("publication"),
+    "Pull request: Draft #123 shows def5678, workspace at abc1234",
+  );
+  assert.equal(app.element("card-publication").dataset.tone, "attention");
+  assert.equal(
+    app.glance("evidence"),
+    "Evidence: No check recorded for abc1234",
+  );
+  assert.equal(app.element("card-evidence-mark").hidden, true);
+  app.element("card-publication-head").click();
+  await settle();
+  const body = app.element("card-publication-body").text;
+  assert.match(body, /example\/project/);
+  assert.match(body, /recorded at the end of the latest turn/);
+  assert.match(body, /https:\/\/github\.com\/example\/project\/pull\/123/);
+  assert.ok(
+    app
+      .element("card-publication-body")
+      .find((node) => node.textContent === "Draft publication status"),
+  );
+});
+
+test("reading moments: a folded card never reads, expanding reads, nothing reads while the agent works", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  // Opening the workspace reads the check and the receipt once each.
+  assert.equal(app.checkReads.length, 1);
+  assert.equal(app.receiptReads.length, 1);
+  assert.equal(app.changeReads.length, 0, "a folded card never reads");
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  await app.poll();
+  await app.poll();
+  assert.deepEqual(
+    [app.checkReads.length, app.receiptReads.length, app.changeReads.length],
+    [1, 1, 0],
+    "polling reads nothing",
+  );
+  // Expanding the Changes card is the request to read.
+  app.element("card-changes-head").click();
+  assert.equal(app.changeReads.length, 1);
+  assert.equal(
+    content(app.element("card-changes-body")),
+    "Reading workspace changes…",
+  );
+  await app.answer(app.changeReads, changes());
+  assert.equal(app.glance("changes"), "Changes: 1 file, +2 −1");
+  await app.poll();
+  assert.equal(app.changeReads.length, 1, "an open card does not poll");
+
+  // An agent turn starts: nothing is read and green goes, on the card and
+  // the header's Checks button alike.
+  app.setRuns([run("r2", "running", 20), run("r1", "completed")]);
+  await app.poll();
+  await app.poll();
+  assert.deepEqual(
+    [app.checkReads.length, app.receiptReads.length, app.changeReads.length],
+    [1, 1, 1],
+  );
+  assert.equal(
+    app.glance("evidence"),
+    "Evidence: Passed on abc1234, read before this turn",
+  );
+  assert.equal(app.element("card-evidence").dataset.tone, "silver");
+  assert.equal(app.element("card-evidence-mark").dataset.state, "worn");
+  assert.match(
+    app.element("card-evidence-mark").getAttribute("aria-label")!,
+    /^Worn hallmark: checks passed on abc1234, read before this agent turn$/,
+  );
+  assert.ok(
+    classes(app.element("checks-badge")).includes("check-badge-neutral"),
+  );
+  assert.ok(
+    !classes(app.element("checks-badge")).includes("check-badge-passed"),
+  );
+  // Expanding a card while the agent works does not read either.
+  app.element("card-changes-head").click();
+  app.element("card-changes-head").click();
+  assert.equal(app.changeReads.length, 1);
+  assert.match(
+    app.element("card-changes-body").text,
+    /not read while the agent works/,
+  );
+
+  // The turn ends: each record is read once.
+  app.setRuns([run("r2", "completed", 20), run("r1", "completed")]);
+  await app.poll();
+  assert.deepEqual(
+    [app.checkReads.length, app.receiptReads.length, app.changeReads.length],
+    [2, 2, 2],
+  );
+  await app.answer(app.checkReads, check("c1", "passed", "stale"));
+  assert.equal(app.glance("evidence"), "Evidence: Stale, passed on abc1234");
+  assert.ok(
+    classes(app.element("checks-badge")).includes("check-badge-neutral"),
+  );
+
+  // Disconnected: nothing reads; reconnecting reads again.
+  app.setOnline(false);
+  await app.poll();
+  app.element("card-changes-head").click();
+  app.element("card-changes-head").click();
+  assert.equal(app.changeReads.length, 2);
+  app.setOnline(true);
+  await app.poll();
+  assert.equal(app.checkReads.length, 3);
+  assert.equal(app.receiptReads.length, 3);
+});
+
+test("a refused changes reading shows the service's reason with Retry", async () => {
+  const app = await launch();
+  app.element("card-changes-head").click();
+  app.changeReads.at(-1)!.reject(new Error("The diff is too large to show."));
+  await settle();
+  await settle();
+  assert.equal(
+    app.glance("changes"),
+    "Changes: The diff is too large to show.",
+  );
+  const retry = app
+    .element("card-changes-body")
+    .find((node) => node.textContent === "Retry");
+  assert.ok(retry);
+  retry.click();
+  assert.equal(app.changeReads.length, 2);
+  await app.answer(app.changeReads, { ...changes(), files: [] });
+  assert.equal(
+    app.glance("changes"),
+    "Changes: No changes against base 9f3c2e1",
+  );
+});
+
+test("the strike plays once per result: never on opening, a restart, a switch or an unchanged re-read", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  const mark = app.element("card-evidence-mark");
+  display(mark);
+  // Opening the window on a result that is already struck shows it struck.
+  await app.answer(app.checkReads, check("c1"));
+  assert.equal(mark.dataset.state, "struck");
+  assert.ok(!classes(mark).includes("striking"));
+  // A turn that left the files as they were: struck again, no replay.
+  app.setRuns([run("r2", "running", 20), run("r1", "completed")]);
+  await app.poll();
+  assert.equal(mark.dataset.state, "worn");
+  app.setRuns([run("r2", "completed", 20), run("r1", "completed")]);
+  await app.poll();
+  await app.answer(app.checkReads, check("c1"));
+  assert.equal(mark.dataset.state, "struck");
+  assert.ok(!classes(mark).includes("striking"));
+  // A new result seen becoming struck in this window strikes once.
+  app.setRuns([run("r3", "running", 30), run("r2", "completed", 20)]);
+  await app.poll();
+  app.setRuns([run("r3", "completed", 30), run("r2", "completed", 20)]);
+  await app.poll();
+  await app.answer(app.checkReads, check("c2"));
+  assert.ok(classes(mark).includes("striking"));
+  mark.fire("animationend", { animationName: "hallmark-glint" });
+  assert.ok(!classes(mark).includes("striking"));
+  // Switching away and back re-reads the same result: no replay.
+  await app.select("two");
+  await app.answer(app.checkReads, null);
+  assert.equal(mark.hidden, true);
+  await app.select("one");
+  await app.answer(app.checkReads, check("c2"));
+  assert.equal(mark.dataset.state, "struck");
+  assert.ok(!classes(mark).includes("striking"));
+  // A failed result has no mark at all.
+  app.setRuns([run("r4", "running", 40), run("r3", "completed", 30)]);
+  await app.poll();
+  app.setRuns([run("r4", "completed", 40), run("r3", "completed", 30)]);
+  await app.poll();
+  await app.answer(app.checkReads, check("c3", "failed"));
+  assert.equal(mark.hidden, true);
+  assert.equal(mark.dataset.state, "absent");
+  assert.equal(app.element("card-evidence").dataset.tone, "fault");
+});
+
+test("docking the diff folds the cards into a strip; a chip opens its card over the dock", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, receipt());
+  const cockpit = app.element("cockpit");
+  assert.equal(app.element("card-strip").hidden, true);
+  app.element("workspace-changes").click();
+  await settle();
+  assert.ok(classes(cockpit).includes("is-docked"));
+  assert.equal(app.element("card-strip").hidden, false);
+  assert.equal(
+    app.element("strip-evidence").getAttribute("aria-label"),
+    "Evidence: Passed for abc1234, 0 judging changes. Opens the card.",
+  );
+  assert.equal(app.element("strip-evidence").dataset.tone, "verified");
+  assert.equal(
+    app.element("strip-publication").getAttribute("aria-label"),
+    "Pull request: Draft #123, abc1234. Opens the card.",
+  );
+  app.element("strip-evidence").click();
+  assert.equal(cockpit.dataset.overlay, "evidence");
+  assert.equal(
+    app.element("strip-evidence").getAttribute("aria-expanded"),
+    "true",
+  );
+  assert.equal(
+    app.element("card-evidence-head").getAttribute("aria-expanded"),
+    "true",
+  );
+  assert.equal(app.element("card-evidence-body").hidden, false);
+  assert.ok(app.element("card-evidence-head").focused);
+  // Escape closes the card over the dock and returns to its chip.
+  app.element("strip-evidence").focused = false;
+  cockpit.fire("keydown", { key: "Escape", stopPropagation() {} });
+  assert.equal(cockpit.dataset.overlay, "");
+  assert.equal(app.element("card-evidence-body").hidden, true);
+  assert.ok(app.element("strip-evidence").focused);
+  // Closing the dock unfolds the cards.
+  app.element("changes-close").click();
+  await settle();
+  assert.ok(!classes(cockpit).includes("is-docked"));
+  assert.equal(app.element("card-strip").hidden, true);
+});
+
+test("an expanded Changes card and the dock share one reading", async () => {
+  const app = await launch();
+  app.element("card-changes-head").click();
+  await app.answer(app.changeReads, changes());
+  // Choosing a file in the card docks the diff at that file without reading.
+  const file = app
+    .element("card-changes-body")
+    .find((node) => node.dataset.path === "src/a.ts");
+  assert.ok(file);
+  file.click();
+  await settle();
+  assert.equal(app.changeReads.length, 1);
+  assert.match(app.element("changes-panel").className, /is-open/);
+  assert.ok(content(app.element("changes-files")).includes('"src/a.ts"'));
+});
+
+test("below 1,100 px the cards fold into the header chip, which opens them as a popover", async () => {
+  const app = await launch({ narrow: true, runs: [run("r1", "completed")] });
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  const chip = app.element("cockpit-chip");
+  assert.equal(chip.hidden, false);
+  assert.equal(content(app.element("cockpit-chip-text")), "Passed · abc1234");
+  assert.equal(chip.dataset.tone, "verified");
+  assert.equal(
+    app.element("cockpit-chip-mark").hidden,
+    false,
+    "struck: a small hallmark",
+  );
+  assert.equal(
+    chip.getAttribute("aria-label"),
+    "Evidence: Passed for abc1234, 0 judging changes. Show the cards.",
+  );
+  // A Changes card expanded but hidden in the folded popover does not read.
+  app.element("card-changes-head").click();
+  app.element("card-changes-head").click();
+  app.element("card-changes-head").click();
+  assert.equal(app.changeReads.length, 0);
+  chip.click();
+  assert.ok(classes(app.element("cockpit")).includes("is-popped"));
+  assert.equal(chip.getAttribute("aria-expanded"), "true");
+  assert.ok(app.element("card-changes-head").focused);
+  assert.equal(
+    app.changeReads.length,
+    1,
+    "opening the popover shows the expanded card",
+  );
+  app
+    .element("cockpit")
+    .fire("keydown", { key: "Escape", stopPropagation() {} });
+  assert.ok(!classes(app.element("cockpit")).includes("is-popped"));
+  assert.ok(chip.focused);
+  // A stale check: the chip keeps outcome and commit, without the hallmark.
+  app.setRuns([run("r2", "running", 20), run("r1", "completed")]);
+  await app.poll();
+  assert.equal(content(app.element("cockpit-chip-text")), "Passed · abc1234");
+  assert.equal(chip.dataset.tone, "silver");
+  assert.equal(app.element("cockpit-chip-mark").hidden, true);
+});
+
+test("the branch opens workspace details from records, and scripted demos show no cards", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  assert.equal(
+    app.element("workspace-repository").getAttribute("popovertarget") ??
+      "workspace-details",
+    "workspace-details",
+  );
+  assert.equal(app.element("details-worktree").textContent, "/worktrees/one");
+  assert.equal(app.element("details-branch").textContent, "argent/one");
+  assert.equal(app.element("details-base").textContent, "9f3c2e1");
+  assert.equal(
+    app.element("details-head").textContent,
+    "abc1234 · recorded at the end of the latest turn",
+  );
+  assert.equal(app.element("details-mode").textContent, "Edits only");
+  await app.select("demo");
+  assert.equal(app.element("cockpit").hidden, true);
+  assert.equal(app.element("cockpit-chip").hidden, true);
+  assert.doesNotMatch(app.element("workspace-content").className, /with-cards/);
+});
+
+/* ---------- The markup: order, names and keyboard order ---------- */
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
+const html = readFileSync(resolve(root, "ui/index.html"), "utf8");
+
+test("cards keep a fixed order, each header a named button in reading order", () => {
+  const stack = html.slice(html.indexOf('id="card-stack"'));
+  const order = [
+    ...stack.matchAll(/id="card-(changes|evidence|publication)"/g),
+  ].map((match) => match[1]);
+  assert.deepEqual(order, ["changes", "evidence", "publication"]);
+  for (const key of order) {
+    const head = new RegExp(
+      `<h3 class="card-heading">\\s*<button\\s+id="card-${key}-head"[^>]*aria-expanded="false"[^>]*aria-controls="card-${key}-body"`,
+    );
+    assert.match(
+      stack,
+      head,
+      `${key} header is a button that reports expansion`,
+    );
+  }
+  const strip = html.slice(
+    html.indexOf('id="card-strip"'),
+    html.indexOf('id="card-stack"'),
+  );
+  assert.deepEqual(
+    [...strip.matchAll(/id="strip-(evidence|publication)"/g)].map(
+      (match) => match[1],
+    ),
+    ["evidence", "publication"],
+  );
+  // Keyboard order is the reading order: nothing jumps ahead.
+  assert.doesNotMatch(html, /tabindex="[1-9]/);
+  assert.match(html, /<aside\s+id="cockpit"[^>]*aria-label="Workspace cards"/);
+  assert.match(html, /id="card-evidence-mark"\s+class="hallmark"\s+role="img"/);
+  assert.match(html, /Local, not a sandbox: Claude Code runs as you\./);
+  // The cards sit after the conversation and before the dock in the DOM.
+  assert.ok(html.indexOf('id="cockpit"') < html.indexOf('id="changes-scrim"'));
+});
+
+test("a changed line fades out, then the new one rises in; a running clock swaps in place", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  const glance = app.element("card-evidence-glance");
+  await app.answer(app.checkReads, null);
+  assert.equal(content(glance), "No check recorded for abc1234");
+  display(glance);
+  // A new reading: the old text leaves before the new one is drawn.
+  app.setRuns([run("r2", "running", 20), run("r1", "completed")]);
+  await app.poll();
+  app.setRuns([run("r2", "completed", 20), run("r1", "completed")]);
+  await app.poll();
+  const running = check("c1");
+  running.status = "running";
+  running.result = null;
+  running.createdAt = Date.now() - 62_000;
+  await app.answer(app.checkReads, running);
+  assert.ok(classes(glance).includes("glance-out"));
+  assert.equal(content(glance), "No check recorded for abc1234");
+  // The accessible name is already the new line.
+  assert.match(
+    app.glance("evidence")!,
+    /^Evidence: Checks running, abc1234, 1m 0[2-3]s$/,
+  );
+  glance.fire("animationend", {
+    type: "animationend",
+    animationName: "glance-out",
+  });
+  assert.match(content(glance), /^Checks running · abc1234 · 1m 0[2-3]s$/);
+  assert.ok(classes(glance).includes("glance-in"));
+  glance.fire("animationend", {
+    type: "animationend",
+    animationName: "glance-in",
+  });
+  assert.ok(!classes(glance).includes("glance-in"));
+  // Only queued and running pulse.
+  assert.equal(app.element("card-evidence").dataset.pulse, "true");
+  // The clock advances by swapping its digits, with no transition.
+  const clockNode = glance.find((node) => node.className === "clock");
+  assert.ok(clockNode);
+  await app.poll();
+  assert.ok(!classes(glance).includes("glance-out"));
+  assert.equal(
+    glance.find((node) => node.className === "clock"),
+    clockNode,
+  );
+  // A transition cut short (the card hid) draws the new line at once.
+  app.checkPoll();
+  await app.answer(app.checkReads, check("c1"));
+  assert.ok(classes(glance).includes("glance-out"));
+  glance.fire("animationcancel", {
+    type: "animationcancel",
+    animationName: "glance-out",
+  });
+  assert.equal(content(glance), "Passed for abc1234 · 0 judging changes");
+  assert.ok(!classes(glance).includes("glance-in"));
+  assert.equal(app.element("card-evidence").dataset.pulse, "false");
+});
+
+test("nothing animates where it cannot be seen", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  await app.answer(app.checkReads, null);
+  // The chip in a wide window is not displayed: it changes without motion.
+  const chipText = app.element("cockpit-chip-text");
+  app.setRuns([run("r2", "running", 20), run("r1", "completed")]);
+  await app.poll();
+  app.setRuns([run("r2", "completed", 20), run("r1", "completed")]);
+  await app.poll();
+  await app.answer(app.checkReads, check("c1"));
+  assert.equal(content(chipText), "Passed · abc1234");
+  assert.ok(!classes(chipText).includes("glance-out"));
+  const mark = app.element("card-evidence-mark");
+  assert.ok(!classes(mark).includes("striking"));
+  assert.ok(!classes(app.element("card-evidence")).includes("edge"));
+});

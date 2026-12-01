@@ -2,7 +2,14 @@ import { renderChecks, wireChecks } from "./checks.js";
 // Orchestrates refresh and rendering. Execution stays with the local service;
 // this window only reads state and sends explicit, idempotent requests.
 import { renderCommit, wireCommit } from "./commit.js";
-import { renderChanges, wireChanges } from "./changes.js";
+import { renderChanges, setChangesCardOpen, wireChanges } from "./changes.js";
+import {
+  cockpitWantsChanges,
+  noteCommit,
+  notePublication,
+  renderCockpit,
+  wireCockpit,
+} from "./cockpit.js";
 import { renderPublication, wirePublication } from "./publication.js";
 import { renderCandidate, wireCandidate } from "./candidate.js";
 import { renderCommands, wireCommands } from "./commands.js";
@@ -84,14 +91,16 @@ function renderHeader(): void {
   setText("workspace-title", workspace ? workspaceTitle(workspace) : "");
   const branch = byId<HTMLButtonElement>("workspace-repository");
   setText("workspace-branch", workspace ? workspaceDetail(workspace) : "");
+  // The branch opens workspace details: the records Argent holds for it.
   assign(
     branch,
     "title",
     local && !workspace?.archiveStatus
-      ? `${local.worktreePath} · click to copy`
+      ? "Workspace details"
       : (workspace?.repository ?? ""),
   );
   assign(branch, "disabled", !local || !!workspace?.archiveStatus);
+  if (branch.disabled) byId("workspace-details").hidePopover?.();
   setClass(branch, "is-demo", !local);
   const review = state.runs.some((run) => run.status === "needs_attention");
   const working = state.runs.some((run) => isWorking(run.status));
@@ -202,11 +211,13 @@ function render(): void {
   renderSidebar();
   renderHeader();
   renderCommit();
+  setChangesCardOpen(cockpitWantsChanges());
   renderChanges();
   renderChecks();
   renderCommands();
   renderCandidate();
   renderPublication();
+  renderCockpit();
   // Until this workspace's messages are read, show nothing rather than an
   // empty state that a workspace with history does not have.
   show(
@@ -308,7 +319,25 @@ async function refresh(): Promise<void> {
           state.struck.add(run.id);
         state.seen.set(run.id, run.status);
       }
-      for (const run of visibleRuns()) {
+      // The newest completed turn's record backs the cards even when its
+      // message is beyond the visible turns.
+      const newest = state.runs.find(
+        (run) => run.status === "completed" && !run.simulation,
+      );
+      const runs = visibleRuns();
+      if (newest && !runs.includes(newest)) {
+        const record = turnRecord(newest.id);
+        if (!record.artifact && !record.artifactError)
+          try {
+            const artifact = await api().artifact(newest.id);
+            if (version !== epoch) return;
+            record.artifact = artifact;
+          } catch (error) {
+            if (version !== epoch) return;
+            record.artifactError = readableError(error);
+          }
+      }
+      for (const run of runs) {
         const record = turnRecord(run.id);
         if (record.settled) continue;
         let exhausted = false;
@@ -484,6 +513,8 @@ Object.assign(actions, {
   },
   resolveRun,
   focusComposer,
+  noteCommit,
+  notePublication,
 });
 
 wireCommit();
@@ -494,6 +525,7 @@ wireCandidate();
 wirePublication();
 wireComposer();
 wirePalette();
+wireCockpit();
 
 welcomeInput().addEventListener("input", renderWelcomeActions);
 byId("welcome-form").addEventListener("submit", (event) => {
@@ -521,7 +553,6 @@ byId("copy-path").addEventListener("click", () => {
   byId("workspace-menu").hidePopover?.();
   copyPath();
 });
-byId("workspace-repository").addEventListener("click", copyPath);
 function copyPath(): void {
   const workspace = currentWorkspace();
   if (workspace?.archiveStatus) return;

@@ -424,6 +424,13 @@ is unchanged. Continuous motion animates only `transform` and `opacity`, runs
 only while the workspace in view has a running turn, and pauses while the
 document is hidden. The one-second poll writes to the page only what changed.
 
+The card column (step 3) keeps it too. `cards.ts` is a pure model that turns
+records and readings into each card's line, tested in Node; `cockpit.ts` draws
+it. The cards use bridge methods the renderer already had (the latest check,
+workspace changes, the publication receipt and the turn's artifact), at the
+moments the spec lists, and never read while an agent turn runs. No bridge
+method, route or record is added.
+
 The existing `/service/stop` response explicitly closes its keep-alive socket so
 an interrupted desktop service can finish draining and release ownership. It
 preserves the existing worker-shutdown `needs_attention` state and does not replay

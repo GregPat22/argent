@@ -1,6 +1,9 @@
 // Late-bound application actions, so view modules can trigger work without
 // importing the orchestrator (which imports them).
-import type { DesktopBridge } from "../src/desktop/contracts.js";
+import type {
+  DesktopBridge,
+  PublicationStatus,
+} from "../src/desktop/contracts.js";
 
 const bridge = window.argent;
 
@@ -31,4 +34,14 @@ export const actions = {
   reconcileAgent: (_id: string): void => {},
   resolveRun: (_id: string): void => {},
   focusComposer: (): void => {},
+  /** A commit made through Argent's Commit dialog in this window. */
+  noteCommit: (_workspaceId: string, _sha: string): void => {},
+  /**
+   * A publication action ended. A successful one hands over the receipt the
+   * service returned; an uncertain one asks for the receipt to be read.
+   */
+  notePublication: (
+    _workspaceId: string,
+    _receipt?: PublicationStatus,
+  ): void => {},
 };
