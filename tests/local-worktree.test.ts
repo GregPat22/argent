@@ -140,9 +140,9 @@ process.stdin.on("end", () => {
   }
   out({ type: "assistant", message: { content: [
     { type: "text", text: "I will add a file." },
-    { type: "tool_use", name: "Write", input: { file_path: process.cwd() + "/hello.txt" } },
+    { type: "tool_use", id: "toolu_1", name: "Write", input: { file_path: process.cwd() + "/hello.txt" } },
   ] } });
-  out({ type: "user", message: { content: [{ type: "tool_result", is_error: true, content: "denied once" }] } });
+  out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_1", is_error: true, content: "denied once" }] } });
   const failure = ${JSON.stringify(failureFixtures)}[${JSON.stringify(mode)}];
   if (failure) {
     if (failure.result) out({ type: "result", ...failure.result });
@@ -518,18 +518,25 @@ test("Claude Code runs in the worktree and completion is Argent's own record", a
   const events = f.store.events(run.id);
   const logs = events.filter((event) => event.type === "agent.log");
   assert.ok(logs.every((event) => event.data.simulation === false));
+  // A tool request and its error result carry the kind of request, as a
+  // field (spec 0020, "Progress lines"); other lines carry none.
   assert.deepEqual(
-    logs.map((event) => [event.data.kind, event.data.message]),
+    logs.map((event) => [
+      event.data.kind,
+      event.data.message,
+      event.data.request,
+    ]),
     [
       [
         "status",
         "Claude Code started: file edits allowed, other actions needing approval are denied.",
+        undefined,
       ],
-      ["status", "Session started (fake-model)."],
-      ["text", "I will add a file."],
-      ["tool", "Write: hello.txt"],
-      ["tool_error", "Tool error: denied once"],
-      ["status", "Claude Code finished after 2 turns in 2 s."],
+      ["status", "Session started (fake-model).", undefined],
+      ["text", "I will add a file.", undefined],
+      ["tool", "Write: hello.txt", "edit"],
+      ["tool_error", "Tool error: denied once", "edit"],
+      ["status", "Claude Code finished after 2 turns in 2 s.", undefined],
     ],
   );
   const evidence = f.store.evidence(run.id) as WorktreeEvidence;
@@ -629,6 +636,8 @@ for (const mode of Object.keys(
         (event) =>
           event.type === "agent.log" &&
           event.data.kind === "tool_error" &&
+          // The CLI's own failure is not a tool's error: no request kind.
+          event.data.request === undefined &&
           event.data.message ===
             (failure.result?.result ??
               failureFixtures["missing-result"].stderr),

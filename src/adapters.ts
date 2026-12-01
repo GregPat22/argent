@@ -18,6 +18,42 @@ export interface WorkspaceAdapter {
   ): Evidence | Promise<Evidence>;
 }
 
+/**
+ * The kind of a tool request the agent's CLI reported, recorded as a field so
+ * that nothing has to parse the summary text (spec 0020, "Progress lines").
+ */
+export type ToolRequest = "command" | "edit" | "read" | "web" | "other";
+export const TOOL_REQUESTS: readonly ToolRequest[] = [
+  "command",
+  "edit",
+  "read",
+  "web",
+  "other",
+];
+
+/** The kind of request a Claude Code tool name stands for. */
+export function toolRequest(name: unknown): ToolRequest {
+  switch (name) {
+    case "Bash":
+      return "command";
+    case "Edit":
+    case "MultiEdit":
+    case "Write":
+    case "NotebookEdit":
+      return "edit";
+    case "Read":
+    case "Glob":
+    case "Grep":
+    case "LS":
+      return "read";
+    case "WebFetch":
+    case "WebSearch":
+      return "web";
+    default:
+      return "other";
+  }
+}
+
 /** One line of agent output. Plain strings are agent text. */
 export type AgentMessage =
   | string
@@ -25,6 +61,11 @@ export type AgentMessage =
       kind: "text" | "tool" | "tool_error" | "status";
       text: string;
       cliModel?: string;
+      /**
+       * On a tool request or a tool's error result: the kind of request. A
+       * tool_error without it is the CLI's own failure, not a tool's.
+       */
+      request?: ToolRequest;
     };
 
 export interface AgentAdapter {

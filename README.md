@@ -52,7 +52,11 @@ Follow the build on X: [@Argent_build](https://x.com/Argent_build).
   receipt. In a narrow window they fold into one header chip. The sidebar
   gives every local workspace one reason line from the same records, and a
   **Needs you** card lists the other workspaces that need a person and why.
-  They are the first part of review by exception, built ahead of the release.
+  In the conversation, each turn, check and draft is one line from the same
+  records: time, the tool requests the agent's CLI reported, and the commit.
+  One line after the latest turn names the next step and offers the existing
+  action for it. They are the first part of review by exception, built ahead
+  of the release.
 - Close and reopen the desktop to reconnect to the local service and its
   recorded history. An uncertain run requires investigation before the
   workspace can continue. After a service restart on the same boot, choose
