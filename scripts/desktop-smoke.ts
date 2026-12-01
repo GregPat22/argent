@@ -156,6 +156,11 @@ process.stdin.on("end", () => {
     }, 100);
     return;
   }
+  // A failed turn: the CLI reports an error result and exits non-zero.
+  if (input.includes("Fail this turn")) {
+    out({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 1, duration_ms: 10, result: "fixture failure" });
+    process.exit(1);
+  }
   out({ type: "assistant", message: { content: [{ type: "tool_use", name: "Write", input: { file_path: process.cwd() + "/notes.txt" } }] } });
   fs.writeFileSync("notes.txt", input + "\\n");
   out({ type: "assistant", message: { content: [{ type: "text", text: "Added notes.txt with the requested text." }] } });

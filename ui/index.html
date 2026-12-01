@@ -161,6 +161,12 @@
               class="hallmark hallmark-small"
               aria-hidden="true"
               hidden
+            ></span
+            ><span
+              id="cockpit-chip-needs"
+              class="chip-needs"
+              aria-hidden="true"
+              hidden
             ></span>
           </button>
           <div
@@ -573,7 +579,26 @@
                 <span class="tone-dot" aria-hidden="true"></span
                 ><span id="strip-publication-text" class="glance-text"></span>
               </button>
+              <button
+                id="strip-needs"
+                class="strip-chip"
+                data-card="needs"
+                data-tone="attention"
+                aria-haspopup="true"
+                aria-expanded="false"
+                hidden
+              >
+                <span class="tone-dot" aria-hidden="true"></span
+                ><span id="strip-needs-text" class="glance-text"></span>
+              </button>
             </div>
+            <!-- Only the arrival of Needs you is announced, politely. -->
+            <p
+              id="needs-announcer"
+              class="sr-only"
+              role="status"
+              aria-live="polite"
+            ></p>
             <div id="card-stack" class="card-stack">
               <section
                 id="card-changes"
@@ -664,6 +689,34 @@
                   </button>
                 </h3>
                 <div id="card-publication-body" class="card-body" hidden></div>
+              </section>
+              <!-- Present only while another workspace needs the person. -->
+              <section
+                id="card-needs"
+                class="card"
+                data-card="needs"
+                data-tone="attention"
+                hidden
+              >
+                <h3 class="card-heading">
+                  <button
+                    id="card-needs-head"
+                    class="card-head"
+                    aria-expanded="false"
+                    aria-controls="card-needs-body"
+                  >
+                    <span class="card-title">Needs you</span
+                    ><span class="card-glance"
+                      ><span class="tone-dot" aria-hidden="true"></span
+                      ><span id="card-needs-glance" class="glance-text"></span
+                    ></span>
+                    <span
+                      class="icon icon-chevron-right card-chevron"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                </h3>
+                <div id="card-needs-body" class="card-body" hidden></div>
               </section>
             </div>
           </aside>

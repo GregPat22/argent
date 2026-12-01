@@ -16,6 +16,13 @@ import type {
   CommitReceipt,
 } from "../local-commit.js";
 import type { LocalCheckView } from "../local-checks.js";
+import type { WorkspaceSummary } from "../workspace-summary.js";
+export type {
+  SummaryAgentRun,
+  SummaryCheck,
+  SummaryPublication,
+  WorkspaceSummary,
+} from "../workspace-summary.js";
 export type { LocalCheckView } from "../local-checks.js";
 import type {
   Evidence,
@@ -85,6 +92,11 @@ export interface DesktopBridge {
   startService(): Promise<ServiceStatus>;
   stopService(): Promise<void>;
   listWorkspaces(before?: string): Promise<Page<Workspace>>;
+  /**
+   * A summary of each listed workspace from the store alone, for the list of
+   * every workspace: no repository read and no check freshness.
+   */
+  workspaceSummaries(ids: string[]): Promise<WorkspaceSummary[]>;
   getWorkspace(id: string): Promise<Workspace>;
   workspaceChanges(id: string): Promise<WorkspaceChanges>;
   commandConfiguration(id: string): Promise<CommandConfigurationView>;

@@ -1,6 +1,9 @@
 // Renderer state. The local service stays authoritative; this only mirrors what
 // it returned, plus per-window preferences and the one uncertain submission.
-import type { ArtifactView } from "../src/desktop/contracts.js";
+import type {
+  ArtifactView,
+  WorkspaceSummary,
+} from "../src/desktop/contracts.js";
 import type {
   PermissionMode,
   RunEvent,
@@ -55,6 +58,11 @@ export const state = {
   confirmedFull: new Set<string>(),
   limits: new Map<string, number>(),
   syncedAt: 0,
+  /**
+   * Each local workspace's summary from the store, read with the poll. A
+   * workspace without one shows no reason line until it is read.
+   */
+  summaries: new Map<string, WorkspaceSummary>(),
   /** The sidebar is collapsed to its rail: a display preference. */
   rail: false,
 };

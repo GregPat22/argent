@@ -19,6 +19,7 @@ import { createLocalWorkspace } from "./local-worktree.js";
 import { commitStagedChanges, reviewStagedCommit } from "./local-commit.js";
 import { archiveLocalWorkspace } from "./local-archive.js";
 import { checkId } from "./local-checks.js";
+import { SUMMARY_LIMIT, summarizeWorkspace } from "./workspace-summary.js";
 import { inspectWorkspaceChanges } from "./workspace-changes.js";
 import type {
   CandidateReviewView,
@@ -397,6 +398,24 @@ export function makeServer(
         response.setHeader("Connection", "close");
         send(response, 202, { stopping: true });
         queueMicrotask(options.onStop);
+      } else if (method === "GET" && url.pathname === "/workspace-summaries") {
+        // Store reads only: no repository, no network, no check freshness.
+        const ids = url.searchParams.getAll("id");
+        if (
+          url.searchParams.size !== ids.length ||
+          ids.length > SUMMARY_LIMIT ||
+          new Set(ids).size !== ids.length
+        )
+          throw new DomainError(400, "Expected up to 100 distinct id values");
+        send(response, 200, {
+          items: ids.map((id) =>
+            summarizeWorkspace(
+              store,
+              checkId(id),
+              options.localChecks ? options.localCommandOperatorId : undefined,
+            ),
+          ),
+        });
       } else if (method === "GET" && url.pathname === "/workspaces") {
         send(
           response,

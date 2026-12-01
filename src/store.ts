@@ -33,9 +33,11 @@ import {
   type PermissionMode,
   type Run,
   type RunEvent,
+  type RunStatus,
   type Workspace,
   type Page,
 } from "./domain.js";
+import type { SummaryAgentRun } from "./workspace-summary.js";
 
 type Row = Record<string, unknown>;
 const ACTIVE = "('queued', 'running', 'cancelling')";
@@ -1053,6 +1055,42 @@ export class Store {
       .get(id);
     if (!row) throw new DomainError(409, "Verification evidence is missing");
     return JSON.parse(row.data as string) as Evidence;
+  }
+
+  /**
+   * The newest agent run of a workspace for its summary: status, times and
+   * the head its worktree record names. Store reads only.
+   */
+  latestAgentRun(workspaceId: string): SummaryAgentRun | null {
+    const row = this.db
+      .prepare(
+        "SELECT id,status,created_at FROM runs WHERE workspace_id = ? AND kind = 'agent' ORDER BY created_at DESC,id DESC LIMIT 1",
+      )
+      .get(workspaceId);
+    if (!row) return null;
+    const id = row.id as string;
+    const status = row.status as RunStatus;
+    let headSha: string | null = null;
+    if (status === "completed") {
+      const evidence = this.evidence(id);
+      if (evidence.kind === "worktree-record") headSha = evidence.headSha;
+    }
+    return {
+      id,
+      status,
+      createdAt: row.created_at as number,
+      endedAt: this.runEndedAt(id, status),
+      headSha,
+    };
+  }
+
+  /** The time of a terminal run's last event; null while it may still change. */
+  runEndedAt(id: string, status: RunStatus): number | null {
+    if (["queued", "running", "cancelling"].includes(status)) return null;
+    const row = this.db
+      .prepare("SELECT MAX(created_at) AS at FROM events WHERE run_id = ?")
+      .get(id);
+    return (row?.at as number | null) ?? null;
   }
 
   latestAgentContext(

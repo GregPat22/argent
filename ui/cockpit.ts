@@ -34,18 +34,29 @@ import {
   retryChanges,
 } from "./changes.js";
 import { checkReading, openChecks } from "./checks.js";
+import { needingYou, type Attention } from "./attention.js";
+import type { Workspace } from "../src/domain.js";
 import { byId, h, icon, setAttr, setClass, setText, show } from "./dom.js";
 import { hallmarkArt } from "./hallmark.js";
 import { clock, duration, isLocal, isWorking, readableError } from "./model.js";
 import { openPublicationStatus } from "./publication.js";
 import { currentWorkspace, state, turnRecord } from "./state.js";
 
-type CardKey = "changes" | "evidence" | "publication";
-const CARDS: readonly CardKey[] = ["changes", "evidence", "publication"];
+type CardKey = "changes" | "evidence" | "publication" | "needs";
+const CARDS: readonly CardKey[] = [
+  "changes",
+  "evidence",
+  "publication",
+  "needs",
+];
+/** The cards that fold into the strip above the docked diff. */
+type StripKey = Exclude<CardKey, "changes">;
+const STRIP: readonly StripKey[] = ["evidence", "publication", "needs"];
 const TITLES: Record<CardKey, string> = {
   changes: "Changes",
   evidence: "Evidence",
   publication: "Pull request",
+  needs: "Needs you",
 };
 
 /** Expanded cards stay expanded across workspace switches for the window's life. */
@@ -341,7 +352,7 @@ function paintCard(key: CardKey, line: Line, animate: boolean): void {
   setClass(card, "open", isOpen(key));
 }
 
-function paintStrip(key: "evidence" | "publication", line: Line): void {
+function paintStrip(key: StripKey, line: Line): void {
   const chip = byId(`strip-${key}`);
   paintTone(chip, line, false);
   paintGlance(`strip-${key}-text`, line, false);
@@ -383,6 +394,73 @@ function paintHallmark(input: EvidenceInput, line: Line): void {
     }
   }
   if (check !== undefined) observed = id;
+}
+
+/* ---------- Needs you ---------- */
+
+type Waiting = { workspace: Workspace; attention: Attention }[];
+
+/** "2 workspaces need you · fix/login-redirect": the first in order. */
+export function needsLine(waiting: Waiting): Line {
+  const first = waiting[0];
+  const count = waiting.length;
+  return {
+    parts: first
+      ? [
+          `${count} ${count === 1 ? "workspace needs" : "workspaces need"} you · `,
+          first.workspace.local?.branch ?? "",
+        ]
+      : [],
+    tone: "attention",
+  };
+}
+
+const needsSpoken = (count: number): string =>
+  `${count} ${count === 1 ? "workspace needs" : "workspaces need"} you`;
+
+/** Whether Needs you was present at the last render, for its announcement. */
+let needsShown = -1;
+
+function needsBody(waiting: Waiting): [string, HTMLElement[]] {
+  const signature = waiting
+    .map(
+      ({ workspace, attention }) =>
+        `${workspace.id}|${lineText(attention.reason)}`,
+    )
+    .join("\n");
+  const list = h("ul", {
+    class: "needs-list",
+    attrs: { "aria-label": "Workspaces that need you" },
+  });
+  for (const { workspace, attention } of waiting) {
+    const branch = workspace.local?.branch ?? "";
+    const reason = lineText(attention.reason);
+    list.append(
+      h(
+        "li",
+        {},
+        h(
+          "button",
+          {
+            class: "needs-row",
+            attrs: { type: "button", "aria-label": `${branch}: ${reason}` },
+            on: { click: () => actions.selectWorkspace(workspace.id) },
+          },
+          h("span", {
+            class: "row-glyph attention",
+            attrs: { "aria-hidden": "true" },
+          }),
+          h(
+            "span",
+            { class: "row-text" },
+            h("span", { class: "row-label", text: branch }),
+            h("span", { class: "row-reason", text: reason }),
+          ),
+        ),
+      ),
+    );
+  }
+  return [signature, [list]];
 }
 
 /* ---------- Expanded bodies ---------- */
@@ -832,25 +910,55 @@ export function renderCockpit(): void {
     head,
   });
 
+  const waiting = needingYou(
+    state.workspaces,
+    state.summaries,
+    state.selectedWorkspace,
+    Date.now(),
+  );
+  const needs = needsLine(waiting);
+  const present = waiting.length > 0;
+  if (!present) {
+    expanded.delete("needs");
+    if (overlay === "needs") overlay = "";
+  }
+
   paintCard("changes", changes, animate);
   paintCard("evidence", evidence, animate);
   paintCard("publication", publication, animate);
+  show("card-needs", present);
+  show("strip-needs", present);
+  if (present) {
+    paintCard("needs", needs, animate);
+    paintStrip("needs", needs);
+  }
   paintHallmark(input, evidence);
   paintStrip("evidence", evidence);
   paintStrip("publication", publication);
+  // Only the arrival of Needs you is announced, politely; a switch between
+  // workspaces or the first render of the window is not an arrival.
+  const count = waiting.length;
+  if (needsShown === 0 && count > 0 && !switched)
+    setText("needs-announcer", needsSpoken(count));
+  else if (count === 0) setText("needs-announcer", "");
+  needsShown = count;
 
   const chip = chipLine(input);
   paintTone(byId("cockpit-chip"), chip, false);
   paintGlance("cockpit-chip-text", chip, animate);
+  // " · 2": the full wording stays in the chip's accessible name.
+  setText("cockpit-chip-needs", present ? ` · ${count}` : "");
+  show("cockpit-chip-needs", present);
   setAttr(
     byId("cockpit-chip"),
     "aria-label",
-    `${cardName("evidence", evidence)}. ${popped ? "Hide" : "Show"} the cards.`,
+    `${cardName("evidence", evidence)}${present ? `. ${needsSpoken(count)}` : ""}. ${popped ? "Hide" : "Show"} the cards.`,
   );
 
   paintBody("changes", changesBody(changes), direct);
   paintBody("evidence", evidenceBody(input, evidence), direct);
   paintBody("publication", publicationBody(receipt, head, publication), direct);
+  paintBody("needs", needsBody(waiting), direct);
   renderDetails(head);
 }
 
@@ -859,7 +967,7 @@ export function wireCockpit(): void {
     byId(`card-${key}-head`).addEventListener("click", () => toggle(key));
     wireGlance(`card-${key}-glance`);
   }
-  for (const key of ["evidence", "publication"] as const) {
+  for (const key of STRIP) {
     byId(`strip-${key}`).addEventListener("click", () =>
       setOverlay(overlay === key ? "" : key),
     );

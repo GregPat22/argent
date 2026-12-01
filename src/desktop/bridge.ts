@@ -39,6 +39,7 @@ import {
 } from "./service-client.js";
 
 import { validateWorkspaceChanges } from "./changes.js";
+import { summaryIds, validateWorkspaceSummaries } from "./summaries.js";
 import {
   CANDIDATE_IDENTITY,
   WORKSPACE_ID,
@@ -274,6 +275,19 @@ export class DesktopClient {
         return null;
       case "listWorkspaces":
         return send(connection, `/workspaces${before(0)}`);
+      case "workspaceSummaries": {
+        if (args.length !== 1)
+          throw new DomainError(400, "Expected one list of workspaces");
+        const ids = summaryIds(args[0]);
+        if (!ids.length) return [];
+        const query = ids
+          .map((value) => `id=${encodeURIComponent(value)}`)
+          .join("&");
+        return validateWorkspaceSummaries(
+          await send(connection, `/workspace-summaries?${query}`),
+          ids,
+        );
+      }
       case "createWorkspace":
         return send(connection, "/workspaces", "POST", {
           repository: str(0, "repository", 250),

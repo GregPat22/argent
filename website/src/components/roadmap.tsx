@@ -57,12 +57,13 @@ const TODAY = [
   "A report of recognised changes to tests, check configuration, npm scripts and dependencies before consent",
   "GitHub draft pull requests containing the reviewed checks and judging-changes report",
   "Cards beside the conversation for changes, checks and the draft pull request, built from Argent’s own records",
+  "A reason line for every workspace and a card listing the ones that need you, from the same records",
   "Simulation-history export and read-only restore, from the command line",
 ];
 
 const NOT_YET = [
   "Export of real Claude Code history and Git changes",
-  "One list showing which workspaces need you and why (the first update after release; its cards for the open workspace are in the app)",
+  "The rest of review by exception, the first update after release: progress per step, the next step after each turn, diff-line comments and notifications",
   "Checked links between workspaces (an experiment after that)",
   "Codex and the model picker, then further project rules",
   "Work that continues with your laptop closed, and the iPhone companion",

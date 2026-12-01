@@ -284,6 +284,8 @@ async function refresh(): Promise<void> {
     if (version !== epoch) return;
     state.workspaces = merge(state.workspaces, page.items);
     if (!state.workspacePaging) state.workspaceCursor = page.nextCursor;
+    await readSummaries(version);
+    if (version !== epoch) return;
     const workspaceId = state.selectedWorkspace || state.pending?.workspaceId;
     if (workspaceId && !page.items.some((item) => item.id === workspaceId)) {
       try {
@@ -395,6 +397,25 @@ async function refresh(): Promise<void> {
       },
       refreshAgain ? 0 : 1000,
     );
+  }
+}
+
+/**
+ * The summary of every listed local workspace, for the sidebar's reasons and
+ * Needs you. A failed reading keeps the last summaries and adds no error:
+ * the reasons say only what was read, and the poll tries again.
+ */
+async function readSummaries(version: number): Promise<void> {
+  const ids = state.workspaces
+    .filter((workspace) => isLocal(workspace))
+    .slice(0, 100)
+    .map((workspace) => workspace.id);
+  try {
+    const items = ids.length ? await api().workspaceSummaries(ids) : [];
+    if (version !== epoch) return;
+    state.summaries = new Map(items.map((item) => [item.workspaceId, item]));
+  } catch {
+    // Kept as read; the next poll reads again.
   }
 }
 

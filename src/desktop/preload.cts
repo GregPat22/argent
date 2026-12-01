@@ -32,6 +32,7 @@ const bridge: DesktopBridge = {
   runChecks: (id, consent, key) => invoke("runChecks", [id, consent, key]),
   cancelCheck: (id, check) => invoke("cancelCheck", [id, check]),
   publicationStatus: (id) => invoke("publicationStatus", [id]),
+  workspaceSummaries: (ids) => invoke("workspaceSummaries", [ids]),
   reviewPublication: (id, input) => invoke("reviewPublication", [id, input]),
   publishDraft: (id, input, identity) =>
     invoke("publishDraft", [id, input, identity]),

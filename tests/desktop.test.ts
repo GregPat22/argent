@@ -221,6 +221,32 @@ test("detached service persists across clients, deduplicates startup, and expose
       page.ok && (page.value as { items: { id: string }[] }).items[0]?.id,
       workspace!.id,
     );
+    // Summaries come from the store through the bridge's validation.
+    assert.deepEqual(
+      await recreatedClient.call("workspaceSummaries", [[workspace!.id]]),
+      {
+        ok: true,
+        value: [
+          {
+            kind: "workspace-summary",
+            workspaceId: workspace!.id,
+            agent: null,
+            check: null,
+            publication: null,
+          },
+        ],
+      },
+    );
+    for (const bad of [
+      [],
+      [workspace!.id],
+      [[workspace!.id, workspace!.id]],
+      [["not-an-id"]],
+    ])
+      assert.equal(
+        (await recreatedClient.call("workspaceSummaries", bad)).ok,
+        false,
+      );
     assert.equal(readConnection(root)?.instanceId, connection.instanceId);
     assert.equal(
       readFileSync(join(root, "service.json"), "utf8").includes(
