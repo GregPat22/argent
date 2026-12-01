@@ -63,7 +63,8 @@ export function spoken(parts: readonly Part[]): string {
 }
 
 /** Where the latest head was recorded or read. */
-export type HeadSource = "turn" | "changes" | "check" | "commit";
+export type HeadSource =
+  "turn" | "changes" | "check" | "commit" | "publication";
 export interface Head {
   sha: string;
   /** When Argent recorded or read it, in this window's clock. */
@@ -73,8 +74,9 @@ export interface Head {
 
 /**
  * The latest head (spec 0020, "Words used here"): the newest by time of the
- * turn record, a changes reading, a current check reading and a commit made
- * through Argent in this window. A stale check reading says nothing about
+ * turn record, a changes reading, a current check reading, a commit made
+ * through Argent in this window and the publication receipt, at the time the
+ * service recorded the publication. A stale check reading says nothing about
  * the head, so callers pass a check head only for a current reading.
  */
 export function latestHead(
@@ -96,6 +98,8 @@ export function headSourceText(head: Head, clock: (at: number) => string) {
       return `matched by the check reading at ${clock(head.at)}`;
     case "commit":
       return `committed through Argent at ${clock(head.at)}`;
+    case "publication":
+      return `pushed for the draft at ${clock(head.at)}`;
   }
 }
 

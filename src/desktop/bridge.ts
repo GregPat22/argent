@@ -114,6 +114,11 @@ function publicationResponse(
     target.headSha === target.baseSha
   )
     throw invalid();
+  const recordedAt = (value as { recordedAt?: unknown }).recordedAt;
+  const recorded = () =>
+    typeof recordedAt === "number" &&
+    Number.isSafeInteger(recordedAt) &&
+    recordedAt > 0;
   const common = {
     workspaceId,
     identity: target.identity,
@@ -147,10 +152,18 @@ function publicationResponse(
   if (
     target.status === "needs_attention" &&
     (target.phase === "push" || target.phase === "draft") &&
-    target.url === null
+    target.url === null &&
+    recorded()
   )
-    return { ...common, status: target.status, phase: target.phase, url: null };
+    return {
+      ...common,
+      status: target.status,
+      phase: target.phase,
+      url: null,
+      recordedAt: recordedAt as number,
+    };
   if (
+    !recorded() ||
     target.status !== "published" ||
     target.phase !== "complete" ||
     !isPublicationUrl(target.url, target.repository)
@@ -161,6 +174,7 @@ function publicationResponse(
     status: target.status,
     phase: target.phase,
     url: target.url,
+    recordedAt: recordedAt as number,
   };
 }
 

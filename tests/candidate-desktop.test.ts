@@ -1029,6 +1029,7 @@ test("desktop publication routes bind the displayed target, project only validat
     status: "published",
     phase: "complete",
     url: "https://github.com/example/project/pull/3",
+    recordedAt: 1_764_600_000_000,
   };
   const args = [id, input],
     confirm = [...args, review.identity];
@@ -1111,6 +1112,10 @@ test("desktop publication routes bind the displayed target, project only validat
     { url: "https://github.com/example/other/pull/3" },
     { phase: "push" },
     { status: "needs_attention" },
+    { recordedAt: undefined },
+    { recordedAt: "1764600000000" },
+    { recordedAt: 0 },
+    { recordedAt: 1.5 },
   ]) {
     payload = { ...saved, ...bad };
     assert.equal((await f.client.call("publicationStatus", [id])).ok, false);
@@ -1121,7 +1126,10 @@ test("desktop publication routes bind the displayed target, project only validat
       phase,
       status: "needs_attention",
       url: null,
+      recordedAt: saved.recordedAt,
     };
+    payload = { ...uncertain, recordedAt: undefined };
+    assert.equal((await f.client.call("publicationStatus", [id])).ok, false);
     payload = uncertain;
     assert.deepEqual(
       value(await f.client.call("publicationStatus", [id])),

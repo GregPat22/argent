@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_URL, DesktopClient, trustedSender } from "./bridge.js";
 import { ensureService } from "./service-client.js";
+import { WINDOW_BUTTONS } from "./window-chrome.js";
 
 if (process.env.ARGENT_DESKTOP_SMOKE === "1")
   console.log("[ARGENT_STAGE] main module loaded");
@@ -143,7 +144,7 @@ else {
         title: "Argent",
         backgroundColor: "#08090c",
         titleBarStyle: "hiddenInset",
-        trafficLightPosition: { x: 28, y: 33 },
+        trafficLightPosition: { x: WINDOW_BUTTONS.x, y: WINDOW_BUTTONS.y },
         webPreferences: {
           preload: fileURLToPath(new URL("./preload.cjs", import.meta.url)),
           nodeIntegration: false,
