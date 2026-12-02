@@ -9,8 +9,9 @@ foundation, which adds no capability (see
 [step 2 evidence](#step-2-evidence)), and the card column with Changes,
 Evidence and Pull request, workspace details, the docked strip and the
 narrow-window chip (see [step 3 evidence](#step-3-evidence)). The hallmark's
-drawing and a few questions listed there are still open. Every other section
-is planned. The spec
+drawing and the other questions that step left open were settled on
+1 December 2026 (see [Decided in review](#decided-in-review)). Every other
+section is planned. The spec
 was written against the desktop at main `dd53c7b`; the renderer and the local
 service were unchanged since `cfceae8`. It amends the layout of
 [spec 0015](0015-desktop-restyle.md) and keeps every execution, consent,
@@ -219,9 +220,14 @@ What changed in the workspace against its base.
 | Changes reading with no files                                | "No changes against base `9f3c2e1`"                           |
 | Reading refused: too large, missing worktree, timeout, error | the service's reason, with **Retry**                          |
 | Archived workspace                                           | "Archived · branch kept at `abc1234`"                         |
+| Archived workspace, no commit recorded                       | "Archived · branch kept, no commit recorded"                  |
 
 - The turn-record line uses `WorktreeEvidence.changedFiles`. Line counts exist
   only in a changes reading, so they appear only after one.
+- The card shows its latest reading, which can be older than a commit shown
+  on the Evidence card after it, for example one made through the Commit
+  dialog while the card stays folded. The expanded card gives the reading's
+  time, so the two cards are not read as one moment.
 - **Expanding the card is a request to read.** An expanded Changes card follows
   the reading rules of the open Changes panel (spec 0015, step 8): it reads
   when expanded, on Retry, when another workspace is selected, after
@@ -238,24 +244,27 @@ Readings happen at the existing moments: when the workspace opens, after
 reconnecting, when an agent turn ends, and every 3 s while the check is
 queued, running or cancelling.
 
-| Record and latest reading                       | Tone           | Glance line                                        | Hallmark |
-| ----------------------------------------------- | -------------- | -------------------------------------------------- | -------- |
-| No check, no turn record                        | silver         | "No commit recorded yet"                           | absent   |
-| No check, latest head `abc1234`                 | silver         | "No check recorded for `abc1234`"                  | absent   |
-| Queued                                          | running, pulse | "Check queued · `abc1234` · 0m 12s"                | absent   |
-| Running                                         | running, pulse | "Checks running · `abc1234` · 1m 02s"              | absent   |
-| Cancelling                                      | running        | "Stopping the check · `abc1234`"                   | absent   |
-| Cancelled                                       | silver         | "Check cancelled · `abc1234`"                      | absent   |
-| `needs_attention`                               | fault          | "Check interrupted · `abc1234` · needs inspection" | absent   |
-| Failed without a result                         | fault          | "Check failed before a result · `abc1234`"         | absent   |
-| Passed, freshness `current`                     | verified       | "Passed for `abc1234` · 0 judging changes"         | struck   |
-| Passed, freshness `stale`                       | silver         | "Stale · passed on `abc1234`"                      | worn     |
-| Passed, freshness `unknown`                     | silver         | "Passed on `abc1234` · freshness not read"         | absent   |
-| Failed, freshness `current`                     | fault          | "Failed for `abc1234` · test exited 1"             | absent   |
-| Failed, freshness `stale`                       | silver         | "Stale · failed on `abc1234`"                      | absent   |
-| Failed, freshness `unknown`                     | silver         | "Failed on `abc1234` · freshness not read"         | absent   |
-| Passed, an agent turn running in this workspace | silver         | "Passed on `abc1234` · read before this turn"      | worn     |
-| Failed, an agent turn running in this workspace | silver         | "Failed on `abc1234` · read before this turn"      | absent   |
+| Record and latest reading                       | Tone           | Glance line                                                | Hallmark |
+| ----------------------------------------------- | -------------- | ---------------------------------------------------------- | -------- |
+| No reading yet in this window                   | silver         | "Reading the latest check…"                                | absent   |
+| No reading yet, the reading failed              | silver         | the reading's error                                        | absent   |
+| No reading yet, opened while an agent turn runs | silver         | "Not read while the agent works · read when its turn ends" | absent   |
+| No check, no turn record                        | silver         | "No commit recorded yet"                                   | absent   |
+| No check, latest head `abc1234`                 | silver         | "No check recorded for `abc1234`"                          | absent   |
+| Queued                                          | running, pulse | "Check queued · `abc1234` · 0m 12s"                        | absent   |
+| Running                                         | running, pulse | "Checks running · `abc1234` · 1m 02s"                      | absent   |
+| Cancelling                                      | running        | "Stopping the check · `abc1234`"                           | absent   |
+| Cancelled                                       | silver         | "Check cancelled · `abc1234`"                              | absent   |
+| `needs_attention`                               | fault          | "Check interrupted · `abc1234` · needs inspection"         | absent   |
+| Failed without a result                         | fault          | "Check failed before a result · `abc1234`"                 | absent   |
+| Passed, freshness `current`                     | verified       | "Passed for `abc1234` · 0 judging changes"                 | struck   |
+| Passed, freshness `stale`                       | silver         | "Stale · passed on `abc1234`"                              | worn     |
+| Passed, freshness `unknown`                     | silver         | "Passed on `abc1234` · freshness not read"                 | absent   |
+| Failed, freshness `current`                     | fault          | "Failed for `abc1234` · test exited 1"                     | absent   |
+| Failed, freshness `stale`                       | silver         | "Stale · failed on `abc1234`"                              | absent   |
+| Failed, freshness `unknown`                     | silver         | "Failed on `abc1234` · freshness not read"                 | absent   |
+| Passed, an agent turn running in this workspace | silver         | "Passed on `abc1234` · read before this turn"              | worn     |
+| Failed, an agent turn running in this workspace | silver         | "Failed on `abc1234` · read before this turn"              | absent   |
 
 - "judging changes" uses the result's `judgingChangeCount`; a result recorded
   before the count existed says "judging changes not recorded".
@@ -300,8 +309,8 @@ where Argent's own check strikes the mark.
   passed for abc1234, matching the reading at 14:02".
 - **Its own design session.** The states, their records and the timings above
   are the contract. The mark's drawing, the strike and the wear are designed
-  in a session dedicated to this mark, original to Argent, and land in their
-  own pull request within step 3. The record's assay punch is where the design
+  in a session dedicated to this mark, original to Argent, within step 3;
+  they landed in step 3's pull request with the cards. The record's assay punch is where the design
   starts, not where it must end; if the drawing changes, the turn record's
   assay mark changes with it, so the two remain one mark.
 
@@ -313,6 +322,8 @@ publication action. Reading it needs neither the worktree nor GitHub.
 
 | Record                                                                | Tone      | Glance line                                           |
 | --------------------------------------------------------------------- | --------- | ----------------------------------------------------- |
+| No reading yet in this window                                         | silver    | "Reading the publication record…"                     |
+| No reading yet, the reading failed                                    | silver    | the reading's error                                   |
 | No receipt                                                            | silver    | "No draft"                                            |
 | `needs_attention`, phase `push`                                       | attention | "Branch push outcome unknown · needs inspection"      |
 | `needs_attention`, phase `draft`                                      | attention | "Draft creation outcome unknown · needs inspection"   |
@@ -359,7 +370,8 @@ Below 1,100 px the header carries one chip in place of the card column:
 
 - The Evidence tone dot and its glance line, shortened to the outcome and
   commit ("Passed · `abc1234`"), with a small hallmark when struck.
-- When Needs you is present: " · 2 need you".
+- When Needs you is present: " · 2", whose accessible name says "2
+  workspaces need you".
 - The chip opens the cards as a popover under the header, the same cards in the
   same order, closed by Escape, a click outside or the chip.
 
@@ -649,7 +661,7 @@ One pull request per step, in order, each reviewed before the next.
    texture Worker and its light layer, the
    rail, reduced motion and hidden-window pausing, with the measurements above.
 3. **Card column:** Changes, Evidence with its hallmark (the mark itself from
-   its own design session), and Pull request from existing records; workspace details in the header; the docked diff and its
+   its own design session, in the same pull request), and Pull request from existing records; workspace details in the header; the docked diff and its
    strip; the narrow-window chip.
 4. **Needs you and the end of each turn:** the summary record and the attention
    rule, Needs you, the sidebar's reason lines, progress lines and the next
@@ -736,6 +748,28 @@ On 29 November 2026, after the step 2 measurement:
    motion while a turn runs.
 9. **The Worker's bake** for a new window size is under 40 ms, not 30. It runs
    off the main thread, which spends at most 2 ms showing the result.
+
+On 1 December 2026, after the step 3 review:
+
+10. **The hallmark's drawing** is the shield, the turn record's own assay
+    punch: the cheapest choice, since the mark is not a core part of the
+    cockpit. The other two candidates are removed.
+11. **The hallmark sits on the title row**, smaller, at the right of the
+    card's title, so the glance line keeps the column's full width.
+12. **One pull request.** The mark landed in step 3's pull request, not in
+    its own; [Delivery](#delivery) and [the hallmark](#the-hallmark) say so.
+13. **The latest head after a restart.** The publication receipt returns the
+    time the service recorded the publication, and the latest head compares
+    the receipt's commit with the turn record and readings by time, so a
+    draft of a commit made after the newest turn is not called out of date
+    after a restart.
+14. **States without a record yet** are rows of the Changes, Evidence and
+    Pull request tables.
+15. **The narrow-window chip** shows " · 2" when Needs you is present; the
+    chip's accessible name keeps the full wording ("2 workspaces need you").
+    This keeps room for the branch name at 900 px.
+16. **An older Changes reading** stays as it is: the Changes card shows its
+    latest reading, and the expanded card gives that reading's time.
 
 ## What this does not change
 
@@ -975,7 +1009,9 @@ repeated. The harness's diagnostic case without the background blur, which
 the islands have not used since step 2, showed 23 style recalculations and
 16.2 ms per second; it is not part of the budget and was not investigated.
 
-**Open for review.**
+**Open for review.** Settled on 1 December 2026, as
+[Decided in review](#decided-in-review) items 10 to 16 record. The questions
+were:
 
 1. Which hallmark drawing to keep, and whether it sits beside both lines, as
    now, which shortens "5 judging changes" in the 296 px column, or smaller on
