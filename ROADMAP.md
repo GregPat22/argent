@@ -41,10 +41,10 @@ each phase of a turn and the next step at its end. The sidebar lists every
 workspace with its reason, and a developer may collapse it to a rail for a
 minimal view. Every line updates when Argent records something new. Rules
 named by what enforces them follow in a later library of optional cards. See
-[spec 0020](docs/specs/0020-cockpit.md). The first cards, Changes, Evidence and
-Pull request for the workspace in view, Needs you, the sidebar's reason
+[spec 0020](docs/specs/0020-cockpit.md). The cards Roadmap, Changes, Evidence
+and Pull request for the workspace in view, Needs you, the sidebar's reason
 line for every workspace, the progress lines and the next step are on `main`
-ahead of the release.
+ahead of the release; diff-line comments and notifications remain.
 
 **Checked links, the next experiment.** Separate worktrees keep changes apart; they
 do not make them fit together. The planned experiment L2 lets a developer link

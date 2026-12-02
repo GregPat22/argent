@@ -3,7 +3,14 @@ import { actions, api } from "./actions.js";
 import type { ChangesSummary } from "./cards.js";
 import { byId, enable, h, setClass, setText, show } from "./dom.js";
 import { renderDiff } from "./diff-view.js";
-import { diffStats, isLocal, isWorking, readableError } from "./model.js";
+import {
+  diffStats,
+  displayText,
+  isLocal,
+  isWorking,
+  readableError,
+} from "./model.js";
+export { displayText } from "./model.js";
 import { currentWorkspace, state } from "./state.js";
 
 /*
@@ -20,6 +27,8 @@ let wantKey = "";
 /** A reading is owed: `fresh` clears the panel first, `auto` keeps it. */
 let need: "" | "fresh" | "auto" = "";
 let result: WorkspaceChanges | null = null;
+/** The latest successful reading, kept for the roadmap card's branch side. */
+let latest: { changes: WorkspaceChanges; at: number } | null = null;
 let selected = "";
 /** The panel is docked beside the conversation and stays open while you work. */
 let open = false;
@@ -31,14 +40,6 @@ let seenTurns = "";
 const summaries = new Map<string, ChangesSummary>();
 const refusals = new Map<string, { reason: string; at: number }>();
 
-/** Preserve line structure but make invisible controls and bidi overrides visible. */
-export function displayText(text: string): string {
-  return text.replace(
-    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/g,
-    (character) =>
-      `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
-}
 const fileName = (path: string) => displayText(JSON.stringify(path));
 
 function lineCounts(counted: { added: number; removed: number }): string {
@@ -100,6 +101,29 @@ export function changesView(workspaceId: string): ChangesView {
     pending: inView && pending,
     waiting: inView && !!need && turns() === "working",
     files: inView && result?.workspaceId === workspaceId ? result.files : null,
+  };
+}
+
+/**
+ * What the latest changes reading of a workspace says about one file: the
+ * change, null when the file is unchanged, or undefined with no reading. A
+ * file renamed away counts as deleted.
+ */
+export function changedFile(
+  workspaceId: string,
+  path: string,
+): { change: WorkspaceChange; at: number } | null | undefined {
+  if (!latest || latest.changes.workspaceId !== workspaceId) return undefined;
+  const change =
+    latest.changes.files.find((file) => file.path === path) ??
+    latest.changes.files.find((file) => file.previousPath === path);
+  if (!change) return null;
+  return {
+    change:
+      change.path === path
+        ? change
+        : { ...change, status: "deleted", binary: false, diff: "" },
+    at: latest.at,
   };
 }
 
@@ -242,6 +266,7 @@ async function readChanges(auto = false): Promise<void> {
       );
     pending = false;
     result = changes;
+    latest = { changes, at: requestedAt };
     const total = { added: 0, removed: 0 };
     for (const file of changes.files) {
       const counted = diffStats(file.binary ? "" : file.diff);
@@ -262,6 +287,7 @@ async function readChanges(auto = false): Promise<void> {
     if (!current()) return;
     pending = false;
     result = null;
+    if (latest?.changes.workspaceId === id) latest = null;
     empty();
     refusals.set(id, { reason: readableError(error), at: requestedAt });
     status(readableError(error));

@@ -3799,6 +3799,139 @@ dialog[open]::backdrop {
   border-radius: 3px;
 }
 
+/* Roadmap: a fine engraved rule with one notch per item. Checked notches are
+   filled with polished silver, "now" is a ring, open notches are hollow, and
+   an item changed on this branch carries a short underline. */
+.track {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.notch {
+  position: relative;
+  width: 3px;
+  height: 9px;
+  border-radius: 1px;
+  box-shadow: inset 0 0 0 1px var(--faint);
+}
+.notch-done {
+  background: var(--polished);
+  box-shadow: none;
+}
+.notch-now {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px var(--polished);
+}
+.notch-changed::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -3px;
+  height: 1px;
+  background: var(--sterling);
+}
+.file-name,
+.inline-code {
+  font: 450 11.5px var(--mono);
+  color: inherit;
+  overflow-wrap: anywhere;
+}
+.roadmap-list {
+  display: grid;
+  gap: 4px;
+  max-height: 40vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roadmap-heading {
+  margin-top: 4px;
+  color: var(--faint);
+  font: 600 11px/1.3 var(--display);
+  letter-spacing: 0.04em;
+  overflow-wrap: anywhere;
+}
+.roadmap-item {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  column-gap: 7px;
+  align-items: baseline;
+  color: var(--sterling);
+}
+.roadmap-item.level-2 {
+  padding-left: 14px;
+}
+.roadmap-item.is-checked .roadmap-text,
+.roadmap-item.is-removed .roadmap-text {
+  color: var(--faint);
+}
+.roadmap-box {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px var(--faint);
+}
+.roadmap-item.is-checked .roadmap-box {
+  background: var(--polished);
+  box-shadow: none;
+}
+.roadmap-text {
+  overflow-wrap: anywhere;
+}
+.roadmap-tag {
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: var(--wash-strong);
+  color: var(--polished);
+  font-size: 10.5px;
+}
+.roadmap-tag.subtle {
+  background: none;
+  color: var(--faint);
+}
+.roadmap-branch {
+  grid-column: 2;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+.roadmap-entries {
+  display: grid;
+  gap: 2px;
+  max-height: 50vh;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.roadmap-entry {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 7px;
+  color: var(--sterling);
+  text-align: left;
+}
+.roadmap-entry:hover,
+.roadmap-entry:focus-visible,
+.roadmap-entry.is-chosen {
+  background: var(--wash);
+  color: var(--polished);
+}
+.roadmap-size {
+  flex: none;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
 /* Needs you: the other workspaces that wait, each opening its workspace. */
 .needs-list {
   display: grid;

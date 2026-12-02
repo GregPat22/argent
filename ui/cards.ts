@@ -6,7 +6,7 @@ import type {
   PublicationStatus,
 } from "../src/desktop/contracts.js";
 import type { CheckPhase } from "../src/local-checks.js";
-import { plural } from "./model.js";
+import { displayText, plural } from "./model.js";
 
 /** Hue appears only when it reports state; green means verified. */
 export type Tone = "silver" | "running" | "verified" | "attention" | "fault";
@@ -14,9 +14,29 @@ export type HallmarkState = "struck" | "worn" | "absent";
 
 /**
  * A glance line in pieces: plain text, a commit shown short (its full value
- * stays available), or a clock that swaps in place without a transition.
+ * stays available), a clock that swaps in place without a transition, a
+ * repository file name in the code face, or text as written in a repository
+ * file. The last two are untrusted: they are shown with visible escapes.
  */
-export type Part = string | { commit: string } | { clock: string };
+export type Part =
+  | string
+  | { commit: string }
+  | { clock: string }
+  | { file: string }
+  | { written: string };
+
+/** One notch of the roadmap's progress track. */
+export interface Notch {
+  state: "done" | "now" | "open";
+  /** The item changed on this branch: a short underline. */
+  changed: boolean;
+}
+export interface Track {
+  /** One per item up to 24; null beyond, where the text says "9 of 31". */
+  notches: Notch[] | null;
+  done: number;
+  total: number;
+}
 
 export interface Line {
   parts: Part[];
@@ -27,6 +47,8 @@ export interface Line {
   hallmark?: HallmarkState;
   /** A refused reading: the expanded card offers Retry. */
   retry?: true;
+  /** The roadmap's progress track, drawn before the text. */
+  track?: Track;
 }
 
 export const shortCommit = (sha: string): string => sha.slice(0, 7);
@@ -39,27 +61,32 @@ export function lineText(parts: readonly Part[]): string {
         ? part
         : "commit" in part
           ? shortCommit(part.commit)
-          : part.clock,
+          : "clock" in part
+            ? part.clock
+            : displayText("file" in part ? part.file : part.written),
     )
     .join("");
 }
 
 /** What a transition compares: a clock that advances is not a new line. */
 export function lineKey(line: Line): string {
-  return `${line.tone}|${line.hallmark ?? ""}|${line.parts
-    .map((part) =>
+  return `${line.tone}|${line.hallmark ?? ""}|${line.track ? JSON.stringify(line.track) : ""}|${JSON.stringify(
+    line.parts.map((part) =>
       typeof part === "string"
         ? part
         : "commit" in part
           ? `@${part.commit}`
-          : "#",
-    )
-    .join("")}`;
+          : "clock" in part
+            ? "#"
+            : part,
+    ),
+  )}`;
 }
 
 /** The line as a sentence for a screen reader: separators become commas. */
-export function spoken(parts: readonly Part[]): string {
-  return lineText(parts).replaceAll(" · ", ", ");
+export function spoken(parts: readonly Part[], track?: Track): string {
+  const count = track ? `${track.done} of ${track.total} checked, ` : "";
+  return count + lineText(parts).replaceAll(" · ", ", ");
 }
 
 /** Where the latest head was recorded or read. */

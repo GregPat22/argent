@@ -59,12 +59,13 @@ const TODAY = [
   "Cards beside the conversation for changes, checks and the draft pull request, built from Argent’s own records",
   "A reason line for every workspace and a card listing the ones that need you, from the same records",
   "A one-line record of each turn, check and draft in the conversation, and the next step after the latest turn",
+  "A roadmap card that shows a Markdown or text file you choose, as written at the workspace’s base commit, never checked by Argent",
   "Simulation-history export and read-only restore, from the command line",
 ];
 
 const NOT_YET = [
   "Export of real Claude Code history and Git changes",
-  "The rest of review by exception, the first update after release: the project view, diff-line comments and notifications",
+  "The rest of review by exception, the first update after release: diff-line comments and notifications",
   "Checked links between workspaces (an experiment after that)",
   "Codex and the model picker, then further project rules",
   "Work that continues with your laptop closed, and the iPhone companion",

@@ -17,6 +17,13 @@ import type {
 } from "../local-commit.js";
 import type { LocalCheckView } from "../local-checks.js";
 import type { WorkspaceSummary } from "../workspace-summary.js";
+import type { RoadmapCandidates, RoadmapReading } from "../roadmap-file.js";
+export type {
+  RoadmapCandidates,
+  RoadmapFile,
+  RoadmapReading,
+  RoadmapRefusal,
+} from "../roadmap-file.js";
 export type {
   SummaryAgentRun,
   SummaryCheck,
@@ -99,6 +106,12 @@ export interface DesktopBridge {
   workspaceSummaries(ids: string[]): Promise<WorkspaceSummary[]>;
   getWorkspace(id: string): Promise<Workspace>;
   workspaceChanges(id: string): Promise<WorkspaceChanges>;
+  /** The chosen roadmap file as written at the workspace's base commit. */
+  roadmap(id: string): Promise<RoadmapReading>;
+  /** The text files at the base commit that Choose… offers. */
+  roadmapCandidates(id: string): Promise<RoadmapCandidates>;
+  /** Follows one offered file for the workspace's repository. */
+  chooseRoadmap(id: string, path: string): Promise<RoadmapReading>;
   commandConfiguration(id: string): Promise<CommandConfigurationView>;
   latestRunAction(id: string): Promise<LocalCheckView | null>;
   startRunAction(

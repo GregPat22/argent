@@ -18,6 +18,9 @@ const bridge: DesktopBridge = {
   listWorkspaces: (before) => invoke("listWorkspaces", [before]),
   getWorkspace: (id) => invoke("getWorkspace", [id]),
   workspaceChanges: (id) => invoke("workspaceChanges", [id]),
+  roadmap: (id) => invoke("roadmap", [id]),
+  roadmapCandidates: (id) => invoke("roadmapCandidates", [id]),
+  chooseRoadmap: (id, path) => invoke("chooseRoadmap", [id, path]),
   commandConfiguration: (id) => invoke("commandConfiguration", [id]),
   approveCommandConfiguration: (id, expected, key) =>
     invoke("approveCommandConfiguration", [id, expected, key]),
