@@ -13,7 +13,9 @@ part of step 4 is implemented too: the summary record, the attention rule,
 Needs you and the sidebar's reason lines (see
 [step 4a evidence](#step-4a-evidence)), and so is the second: the kind of
 each tool request, the progress lines and the next step (see
-[step 4b evidence](#step-4b-evidence)). The hallmark's
+[step 4b evidence](#step-4b-evidence)). Step 5, the Roadmap card, is
+implemented after the security review of its repository reads (see
+[step 5 evidence](#step-5-evidence)). The hallmark's
 drawing and the other questions that step left open were settled on
 1 December 2026 (see [Decided in review](#decided-in-review)). Every other
 section is planned. The spec
@@ -545,8 +547,8 @@ not a reason for Needs you; the sidebar shows it.
 The file is untrusted repository content. It is shown, never executed, never
 obeyed, never sent to an agent and never used to decide anything.
 
-1. **Bounds.** At most 256 KiB, valid UTF-8, at most 2,000 lines and 500
-   items. Longer item text is cut at 300 characters with an ellipsis. A file
+1. **Bounds.** At most 256 KiB, at the base and on the branch, valid UTF-8,
+   at most 2,000 lines and 500 items. Longer item text is cut at 300 characters with an ellipsis. A file
    over a bound says which bound.
 2. **Skipped:** a leading front-matter block between `---` lines, fenced code
    blocks and HTML comments. A checkbox inside them is not an item.
@@ -657,14 +659,14 @@ step 2 measurement, from 2 recalculations, 3 ms and 30 ms (see
 
 ## Records that do not exist yet
 
-| Needed for                               | Record                                                                                   | Step  |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------- | ----- |
-| Needs you, sidebar reasons               | Summary of every workspace from the store, without repository reads (built in step 4)    | 4     |
-| "Commands" in a progress line            | The kind of each tool request as a field of its `agent.log` event (built in step 4)      | 4     |
-| Earlier checks in the conversation       | A list of a workspace's checks; today only the latest is read                            | later |
-| Roadmap card                             | The chosen file per repository, the listing of candidates and the read at the base       | 5     |
-| Judging changes inside the Evidence card | Today only the count is stored with a result; the entries come from the candidate review | open  |
-| Merge from the Pull request card         | The proposed merge review                                                                | later |
+| Needed for                               | Record                                                                                               | Step  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------- | ----- |
+| Needs you, sidebar reasons               | Summary of every workspace from the store, without repository reads (built in step 4)                | 4     |
+| "Commands" in a progress line            | The kind of each tool request as a field of its `agent.log` event (built in step 4)                  | 4     |
+| Earlier checks in the conversation       | A list of a workspace's checks; today only the latest is read                                        | later |
+| Roadmap card                             | The chosen file per repository, the listing of candidates and the read at the base (built in step 5) | 5     |
+| Judging changes inside the Evidence card | Today only the count is stored with a result; the entries come from the candidate review             | open  |
+| Merge from the Pull request card         | The proposed merge review                                                                            | later |
 
 Until a record exists, the card or line that needs it is not shown, or says
 plainly what is missing. Nothing is guessed.
@@ -680,6 +682,104 @@ plainly what is missing. Nothing is guessed.
   the renderer's own packaged modules; the texture's image comes from the page.
 - Roadmap text, file names and diff content stay literal text, escaped as
   today.
+
+### Security review of the roadmap reads
+
+The step 5 change, built on `480082a`, was reviewed twice on 2 December
+2026, each time by reading the diff and probing it with hostile repositories
+and files. The contributor who wrote the change reviewed it first and found
+five defects. A second reviewer, who had not written the change, then found
+seven more. All twelve are fixed in the same change, each with a test, and
+the table below is the state after both reviews.
+
+| Requirement                                                                                                      | How the change meets it                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Only Git objects named by the recorded base are read; never the worktree's files                                 | `base-commit.ts`, the reader the command configuration already used, now shared, runs `ls-tree` and `cat-file` on the stored base only. The branch side comes from the existing changes reading.                                                                                                                                                                                                                        |
+| Argent's own Git commands, with no hooks, filters, fsmonitor, credential helper, transport or replacement object | The existing hook-free Git wrapper. Tests set hostile hooks, filters, fsmonitor, textconv and a replacement object and see none used.                                                                                                                                                                                                                                                                                   |
+| The worktree, the repository and the base are the ones Argent recorded                                           | Their identity is checked before and after every read; an archived, simulated or moved workspace is refused.                                                                                                                                                                                                                                                                                                            |
+| A path is a name, never an option, a pattern or a file-system path                                               | Paths follow `--` with `--literal-pathspecs`, and the entry Git returns must name exactly the path asked for. A name such as `:(glob)*.md` is tested. No file-system path is built from it.                                                                                                                                                                                                                             |
+| Only a listed path reaches the service's store                                                                   | The bridge forwards a choice only when the path came from the last listing or the last suggestion it validated for that workspace; each new one replaces the one before. The service lists the base again and accepts only an exact match, and stores the choice only after every identity check has passed. A stored path is validated again before Git sees it.                                                       |
+| Symbolic links, submodules, folders and files over the bound are never followed or read                          | The listing offers regular files only. A chosen path that is another kind of entry at another base is reported by kind, not read.                                                                                                                                                                                                                                                                                       |
+| Fixed bounds and a defined result when one is reached                                                            | 10 s for each request, 8 MiB of tree listing, 500 entries, 1,024-byte names, 256 KiB per file checked before the read, the blob verified against its object ID, and in the renderer 256 KiB again for the branch's text, 2,000 lines, 500 items and 300 characters per item. Each bound says which one was reached. The parser and the comparison run in linear time whatever a line holds.                             |
+| No name hides a character                                                                                        | A name with a control, format, line-separator or default-ignorable character (zero-width, bidirectional, soft hyphen, variation selector, filler, tag), a name not in composed (NFC) form, and a name that is not UTF-8 are not offered. Letters of different scripts that look alike, such as a Latin and a Cyrillic O, are still offered; each reads its own file.                                                    |
+| The text is shown, never executed, obeyed, sent to an agent or used to decide anything                           | It reaches the page only as text nodes, with controls, bidirectional marks, zero-width spaces, word joiners, soft hyphens, byte-order marks and line separators made visible. The zero-width joiner and non-joiner and variation selectors stay, because scripts and emoji need them. No link, image or markup is created from it. The content security policy is unchanged. No other card, line or next step reads it. |
+| No new process type, dependency or network access                                                                | The only processes are the Git commands the configuration reader already ran.                                                                                                                                                                                                                                                                                                                                           |
+
+Defects found by the contributor and fixed:
+
+1. **A crafted heading line could stall the window.** A heading whose text
+   held a long run of spaces made two of the parser's patterns backtrack:
+   80,000 characters took about 20 s, and the card parsed on every
+   one-second render. Headings are now trimmed by hand in linear time; a test
+   parses 200,000-character lines of each kind within a second.
+2. **The card parsed and rebuilt its body every second.** Both now happen
+   only when a reading or the changes reading changes.
+3. **One file name that is not UTF-8, anywhere at the base, refused the whole
+   listing.** Such a name is now left out; a test commits one.
+4. **Zero-width characters were allowed in offered names,** so two entries
+   could look the same. They are no longer offered.
+5. **A workspace switch during a read could leave the first workspace
+   reading forever.** Reads are now versioned per workspace; a test switches
+   during a read.
+
+Defects found by the second reviewer and fixed:
+
+6. **A crafted line could still stall the window, for minutes.** The fix for
+   defect 1 left two patterns that match the rest of a line with `.`, which
+   does not match U+2028 or U+2029. A checkbox or fence line made of a long
+   run of spaces or backticks ending in one of them backtracked: 100,000
+   characters took about 32 s. An agent could write such a line into the file
+   on its branch, which the card parses at every changes reading. The test
+   for defect 1 had used only ordinary last characters. The patterns now
+   match the rest of a line with `[\s\S]`; a test parses every kind of line
+   with each awkward last character within a second, and fails on the
+   reviewed code.
+7. **The branch's text had no 256 KiB bound.** Only the changes reading's
+   1 MiB budget limited it. The parser now applies the 256 KiB bound to any
+   text, in UTF-8 bytes; a larger branch version is noted as unreadable and
+   not compared, and a larger file that exists only on the branch says
+   "over 256 KiB".
+8. **Comparing two large versions blocked the window for about 1.5 s.**
+   Pairing reworded items scanned every added item for each removed one and
+   collapsed both headings each time. Headings are now collapsed once and
+   unmatched items wait in a queue per heading; a test compares 500 items
+   with 500 within 200 ms.
+9. **Names that look the same could both be offered.** A composed and a
+   decomposed `é.md` were both listed, and the decomposed one could never be
+   followed, because Git on macOS composes the name it is asked for. Soft
+   hyphens, fillers, tag characters and variation selectors were also allowed.
+   Names must now be in composed form and free of every default-ignorable
+   and format character.
+10. **Some hidden characters stayed hidden on screen.** The zero-width space,
+    word joiners, the byte-order mark, the soft hyphen and the line and
+    paragraph separators are now shown as escapes, in every card.
+11. **One error message changed in the refactor.** A failed `ls-tree` in the
+    command configuration reader was reported as a failed
+    `--literal-pathspecs`, because the Git wrapper named the command after
+    its first argument. It now names the first argument that is not an
+    option.
+12. **The bridge kept every path ever listed,** where the rule above says the
+    last listing. A new listing, or a new reading's suggestion, now replaces
+    the one before.
+
+The second reviewer also confirmed, by testing, that only objects named by
+the base are read, that pathspec-shaped and option-shaped names read their
+own file, the hook-free Git commands, the refusal of links, submodules and
+folders, each bound of the service, that a choice is stored only from the
+service's own listing after the final identity check, the route rules, and
+that no markup, link or image is created from the file. Two points remain as
+they are. A base tree of more than about 60,000 typical paths is over the
+8 MiB listing bound, so **Choose…** offers nothing there and says so, while a
+suggested root `ROADMAP.md` can still be followed. The renderer can start
+several listings at once, as it can with the service's other routes.
+
+Limits. A process running as the developer can write the repository's object
+store, which every worktree shares. Git does not verify a loose tree object
+when it reads one. Such a process could therefore change which blob the base
+tree names, and so which text the card shows. The blob itself is verified
+against its object ID. The command configuration reader has the same
+exposure. The card says the text is as written and not checked by Argent, and
+nothing reads it to decide anything.
 
 ## Delivery
 
@@ -1218,3 +1318,79 @@ the app's hidden window as hidden, on step 4a's build as well, so the case
 and the native smoke's matching check could not complete. Nothing in step 4b
 touches the pausing rule. Limits: one machine, one window size, one
 workspace.
+
+## Step 5 evidence
+
+Step 5, the Roadmap card, was built on 2 December 2026 on top of `480082a`.
+It adds a capability: the first card of the column follows a Markdown or text
+file the developer chooses for the repository, as written at the workspace's
+base commit, and marks what changed in it on the branch. Its repository reads
+passed the [security review](#security-review-of-the-roadmap-reads) recorded
+above.
+
+- **The service.** Three read-only routes of the desktop service:
+  `GET /workspaces/:id/roadmap` returns the stored choice, the chosen file at
+  the base (read, absent, or refused with its kind) and, while nothing is
+  chosen, a root `ROADMAP.md` to suggest; `GET /workspaces/:id/roadmap-candidates`
+  lists the files Choose… offers; `POST /workspaces/:id/roadmap-choice` takes
+  one path, accepts it only from its own listing and returns the reading. The
+  choice is stored per repository, keyed like the command approval by the Git
+  common directory, so every workspace of the repository follows it at its
+  own base. The reader of the base commit is the one the command
+  configuration already used, moved to `base-commit.ts` unchanged in
+  behaviour; its tests pass unchanged.
+- **The bridge** accepts each reply only in its exact shape, and forwards a
+  choice only for a path it was offered for that workspace.
+- **The card** is `ui/roadmap.ts`, a pure parser, comparison and set of
+  glance lines, drawn by `cockpit.ts`. It is read when the workspace opens,
+  once per window, after a choice and on Retry. The branch side comes from
+  the latest changes reading of the workspace in this window, so it updates
+  only at the changes reading moments. The track and "now" follow the base;
+  an item checked, unchecked, added, reworded or removed on the branch is
+  marked with an underline on its notch and a line with **See the change**,
+  which docks the diff at the file. A file absent at the base and added on
+  the branch is parsed from the changes reading and says so. **Follow** and
+  **Choose…** sit in the expanded card, because the card's header is itself
+  a button; Choose… opens a dialog of the files at the base, root first.
+
+Choices made within the spec, for review:
+
+1. The base is the baseline. A box checked on the branch is marked and never
+   counted, so "now" does not move until the change reaches a base.
+2. An archived workspace's card reads "Archived · the roadmap is not read":
+   its worktree is gone, and the table has no row for it.
+3. A file deleted on the branch keeps showing the base version, with
+   "Deleted on this branch, still at base" and **See the change**.
+4. The card does not fold into the strip above the docked diff, like Changes.
+5. There is no control to stop following a file; **Change file…** replaces
+   the choice.
+
+**Tests.** Service tests on real temporary repositories cover the listing's
+order, kinds and bounds; a root `ROADMAP.md` suggested only when it could be
+chosen; a choice of every unlisted kind refused (outside the base, a
+traversal, an absolute path, `.git`, a pattern, a symbolic link, a
+submodule, a folder, an oversized file) and nothing stored; a pathspec-shaped
+name matched literally; the choice shared by the repository's workspaces and
+not by another repository; each refusal at a later base; a byte-order mark;
+a name that is not UTF-8 elsewhere in the tree; hostile hooks, filters,
+fsmonitor and a replacement object; archived, simulated, unknown and moved
+workspaces; a tampered stored path; and the routes' query and body rules.
+Bridge tests refuse every malformed reading and listing, and a choice of any
+path not offered. Parser tests cover every marker and level, headings-only
+files, out-of-order and several lists, all checked, no items, front matter,
+fenced code, HTML comments, duplicate and reworded items, every bound,
+hostile text, long lines with every awkward last character and the largest
+comparison. Window tests cover the reading moments, Follow,
+Choose…, the branch's marks and **See the change**, literal text with no
+element from the file, a switch during a read and an unchanged poll that
+writes nothing. In the native smoke, the commands suite follows a root
+`ROADMAP.md` with markup in an item and checks the track, the literal text
+and the footer.
+
+**Native smoke.** The welcome, commands and suggestions suites pass. The
+workspace suite stops at "hidden window marked for pausing", before any
+roadmap step; it stops at the same point on `480082a` without this change,
+as step 4b recorded for this machine.
+
+**Measurements** were not taken: the card adds no animation, and the test
+above shows that an unchanged poll writes nothing to it.

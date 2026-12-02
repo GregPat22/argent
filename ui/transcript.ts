@@ -127,7 +127,9 @@ function partNodes(parts: readonly Part[]): (HTMLElement | string)[] {
             text: shortCommit(part.commit),
             title: part.commit,
           })
-        : part.clock,
+        : "clock" in part
+          ? part.clock
+          : lineText([part]),
   );
 }
 

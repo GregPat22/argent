@@ -552,3 +552,18 @@ export function diffStats(diff: string): { added: number; removed: number } {
     else if (line.kind === "del") removed++;
   return { added, removed };
 }
+
+/**
+ * Preserve line structure but make invisible characters visible: controls,
+ * bidirectional marks and overrides, zero-width space, word joiners, soft
+ * hyphen, byte-order mark and the Unicode line and paragraph separators.
+ * The zero-width joiner and non-joiner and variation selectors stay: scripts
+ * and emoji need them.
+ */
+export function displayText(text: string): string {
+  return text.replace(
+    /[\u{0}-\u{8}\u{b}-\u{1f}\u{7f}-\u{9f}\u{ad}\u{61c}\u{180e}\u{200b}\u{200e}\u{200f}\u{2028}-\u{202e}\u{2060}-\u{2064}\u{2066}-\u{2069}\u{feff}]/gu,
+    (character) =>
+      `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  );
+}

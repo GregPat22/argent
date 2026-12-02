@@ -55,8 +55,10 @@ Follow the build on X: [@Argent_build](https://x.com/Argent_build).
   In the conversation, each turn, check and draft is one line from the same
   records: time, the tool requests the agent's CLI reported, and the commit.
   One line after the latest turn names the next step and offers the existing
-  action for it. They are the first part of review by exception, built ahead
-  of the release.
+  action for it. A **Roadmap** card above the others follows a Markdown or
+  text file you choose for the repository, as written at the workspace's base
+  commit, and marks items changed on the branch; Argent checks nothing in it.
+  They are the first part of review by exception, built ahead of the release.
 - Close and reopen the desktop to reconnect to the local service and its
   recorded history. An uncertain run requires investigation before the
   workspace can continue. After a service restart on the same boot, choose

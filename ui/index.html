@@ -611,6 +611,32 @@
             ></p>
             <div id="card-stack" class="card-stack">
               <section
+                id="card-roadmap"
+                class="card"
+                data-card="roadmap"
+                data-tone="silver"
+              >
+                <h3 class="card-heading">
+                  <button
+                    id="card-roadmap-head"
+                    class="card-head"
+                    aria-expanded="false"
+                    aria-controls="card-roadmap-body"
+                  >
+                    <span class="card-title">Roadmap</span
+                    ><span class="card-glance"
+                      ><span class="tone-dot" aria-hidden="true"></span
+                      ><span id="card-roadmap-glance" class="glance-text"></span
+                    ></span>
+                    <span
+                      class="icon icon-chevron-right card-chevron"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                </h3>
+                <div id="card-roadmap-body" class="card-body" hidden></div>
+              </section>
+              <section
                 id="card-changes"
                 class="card"
                 data-card="changes"
@@ -1040,6 +1066,21 @@
         <h2 id="publication-status-title">Draft publication status</h2>
         <p id="publication-receipt" role="status" class="publication-text"></p>
         <button class="button" id="publication-status-close">Close</button>
+      </div>
+    </dialog>
+
+    <dialog id="roadmap-dialog" aria-labelledby="roadmap-dialog-title">
+      <div class="dialog-form">
+        <h2 id="roadmap-dialog-title">Choose a file to follow</h2>
+        <p id="roadmap-dialog-note" role="status"></p>
+        <ul
+          id="roadmap-list"
+          class="roadmap-entries"
+          aria-labelledby="roadmap-dialog-title"
+        ></ul>
+        <div class="dialog-actions">
+          <button type="button" class="button" data-close-dialog>Cancel</button>
+        </div>
       </div>
     </dialog>
 

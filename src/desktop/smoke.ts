@@ -249,6 +249,51 @@ export async function runDesktopSmoke(
     // The struck hallmark on the Evidence card's title row, enlarged.
     await captureElement("hallmark-card", "#card-evidence");
 
+    // The Roadmap card (step 5): a root ROADMAP.md at the base is suggested,
+    // followed with one click, read at the base and shown as written.
+    await until(
+      async () =>
+        (await js(
+          `document.querySelector('#card-roadmap-head').getAttribute('aria-label')`,
+        )) === "Roadmap: Follow ROADMAP.md?",
+      "the roadmap card suggests the root ROADMAP.md",
+    );
+    await js(`document.querySelector('#card-roadmap-head').click()`);
+    await js(
+      `Array.from(document.querySelectorAll('#card-roadmap-body button')).find((button) => button.textContent === 'Follow ROADMAP.md').click()`,
+    );
+    await until(
+      async () =>
+        (await js(
+          `document.querySelector('#card-roadmap-head').getAttribute('aria-label')`,
+        )) ===
+        "Roadmap: 1 of 3 checked, Now, Ship <img src=x onerror=window.untrustedRoadmap=true>",
+      "the followed roadmap is read at the base",
+    );
+    // The glance swaps after its short fade; its accessible name at once.
+    await until(
+      () =>
+        js(`document.querySelectorAll('#card-roadmap .notch').length === 3`),
+      "the progress track has one notch per item",
+    );
+    assert.equal(
+      await js(
+        `!document.querySelector('#card-roadmap img') && window.untrustedRoadmap === undefined`,
+      ),
+      true,
+      "the roadmap's markup stays literal text",
+    );
+    // A body update waits a moment while the pointer is over the window.
+    await until(
+      async () =>
+        /As written in ROADMAP\.md at [0-9a-f]{7}, not checked by Argent/.test(
+          await text("#card-roadmap-body"),
+        ),
+      "the expanded roadmap says it is shown as written",
+    );
+    await capture("cockpit-roadmap");
+    await js(`document.querySelector('#card-roadmap-head').click()`);
+
     // Docked: the other cards fold into a strip above the diff.
     await js(`document.querySelector('#workspace-changes').click()`);
     await until(
@@ -306,7 +351,7 @@ export async function runDesktopSmoke(
     await capture("cockpit-narrow");
     await js(`document.querySelector('#cockpit-chip').click()`);
     await until(() => displayed("#cockpit"), "the chip opens the cards");
-    assert.equal(await js(`document.activeElement.id`), "card-changes-head");
+    assert.equal(await js(`document.activeElement.id`), "card-roadmap-head");
     await capture("cockpit-narrow-open");
     window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
     window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });

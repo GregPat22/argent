@@ -15,6 +15,7 @@ import { LocalCheckStore } from "./local-checks.js";
 import { LocalCommandConsentStore } from "./local-command-consent.js";
 import { sameCommandApproval } from "./local-command-config.js";
 import { LocalCommandApprovalStore } from "./local-command-approvals.js";
+import { RoadmapChoiceStore } from "./roadmap-file.js";
 import {
   commandRequest,
   commandFingerprint,
@@ -141,6 +142,7 @@ export class Store {
   readonly localCommandApprovals: LocalCommandApprovalStore;
   readonly localCommandConsents: LocalCommandConsentStore;
   readonly localChecks: LocalCheckStore;
+  readonly roadmapChoices: RoadmapChoiceStore;
 
   constructor(path: string) {
     this.db = new DatabaseSync(path);
@@ -244,6 +246,7 @@ export class Store {
       this.repositories = new RepositoryStore(this.db);
       this.localCommandApprovals = new LocalCommandApprovalStore(this.db, this);
       this.localCommandConsents = new LocalCommandConsentStore(this.db, this);
+      this.roadmapChoices = new RoadmapChoiceStore(this.db);
       this.transaction(() => {
         const version = this.db
           .prepare(

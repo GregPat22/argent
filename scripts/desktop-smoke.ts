@@ -104,6 +104,12 @@ require("node:test")("reads the checked README", () => {
 });\n`,
     );
   } else {
+    // The roadmap card follows this file at the base (spec 0020, step 5). Its
+    // text is untrusted: markup in it must stay literal in the window.
+    writeFileSync(
+      join(repository, "ROADMAP.md"),
+      "# Plan\n\n- [x] Set up\n- [ ] Ship <img src=x onerror=window.untrustedRoadmap=true>\n- [ ] Review\n",
+    );
     // Harmless commands reviewed and executed through the desktop in fresh checkouts.
     writeFileSync(
       join(repository, "argent.json"),

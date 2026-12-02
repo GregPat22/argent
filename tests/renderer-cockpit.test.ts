@@ -11,6 +11,7 @@ import type {
 } from "../src/domain.js";
 import type { LocalCheckView } from "../src/local-checks.js";
 import type { PublicationStatus } from "../src/publication-record.js";
+import type { RoadmapCandidates, RoadmapReading } from "../src/roadmap-file.js";
 import type { WorkspaceSummary } from "../src/workspace-summary.js";
 import {
   type FakeElement,
@@ -192,6 +193,9 @@ async function launch(
   const checkReads: Deferred<LocalCheckView | null>[] = [];
   const receiptReads: Deferred<PublicationStatus | null>[] = [];
   const changeReads: Deferred<WorkspaceChanges>[] = [];
+  const roadmapReads: Deferred<RoadmapReading>[] = [];
+  const candidateReads: Deferred<RoadmapCandidates>[] = [];
+  const choices: string[] = [];
   const pending = <T>(list: Deferred<T>[], id: string) =>
     new Promise<T>((resolve, reject) => list.push({ id, resolve, reject }));
   const media = (query: string) => ({
@@ -283,6 +287,12 @@ async function launch(
         latestCheck: (id: string) => pending(checkReads, id),
         publicationStatus: (id: string) => pending(receiptReads, id),
         workspaceChanges: (id: string) => pending(changeReads, id),
+        roadmap: (id: string) => pending(roadmapReads, id),
+        roadmapCandidates: (id: string) => pending(candidateReads, id),
+        chooseRoadmap: (id: string, path: string) => {
+          choices.push(`${id}:${path}`);
+          return pending(roadmapReads, id);
+        },
       },
     },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -304,6 +314,9 @@ async function launch(
     checkReads,
     receiptReads,
     changeReads,
+    roadmapReads,
+    candidateReads,
+    choices,
     glance,
     summaryReads,
     reconciles,
@@ -365,14 +378,13 @@ function cardText(app: App): string {
     "strip-needs-text",
     "cockpit-chip-needs",
     "needs-announcer",
-    ...["changes", "evidence", "publication", "needs"].flatMap((key) => [
-      `card-${key}-glance`,
-      `card-${key}-body`,
-    ]),
+    ...["roadmap", "changes", "evidence", "publication", "needs"].flatMap(
+      (key) => [`card-${key}-glance`, `card-${key}-body`],
+    ),
   ];
   return [
     ...ids.map((id) => content(app.element(id))),
-    ...["changes", "evidence", "publication", "needs"].map(
+    ...["roadmap", "changes", "evidence", "publication", "needs"].map(
       (key) => app.element(`card-${key}-head`).getAttribute("aria-label") ?? "",
     ),
     app.element("cockpit-chip").getAttribute("aria-label") ?? "",
@@ -721,7 +733,7 @@ test("below 1,100 px the cards fold into the header chip, which opens them as a 
   chip.click();
   assert.ok(classes(app.element("cockpit")).includes("is-popped"));
   assert.equal(chip.getAttribute("aria-expanded"), "true");
-  assert.ok(app.element("card-changes-head").focused);
+  assert.ok(app.element("card-roadmap-head").focused);
   assert.equal(
     app.changeReads.length,
     1,
@@ -1215,4 +1227,270 @@ test("unapproved commands come before checks, and an uncertain run offers its ex
   action.click();
   await settle();
   assert.deepEqual(uncertain.reconciles, ["r1"]);
+});
+
+/* ---------- Roadmap (step 5) ---------- */
+
+const roadmapReading = (
+  text: string | null,
+  overrides: Partial<RoadmapReading> = {},
+  id = "one",
+): RoadmapReading => ({
+  kind: "workspace-roadmap",
+  workspaceId: id,
+  baseSha: BASE,
+  choice: { path: "ROADMAP.md", chosenAt: 1 },
+  suggestion: null,
+  file:
+    text === null
+      ? { path: "ROADMAP.md", state: "absent" }
+      : { path: "ROADMAP.md", state: "read", text },
+  checked: false,
+  ...overrides,
+});
+const suggested = (id = "one") =>
+  roadmapReading(
+    null,
+    { choice: null, file: null, suggestion: "ROADMAP.md" },
+    id,
+  );
+/** Every element below a node, depth first. */
+const below = (node: FakeElement): FakeElement[] =>
+  node.children.flatMap((child) => [child, ...below(child)]);
+const button = (node: FakeElement, text: string) =>
+  below(node).find(
+    (child) => child.tagName === "BUTTON" && content(child).includes(text),
+  );
+
+test("the roadmap is read at the base once per workspace and window, and again only on a choice or Retry", async () => {
+  const app = await launch();
+  assert.equal(app.roadmapReads.length, 1);
+  assert.equal(app.roadmapReads[0]!.id, "one");
+  assert.equal(app.glance("roadmap"), "Roadmap: Reading the roadmap…");
+  await app.answer(app.roadmapReads, suggested());
+  assert.equal(app.glance("roadmap"), "Roadmap: Follow ROADMAP.md?");
+  // Polling, a turn and expanding read nothing new.
+  await app.poll();
+  await app.poll();
+  app.element("card-roadmap-head").click();
+  await settle();
+  assert.equal(app.roadmapReads.length, 1);
+  // Another workspace is read once when it opens; coming back reads nothing.
+  await app.select("two");
+  assert.equal(app.roadmapReads.length, 2);
+  assert.equal(app.roadmapReads[1]!.id, "two");
+  app.roadmapReads[1]!.reject(
+    new Error("Request rejected (408): Reading the roadmap file timed out"),
+  );
+  await settle();
+  await settle();
+  assert.equal(
+    app.glance("roadmap"),
+    "Roadmap: Reading the roadmap file timed out",
+  );
+  const retry = button(app.element("card-roadmap-body"), "Retry");
+  assert.ok(retry, "a refused reading offers Retry");
+  retry.click();
+  await settle();
+  assert.equal(app.roadmapReads.length, 3);
+  await app.answer(app.roadmapReads, roadmapReading("- [ ] two\n", {}, "two"));
+  assert.equal(app.glance("roadmap"), "Roadmap: 0 of 1 checked, Now, two");
+  await app.select("one");
+  assert.equal(app.roadmapReads.length, 3);
+  assert.equal(app.glance("roadmap"), "Roadmap: Follow ROADMAP.md?");
+  // Demos have no repository and no roadmap.
+  await app.select("demo");
+  assert.equal(app.element("cockpit").hidden, true);
+  assert.equal(app.roadmapReads.length, 3);
+});
+
+test("following the suggestion takes one click; Choose… lists the base's files and sends back only one of them", async () => {
+  const app = await launch();
+  await app.answer(app.roadmapReads, suggested());
+  app.element("card-roadmap-head").click();
+  await settle();
+  const body = app.element("card-roadmap-body");
+  assert.match(content(body), /ROADMAP\.md is at the root of base 9f3c2e1/);
+  button(body, "Follow ROADMAP.md")!.click();
+  await settle();
+  assert.deepEqual(app.choices, ["one:ROADMAP.md"]);
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading("# Plan\n- [x] one\n- [ ] two\n- [ ] three\n"),
+  );
+  assert.equal(app.glance("roadmap"), "Roadmap: 1 of 3 checked, Now, two");
+  const glance = app.element("card-roadmap-glance");
+  assert.deepEqual(
+    below(glance)
+      .filter((node) => node.className.startsWith("notch"))
+      .map((node) => node.className),
+    ["notch notch-done", "notch notch-now", "notch notch-open"],
+  );
+  assert.match(
+    content(body),
+    /As written in ROADMAP\.md at 9f3c2e1, not checked by Argent/,
+  );
+  assert.match(content(body), /twonow/);
+  assert.match(content(body), /threenext/);
+  // Change file… lists the files at the base, read only now.
+  assert.equal(app.candidateReads.length, 0);
+  button(body, "Change file…")!.click();
+  await settle();
+  assert.equal(app.element("roadmap-dialog").open, true);
+  assert.equal(app.candidateReads.length, 1);
+  await app.answer(app.candidateReads, {
+    kind: "roadmap-candidates",
+    workspaceId: "one",
+    baseSha: BASE,
+    entries: [
+      { path: "ROADMAP.md", size: 40 },
+      { path: "docs/plan \u{202e}dm.md", size: 4096 },
+    ],
+    truncated: true,
+  });
+  const list = app.element("roadmap-list");
+  assert.match(
+    content(app.element("roadmap-dialog-note")),
+    /Only the first 500 are listed, root first/,
+  );
+  assert.match(content(list), /docs\/plan \\u202edm\.md4 KiB/);
+  assert.equal(
+    below(list)
+      .find((node) => node.className.includes("is-chosen"))
+      ?.getAttribute("aria-current"),
+    "true",
+  );
+  button(list, "docs/plan")!.click();
+  await settle();
+  assert.deepEqual(app.choices, [
+    "one:ROADMAP.md",
+    "one:docs/plan \u{202e}dm.md",
+  ]);
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading(null, {
+      choice: { path: "docs/plan \u{202e}dm.md", chosenAt: 2 },
+      file: { path: "docs/plan \u{202e}dm.md", state: "absent" },
+    }),
+  );
+  assert.equal(app.element("roadmap-dialog").open, false);
+  assert.equal(
+    app.glance("roadmap"),
+    "Roadmap: docs/plan \\u202edm.md is not in base 9f3c2e1",
+  );
+});
+
+test("a box checked on this branch is marked from the changes reading and links to the diff", async () => {
+  const app = await launch();
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading("- [x] one\n- [ ] two\n- [ ] three\n"),
+  );
+  app.element("card-roadmap-head").click();
+  app.element("card-changes-head").click();
+  await settle();
+  await app.answer(app.changeReads, {
+    ...changes(),
+    files: [
+      {
+        path: "ROADMAP.md",
+        previousPath: null,
+        status: "modified",
+        oldMode: "100644",
+        newMode: "100644",
+        binary: false,
+        diff: "@@ -1,3 +1,3 @@\n-- [x] one\n-- [ ] two\n-- [ ] three\n+- [x] one\n+- [x] two\n+- [ ] three\n",
+      },
+    ],
+  });
+  // "Now" stays at the base's first unchecked item; its notch is underlined.
+  assert.equal(app.glance("roadmap"), "Roadmap: 1 of 3 checked, Now, two");
+  assert.deepEqual(
+    below(app.element("card-roadmap-glance"))
+      .filter((node) => node.className.startsWith("notch"))
+      .map((node) => node.className),
+    ["notch notch-done", "notch notch-now notch-changed", "notch notch-open"],
+  );
+  const body = app.element("card-roadmap-body");
+  assert.match(content(body), /Checked on this branch, not at base 9f3c2e1/);
+  button(body, "See the change")!.click();
+  await settle();
+  assert.equal(app.element("changes-panel").hidden, false);
+});
+
+test("roadmap text is literal: no element from the file, no link, no image, no agent text", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading(
+      "# <h1>Title</h1>\n- [ ] <img src=x onerror=alert(1)> [go](https://example.invalid) ![p](https://example.invalid/p.png) `code`\n",
+    ),
+  );
+  app.element("card-roadmap-head").click();
+  await settle();
+  const body = app.element("card-roadmap-body");
+  const tags = new Set(
+    below(body)
+      .map((node) => node.tagName)
+      .filter(Boolean),
+  );
+  for (const tag of ["IMG", "A", "SCRIPT", "H1", "IFRAME"])
+    assert.equal(tags.has(tag), false, tag);
+  assert.match(content(body), /<h1>Title<\/h1>/);
+  assert.match(content(body), /<img src=x onerror=alert\(1\)> go p code/);
+  assert.ok(
+    below(body).some(
+      (node) => node.className === "inline-code" && node.textContent === "code",
+    ),
+  );
+  assert.doesNotMatch(
+    cardText(app),
+    /All tests pass|fedcba9|agent-only|Ready to merge/,
+  );
+});
+
+test("a workspace's roadmap reply still lands after switching away during its read", async () => {
+  const app = await launch();
+  await app.select("two");
+  assert.deepEqual(
+    app.roadmapReads.map((read) => read.id),
+    ["one", "two"],
+  );
+  app.roadmapReads[0]!.resolve(roadmapReading("- [ ] mine\n"));
+  await settle();
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading(null, { choice: null, file: null }, "two"),
+  );
+  assert.equal(app.glance("roadmap"), "Roadmap: Choose a file to follow");
+  await app.select("one");
+  assert.equal(app.roadmapReads.length, 2);
+  assert.equal(app.glance("roadmap"), "Roadmap: 0 of 1 checked, Now, mine");
+});
+
+test("an unchanged poll writes nothing to the roadmap card", async () => {
+  const app = await launch();
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading("# Plan\n" + "- [ ] item\n".repeat(400)),
+  );
+  app.element("card-roadmap-head").click();
+  await settle();
+  const glance = app.element("card-roadmap-glance").children.slice();
+  const body = app.element("card-roadmap-body").children.slice();
+  assert.ok(body.length > 0);
+  await app.poll();
+  await app.poll();
+  assert.deepEqual(
+    app
+      .element("card-roadmap-glance")
+      .children.map((child, index) => child === glance[index]),
+    glance.map(() => true),
+  );
+  assert.deepEqual(
+    app
+      .element("card-roadmap-body")
+      .children.map((child, index) => child === body[index]),
+    body.map(() => true),
+  );
 });

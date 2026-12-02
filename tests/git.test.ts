@@ -140,6 +140,11 @@ test("missing promisor objects cannot launch a lazy transport or refresh the ind
     git(f.repo, ["cat-file", "blob", oid]),
     /Git cat-file failed/,
   );
+  // A leading option does not name the command.
+  await assert.rejects(
+    git(f.repo, ["--literal-pathspecs", "cat-file", "blob", oid]),
+    /Git cat-file failed/,
+  );
   assert.equal(existsSync(f.marker), false);
   assert.equal(existsSync(object), false);
   assert.deepEqual(readFileSync(join(f.repo, ".git", "index")), index);
