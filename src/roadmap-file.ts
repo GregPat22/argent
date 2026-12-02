@@ -76,20 +76,23 @@ const options = {
 
 /**
  * A name the listing may offer: a relative path of plain parts, valid
- * UTF-8, within the path bound, ending in .md, .markdown or .txt, with no
- * control, line-separator, zero-width or bidirectional-formatting character
- * that could make one name look like another.
+ * UTF-8 in composed (NFC) form, within the path bound, ending in .md,
+ * .markdown or .txt, with no control, format, line-separator or
+ * default-ignorable character (zero-width, bidirectional, soft hyphen,
+ * variation selector, filler, tag) that could hide inside a name. Letters
+ * that merely look alike in different scripts are still allowed.
  */
 export function roadmapName(path: unknown): path is string {
   return (
     typeof path === "string" &&
     path.length > 0 &&
     Buffer.byteLength(path) <= ROADMAP_LIMITS.pathBytes &&
-    !/[\u{0}-\u{1f}\u{7f}-\u{9f}\u{61c}\u{200b}-\u{200f}\u{2028}-\u{202e}\u{2060}-\u{2069}\u{feff}]/u.test(
-      path,
-    ) &&
+    !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]/u.test(path) &&
     // A lone surrogate has no UTF-8 form: it would not survive a round trip.
     Buffer.from(path).toString("utf8") === path &&
+    // One spelling per name: a decomposed é would show like a composed one,
+    // and Git on macOS composes the name it is asked for.
+    path.normalize("NFC") === path &&
     !path.startsWith("/") &&
     path
       .split("/")

@@ -139,31 +139,41 @@ export function validateRoadmapCandidates(
  * its own listing.
  */
 export class RoadmapOffers {
-  private readonly offered = new Map<string, Set<string>>();
+  private readonly offered = new Map<
+    string,
+    { listed: Set<string>; suggested: string | null }
+  >();
 
+  /** A new listing replaces the one before it. */
   listed(candidates: RoadmapCandidates): void {
-    const paths = this.paths(candidates.workspaceId);
-    for (const entry of candidates.entries) paths.add(entry.path);
+    this.offer(candidates.workspaceId).listed = new Set(
+      candidates.entries.map((entry) => entry.path),
+    );
   }
 
+  /** A new reading replaces the suggestion before it. */
   read(reading: RoadmapReading): void {
-    if (reading.suggestion)
-      this.paths(reading.workspaceId).add(reading.suggestion);
+    this.offer(reading.workspaceId).suggested = reading.suggestion;
   }
 
   allows(workspaceId: string, path: unknown): path is string {
-    return roadmapName(path) && !!this.offered.get(workspaceId)?.has(path);
+    const offer = this.offered.get(workspaceId);
+    return (
+      roadmapName(path) &&
+      !!offer &&
+      (offer.suggested === path || offer.listed.has(path))
+    );
   }
 
-  private paths(workspaceId: string): Set<string> {
-    let paths = this.offered.get(workspaceId);
-    if (!paths) {
+  private offer(workspaceId: string) {
+    let offer = this.offered.get(workspaceId);
+    if (!offer) {
       // A bounded memory: a window offers a few listings, never thousands.
       if (this.offered.size >= 100)
         this.offered.delete(this.offered.keys().next().value!);
-      paths = new Set();
-      this.offered.set(workspaceId, paths);
+      offer = { listed: new Set(), suggested: null };
+      this.offered.set(workspaceId, offer);
     }
-    return paths;
+    return offer;
   }
 }

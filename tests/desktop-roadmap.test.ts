@@ -202,6 +202,22 @@ test("the bridge sends a choice only for a path it offered this workspace", asyn
       (await client.call("chooseRoadmap", [id, "docs/plan.md"])).ok,
       false,
     );
+    // A new listing replaces the last one: its paths alone are offered.
+    response = listing({ entries: [{ path: "ROADMAP.md", size: 10 }] });
+    assert.equal((await client.call("roadmapCandidates", [id])).ok, true);
+    assert.equal(
+      (await client.call("chooseRoadmap", [id, "docs/plan.md"])).ok,
+      false,
+    );
+    // A new reading replaces the last suggestion.
+    response = reading({ choice: null, file: null, suggestion: null });
+    assert.equal((await client.call("roadmap", [id])).ok, true);
+    response = listing({ entries: [] });
+    assert.equal((await client.call("roadmapCandidates", [id])).ok, true);
+    assert.equal(
+      (await client.call("chooseRoadmap", [id, "ROADMAP.md"])).ok,
+      false,
+    );
     // A listing for another workspace offers nothing.
     response = listing({ entries: [{ path: "x.md", size: 1 }] });
     assert.equal((await client.call("roadmapCandidates", [other])).ok, false);
@@ -215,6 +231,9 @@ test("the bridge sends a choice only for a path it offered this workspace", asyn
       `GET /${id}/roadmap-candidates`,
       `POST /${id}/roadmap-choice`,
       `POST /${id}/roadmap-choice`,
+      `GET /${id}/roadmap-candidates`,
+      `GET /${id}/roadmap`,
+      `GET /${id}/roadmap-candidates`,
       `GET /${other}/roadmap-candidates`,
     ]);
     assert.deepEqual(bodies, [

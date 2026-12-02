@@ -10,6 +10,8 @@ import type { Line, Notch, Part, Track } from "./cards.js";
 import { plural } from "./model.js";
 
 export const ROADMAP_BOUNDS = Object.freeze({
+  /** The service's bound, applied again to the branch's text. */
+  bytes: 256 << 10,
   lines: 2000,
   items: 500,
   itemText: 300,
@@ -35,7 +37,7 @@ export type ParsedRoadmap =
   | { kind: "items"; items: RoadmapItem[]; headings: RoadmapHeading[] }
   | { kind: "sections"; sections: RoadmapHeading[] }
   | { kind: "empty" }
-  | { kind: "over"; bound: "lines" | "items" };
+  | { kind: "over"; bound: "bytes" | "lines" | "items" };
 
 const cut = (text: string): string => {
   const characters = Array.from(text);
@@ -46,12 +48,36 @@ const cut = (text: string): string => {
 export const collapse = (text: string): string =>
   text.replace(/\s+/gu, " ").trim();
 
+// The rest of a line is matched with [\s\S]*, never with ".": "." stops at
+// U+2028 and U+2029, which are not line breaks here, and a pattern that
+// cannot reach the end of a long line would backtrack over it.
 const CHECKBOX =
-  /^([ \t]*)(?:[-*+]|[0-9]{1,9}[.)]) {1,4}\[([ xX])\](?:[ \t]+(.*))?$/u;
+  /^([ \t]*)(?:[-*+]|[0-9]{1,9}[.)]) {1,4}\[([ xX])\](?:[ \t]+([\s\S]*))?$/u;
 // Only the opening is matched by an expression; the rest is trimmed by hand,
 // so no line, however long, makes a pattern backtrack.
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]|$)/u;
-const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/u;
+const FENCE = /^ {0,3}(`{3,}|~{3,})([\s\S]*)$/u;
+
+/** UTF-8 bytes of a text, counted without encoding it. */
+function utf8Bytes(text: string): number {
+  let bytes = 0;
+  for (let index = 0; index < text.length; index++) {
+    const unit = text.charCodeAt(index);
+    if (unit < 0x80) bytes += 1;
+    else if (unit < 0x800) bytes += 2;
+    else if (
+      unit >= 0xd800 &&
+      unit < 0xdc00 &&
+      index + 1 < text.length &&
+      text.charCodeAt(index + 1) >= 0xdc00 &&
+      text.charCodeAt(index + 1) < 0xe000
+    ) {
+      bytes += 4;
+      index++;
+    } else bytes += 3;
+  }
+  return bytes;
+}
 
 /** A heading's text without its optional closing run of #, in linear time. */
 function headingText(rest: string): string {
@@ -73,6 +99,8 @@ function indent(space: string): number {
 
 /** Parses a roadmap file's text. Bounds are checked before anything is kept. */
 export function parseRoadmap(text: string): ParsedRoadmap {
+  if (utf8Bytes(text) > ROADMAP_BOUNDS.bytes)
+    return { kind: "over", bound: "bytes" };
   const lines = text.split(/\r\n|\n|\r/u);
   if (lines.at(-1) === "") lines.pop();
   if (lines.length > ROADMAP_BOUNDS.lines)
@@ -223,27 +251,32 @@ export function compareRoadmap(
       matched.add(found);
     }
   });
-  const section = (headings: readonly RoadmapHeading[], item: RoadmapItem) =>
-    item.heading < 0 ? "" : collapse(headings[item.heading]!.text);
-  const removed = base
-    .map((item, index) => ({ item, index }))
-    .filter(({ index }) => !matchOf.has(index));
-  const added = branch
-    .map((item, index) => ({ item, index }))
-    .filter(({ index }) => !matched.has(index));
+  // Each heading's text is collapsed once, and unmatched branch items wait
+  // in order under it: pairing is linear, whatever the two files hold.
+  const sections = (headings: readonly RoadmapHeading[]) =>
+    headings.map((heading) => collapse(heading.text));
+  const baseSections = sections(baseHeadings);
+  const branchSections = sections(branchHeadings);
+  const section = (names: readonly string[], item: RoadmapItem) =>
+    item.heading < 0 ? "" : names[item.heading]!;
+  const added = new Map<string, number[]>();
+  branch.forEach((item, index) => {
+    if (matched.has(index)) return;
+    const key = section(branchSections, item);
+    const list = added.get(key) ?? [];
+    list.push(index);
+    added.set(key, list);
+  });
   const rewordOf = new Map<number, RoadmapItem>();
   const reworded = new Set<number>();
-  for (const old of removed) {
-    const pair = added.find(
-      ({ item, index }) =>
-        !rewordOf.has(index) &&
-        section(branchHeadings, item) === section(baseHeadings, old.item),
-    );
-    if (pair) {
-      rewordOf.set(pair.index, old.item);
-      reworded.add(old.index);
+  base.forEach((item, index) => {
+    if (matchOf.has(index)) return;
+    const pair = added.get(section(baseSections, item))?.shift();
+    if (pair !== undefined) {
+      rewordOf.set(pair, item);
+      reworded.add(index);
     }
-  }
+  });
   const result: ComparedItem[] = [];
   const placed = new Set<number>();
   const placeAfter = (branchIndex: number) => {
@@ -377,12 +410,13 @@ export interface RoadmapView {
   branchNote: "deleted" | "unreadable" | null;
 }
 
-const REASONS: Record<RoadmapRefusal | "lines" | "items", string> = {
+const REASONS: Record<RoadmapRefusal | "bytes" | "lines" | "items", string> = {
   "too-large": "over 256 KiB",
   "not-utf8": "not UTF-8 text",
   link: "a symbolic link",
   submodule: "a submodule",
   directory: "a folder",
+  bytes: "over 256 KiB",
   lines: "more than 2,000 lines",
   items: "more than 500 items",
 };

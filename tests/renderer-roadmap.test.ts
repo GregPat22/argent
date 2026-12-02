@@ -133,17 +133,36 @@ test("a heading's closing #s are not text, and no line makes the parser backtrac
       { text: "C#", level: 1 },
     ],
   });
-  // Long runs of white space inside one line: linear, not quadratic.
-  for (const line of [
-    "# a" + " ".repeat(200_000) + "b",
-    "# a" + " \t".repeat(100_000) + "#x",
-    "- [ ] a" + " ".repeat(200_000) + "b",
-    "```" + " ".repeat(200_000) + "x",
-  ]) {
-    const started = performance.now();
-    parseRoadmap(line + "\n");
-    assert.ok(performance.now() - started < 1000, line.slice(0, 8));
-  }
+  // Long runs inside one line, ending in an ordinary character or in one
+  // that "." does not match: linear, not quadratic. A quadratic pattern
+  // takes about 30 seconds on one of these lines.
+  const long = 100_000;
+  for (const end of ["b", "#x", "\u{2028}", "\u{2029}", "\u{85}", "\u{b}"])
+    for (const text of [
+      "# a" + " ".repeat(long) + end,
+      "# a" + " \t".repeat(long / 2) + end,
+      "- [ ]" + " ".repeat(long) + end,
+      "- [ ] a" + " ".repeat(long) + end,
+      "`".repeat(long) + end,
+      "```" + " ".repeat(long) + end,
+      // A closing fence is looked for on every line inside a fence.
+      "~~~\n" + "~".repeat(long) + end,
+      "---\n" + "-".repeat(long) + end,
+    ]) {
+      const started = performance.now();
+      parseRoadmap(text + "\n");
+      assert.ok(
+        performance.now() - started < 1000,
+        JSON.stringify(text.slice(0, 8) + end),
+      );
+    }
+  // A line separator inside a line is text, not a line break.
+  assert.deepEqual(
+    items(parseRoadmap("- [ ] one\u{2028}two\n- [x] three\u{2029}\n")).map(
+      (item) => item.text,
+    ),
+    ["one\u{2028}two", "three"],
+  );
 });
 
 test("now is the first unchecked item; checked items after it are out of order; several lists are one sequence", () => {
@@ -165,7 +184,19 @@ test("now is the first unchecked item; checked items after it are out of order; 
   });
 });
 
-test("every bound: lines, items and item text", () => {
+test("every bound: bytes, lines, items and item text", () => {
+  // The base file is bounded by the service; the branch's text from the
+  // changes reading is bounded here, in UTF-8 bytes.
+  const sized = (bytes: number) => "- [ ] é\n" + "x".repeat(bytes - 10) + "\n";
+  assert.equal(parseRoadmap(sized(ROADMAP_BOUNDS.bytes)).kind, "items");
+  assert.deepEqual(parseRoadmap(sized(ROADMAP_BOUNDS.bytes + 1)), {
+    kind: "over",
+    bound: "bytes",
+  });
+  assert.deepEqual(parseRoadmap("😀".repeat(ROADMAP_BOUNDS.bytes / 4 + 1)), {
+    kind: "over",
+    bound: "bytes",
+  });
   const lines = (count: number) => "x\n".repeat(count);
   assert.equal(parseRoadmap(lines(ROADMAP_BOUNDS.lines)).kind, "empty");
   assert.deepEqual(parseRoadmap(lines(ROADMAP_BOUNDS.lines + 1)), {
@@ -216,6 +247,20 @@ test("hostile text stays literal: no markup, no navigation, no image, no hidden 
     lineText(view.line.parts),
     "Now · bidi \\u202etxt.exe\\u202c and bell \\u0007",
   );
+  // Characters that take no space are shown too; the joiners and variation
+  // selectors that scripts and emoji need are kept.
+  const hidden = roadmapView({
+    archived: false,
+    reading: read(
+      "- [ ] a\u{200b}b\u{2060}c\u{feff}d\u{ad}e\u{2028}f\u{2029}g\u{180e}h ✔\u{fe0f} 👩\u{200d}💻\n",
+    ),
+    error: "",
+    branch: null,
+  });
+  assert.equal(
+    lineText(hidden.line.parts),
+    "Now · a\\u200bb\\u2060c\\ufeffd\\u00ade\\u2028f\\u2029g\\u180eh ✔\u{fe0f} 👩\u{200d}💻",
+  );
 });
 
 test("items are matched across versions by collapsed text, in order for duplicates", () => {
@@ -249,6 +294,74 @@ test("items are matched across versions by collapsed text, in order for duplicat
       "added:>brand new",
     ],
   );
+});
+
+test("comparing the largest base and branch stays fast", () => {
+  // 500 items on each side, none matching, under different long headings:
+  // every base item is removed and every branch item added, in linear time.
+  const file = (word: string) =>
+    `# ${word.repeat(150)}\n` +
+    Array.from(
+      { length: ROADMAP_BOUNDS.items },
+      (_, n) => `- [ ] ${word}${n}\n`,
+    ).join("");
+  const started = performance.now();
+  const view = roadmapView({
+    archived: false,
+    reading: read(file("a ")),
+    error: "",
+    branch: { status: "modified", text: file("b "), at: 0 },
+  });
+  assert.ok(performance.now() - started < 200, "comparison time");
+  assert.equal(view.items.length, 2 * ROADMAP_BOUNDS.items);
+  // Pairing under one heading is still in order.
+  const base = items(parseRoadmap("# H\n- [ ] a1\n- [ ] a2\n# I\n- [ ] a3\n"));
+  const branch = items(
+    parseRoadmap("# I\n- [ ] b3\n# H\n- [ ] b1\n- [ ] b2\n"),
+  );
+  assert.deepEqual(
+    compareRoadmap(
+      base,
+      [
+        { text: "H", level: 1 },
+        { text: "I", level: 1 },
+      ],
+      branch,
+      [
+        { text: "I", level: 1 },
+        { text: "H", level: 1 },
+      ],
+    ).map(
+      (entry) => `${entry.status}:${entry.base?.text}>${entry.branch?.text}`,
+    ),
+    ["reworded:a3>b3", "reworded:a1>b1", "reworded:a2>b2"],
+  );
+});
+
+test("a branch version over 256 KiB is not compared or shown", () => {
+  const over = "- [x] one\n" + "x".repeat(ROADMAP_BOUNDS.bytes) + "\n";
+  const compared = roadmapView({
+    archived: false,
+    reading: read("- [ ] one\n"),
+    error: "",
+    branch: { status: "modified", text: over, at: 0 },
+  });
+  assert.equal(compared.branchNote, "unreadable");
+  assert.equal(compared.items[0]!.status, "same");
+  const added = roadmapView({
+    archived: false,
+    reading: {
+      ...read(""),
+      file: { path: "ROADMAP.md", state: "absent" },
+    },
+    error: "",
+    branch: { status: "added", text: over, at: 0 },
+  });
+  assert.equal(
+    lineText(added.line.parts),
+    "ROADMAP.md could not be read: over 256 KiB",
+  );
+  assert.equal(added.line.retry, true);
 });
 
 test("the branch version comes from the changes reading's whole-file hunk", () => {

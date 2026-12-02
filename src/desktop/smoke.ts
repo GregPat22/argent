@@ -283,9 +283,13 @@ export async function runDesktopSmoke(
       true,
       "the roadmap's markup stays literal text",
     );
-    assert.match(
-      await text("#card-roadmap-body"),
-      /As written in ROADMAP\.md at [0-9a-f]{7}, not checked by Argent/,
+    // A body update waits a moment while the pointer is over the window.
+    await until(
+      async () =>
+        /As written in ROADMAP\.md at [0-9a-f]{7}, not checked by Argent/.test(
+          await text("#card-roadmap-body"),
+        ),
+      "the expanded roadmap says it is shown as written",
     );
     await capture("cockpit-roadmap");
     await js(`document.querySelector('#card-roadmap-head').click()`);

@@ -445,7 +445,15 @@ test("roadmap reads refuse archived, simulated, unknown and moved workspaces, an
 });
 
 test("names the listing may offer", () => {
-  for (const name of ["ROADMAP.md", "docs/a b.markdown", "x/y.TXT", "é.md"])
+  for (const name of [
+    "ROADMAP.md",
+    "docs/a b.markdown",
+    "x/y.TXT",
+    "\u{e9}.md",
+    "日本語.md",
+    // Letters from another script that look alike are still names.
+    "R\u{41e}ADMAP.md",
+  ])
     assert.equal(roadmapName(name), true, name);
   for (const name of [
     "",
@@ -465,6 +473,19 @@ test("names the listing may offer", () => {
     "mark\u{200f}.md",
     "zero\u{200b}width.md",
     "joiner\u{2060}.md",
+    // Every default-ignorable, format or separator character, and any
+    // spelling but the composed one.
+    "soft\u{ad}hyphen.md",
+    "grapheme\u{34f}joiner.md",
+    "filler\u{3164}.md",
+    "filler\u{115f}.md",
+    "selector\u{fe0f}.md",
+    "tag\u{e0041}.md",
+    "mongolian\u{180e}.md",
+    "zwj\u{200d}.md",
+    "line\u{2028}sep.md",
+    "para\u{2029}sep.md",
+    "e\u{301}.md",
     "lone\u{d800}.md".replace("\u{d800}", String.fromCharCode(0xd800)),
     `${"a".repeat(ROADMAP_LIMITS.pathBytes)}.md`,
     null,
