@@ -45,6 +45,12 @@ Follow the build on X: [@Argent_build](https://x.com/Argent_build).
 - Review and commit staged changes. Confirm the destination, branch history,
   title and evidence to open a GitHub draft pull request. The saved URL takes
   you to the draft. Archiving a clean workspace keeps its branch and history.
+- Beside the conversation, three cards each fold to one line built from
+  Argent's own records, never from the agent's words: **Changes** against the
+  base, **Evidence** for the latest check, with a hallmark only when a passed
+  check matches the current files, and **Pull request** for the draft's
+  receipt. In a narrow window they fold into one header chip. They are the
+  first part of review by exception, built ahead of the release.
 - Close and reopen the desktop to reconnect to the local service and its
   recorded history. An uncertain run requires investigation before the
   workspace can continue. After a service restart on the same boot, choose
@@ -105,7 +111,9 @@ complete, including a pull request created through Argent and merged by a person
 The signed release comes next.
 
 The planned first update is review by exception: one list that says which
-workspaces need a person and why, from the evidence Argent collected. Checked
+workspaces need a person and why, from the evidence Argent collected. It is
+built alongside the release, one reviewed step at a time; its card column for
+the workspace in view is already in the app. Checked
 links between workspaces follow as an experiment. A link grants no access and carries no messages between agents. Codex and
 per-run model choice follow, then Cursor and OpenCode. Each agent offers its
 own models. Work that continues with the laptop closed comes first on a host
