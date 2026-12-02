@@ -102,7 +102,7 @@ function check(
   };
 }
 
-const receipt = (sha = A): PublicationStatus => ({
+const receipt = (sha = A, recordedAt = 1): PublicationStatus => ({
   workspaceId: "one",
   identity: "i".repeat(64),
   repository: "example/project",
@@ -113,6 +113,7 @@ const receipt = (sha = A): PublicationStatus => ({
   phase: "complete",
   status: "published",
   url: "https://github.com/example/project/pull/123",
+  recordedAt,
 });
 
 const changes = (id = "one"): WorkspaceChanges => ({
@@ -387,6 +388,28 @@ test("a published receipt whose head differs from the latest head asks for atten
     app
       .element("card-publication-body")
       .find((node) => node.textContent === "Draft publication status"),
+  );
+});
+
+test("after a restart, a draft published after the newest turn is the latest head", async () => {
+  // The turn record names abc1234 (run created at 10); a commit made through
+  // the Commit dialog in an earlier window was published at 20. No commit
+  // from that window is known here, so only the receipt's time can say the
+  // draft is newer than the turn.
+  const app = await launch({ runs: [run("r1", "completed")] });
+  await app.answer(app.checkReads, null);
+  await app.answer(app.receiptReads, receipt(D, 20));
+  assert.equal(app.glance("publication"), "Pull request: Draft #123, def5678");
+  assert.equal(app.element("card-publication").dataset.tone, "silver");
+  assert.equal(
+    app.glance("evidence"),
+    "Evidence: No check recorded for def5678",
+  );
+  app.element("card-publication-head").click();
+  await settle();
+  assert.match(
+    app.element("card-publication-body").text,
+    /pushed for the draft at/,
   );
 });
 

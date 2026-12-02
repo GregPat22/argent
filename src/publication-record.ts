@@ -29,6 +29,11 @@ export interface PublicationStatus extends PublicationRefs {
   phase: "push" | "draft" | "complete";
   status: "needs_attention" | "published";
   url: string | null;
+  /**
+   * When Argent began this publication, in milliseconds since the epoch: the
+   * time its push was recorded, when `headSha` was the workspace's head.
+   */
+  recordedAt: number;
 }
 
 export const PUBLICATION_MAX_COMMITS = 64;

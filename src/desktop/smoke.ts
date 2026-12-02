@@ -13,6 +13,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import type { RunView, Workspace, Page } from "../domain.js";
 import type { LocalCheckView } from "./contracts.js";
 import type { DesktopClient } from "./bridge.js";
+import { WINDOW_BUTTONS } from "./window-chrome.js";
 
 export async function runDesktopSmoke(
   initial: BrowserWindow,
@@ -245,76 +246,8 @@ export async function runDesktopSmoke(
       true,
     );
     await capture("cockpit-wide");
-    if (process.env.ARGENT_HALLMARK_CANDIDATES) {
-      // The hallmark's design session, still open: each candidate drawing
-      // in the running app's Evidence card, beside both lines and on the
-      // title row, then a specimen of all three side by side in the card's
-      // states and as the turn record's unstruck punch, drawn by the app's
-      // own styles. Only the chosen drawing remains once it is chosen.
-      for (const design of ["shield", "cartouche", "die"]) {
-        await js(`document.documentElement.dataset.hallmark = '${design}'`);
-        await delay(300);
-        await captureElement(`hallmark-${design}-card`, "#card-evidence");
-        // The alternative placement: on the title row, leaving the glance
-        // line its full width.
-        await js(`{
-          Object.assign(document.querySelector('#card-evidence-mark').style, { top: '7px', width: '28px', height: '18px', transition: 'none' });
-          document.querySelector('#card-evidence .card-glance').style.marginRight = '0';
-        }`);
-        await delay(300);
-        await captureElement(`hallmark-${design}-title-row`, "#card-evidence");
-        await js(`{
-          document.querySelector('#card-evidence-mark').removeAttribute('style');
-          document.querySelector('#card-evidence .card-glance').removeAttribute('style');
-        }`);
-      }
-      await js(`delete document.documentElement.dataset.hallmark`);
-      await js(`{
-        const art = document.querySelector('#card-evidence-mark .hm-art');
-        const panel = document.createElement('div');
-        panel.id = 'hallmark-specimen';
-        panel.className = 'card';
-        Object.assign(panel.style, {
-          position: 'fixed', left: '300px', top: '90px', zIndex: 50,
-          display: 'grid', gridTemplateColumns: '120px repeat(4, 190px)',
-          alignItems: 'center', gap: '18px 10px', padding: '22px 26px',
-        });
-        const label = (text) => {
-          const span = document.createElement('span');
-          span.textContent = text;
-          Object.assign(span.style, { color: 'var(--faint)', font: '600 11px/1.2 var(--display)', letterSpacing: '0.07em', textTransform: 'uppercase' });
-          return span;
-        };
-        panel.append(label(''), label('Struck'), label('Worn'), label('Card size'), label('Record, unstruck'));
-        for (const design of ['shield', 'cartouche', 'die']) {
-          const only = (svg) => {
-            for (const group of svg.querySelectorAll('.hm-design'))
-              group.style.display = group.classList.contains('hm-' + design) ? 'inline' : 'none';
-            return svg;
-          };
-          const mark = (state, width, height) => {
-            const holder = document.createElement('span');
-            holder.className = 'hallmark';
-            holder.dataset.state = state;
-            Object.assign(holder.style, { position: 'static', display: 'block', width: width + 'px', height: height + 'px', transition: 'none' });
-            holder.append(only(art.cloneNode(true)));
-            return holder;
-          };
-          const record = document.createElement('span');
-          record.className = 'mark unstruck';
-          const glyph = only(art.cloneNode(true));
-          glyph.setAttribute('class', 'mark-glyph');
-          glyph.setAttribute('stroke', 'currentColor');
-          glyph.setAttribute('stroke-width', '2');
-          record.append(glyph);
-          panel.append(label(design), mark('struck', 160, 104), mark('worn', 160, 104), mark('struck', 46, 30), record);
-        }
-        document.body.append(panel);
-      }`);
-      await delay(300);
-      await captureElement("hallmark-specimen", "#hallmark-specimen", 2, 0);
-      await js(`document.querySelector('#hallmark-specimen').remove()`);
-    }
+    // The struck hallmark on the Evidence card's title row, enlarged.
+    await captureElement("hallmark-card", "#card-evidence");
 
     // Docked: the other cards fold into a strip above the diff.
     await js(`document.querySelector('#workspace-changes').click()`);
@@ -1463,6 +1396,16 @@ export async function runDesktopSmoke(
     );
   await js(`document.querySelector('#sidebar-toggle').click()`);
   assert.equal(await sidebarWidth(), 56);
+  // The header island clears the window buttons above the rail.
+  const buttons = window.getWindowButtonPosition();
+  assert.deepEqual(buttons, { x: WINDOW_BUTTONS.x, y: WINDOW_BUTTONS.y });
+  assert.ok(
+    (await js<number>(
+      `document.querySelector('.main-header').getBoundingClientRect().left`,
+    )) >=
+      buttons!.x + WINDOW_BUTTONS.width + 14,
+    "rail: the header clears the window buttons",
+  );
   await capture("rail");
   await js(
     `document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify("\\")}, metaKey: true, bubbles: true }))`,

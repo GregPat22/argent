@@ -143,8 +143,23 @@ function heads(): { head: Head | null; turn: Head | null } {
         ? { sha: check.headSha, at: reading.at, source: "check" }
         : null,
       commits.get(id),
+      receiptHead(receipts.get(id)),
     ]),
   };
+}
+
+/**
+ * The receipt's commit was the workspace's head when the service recorded
+ * the publication, so it counts at that time, also after a restart.
+ */
+function receiptHead(receipt: PublicationStatus | null | undefined) {
+  return receipt
+    ? {
+        sha: receipt.headSha,
+        at: receipt.recordedAt,
+        source: "publication" as const,
+      }
+    : null;
 }
 
 function working(): boolean {

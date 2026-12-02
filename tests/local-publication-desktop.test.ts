@@ -180,7 +180,9 @@ test("desktop publishes the exact reviewed Markdown and Git branch to a local re
     status: "published",
     phase: "complete",
     url: upstream.url,
+    recordedAt: receipt.recordedAt,
   });
+  assert.ok(Number.isSafeInteger(receipt.recordedAt) && receipt.recordedAt > 0);
   assert.deepEqual(upstream.drafts, [
     { head: branch, base: "main", title: input.title, body: plan.body },
   ]);

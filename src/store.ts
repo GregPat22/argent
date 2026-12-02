@@ -408,7 +408,9 @@ export class Store {
   ): PublicationStatus | null {
     const row = this.db
       .prepare(
-        `SELECT p.*, e.phase,e.url FROM local_publications p
+        `SELECT p.*, e.phase,e.url,
+      (SELECT MIN(created_at) FROM local_publication_events s WHERE s.workspace_id=p.workspace_id) AS recorded_at
+      FROM local_publications p
       JOIN local_publication_events e USING(workspace_id) WHERE p.workspace_id=?
       ORDER BY e.sequence DESC LIMIT 1`,
       )
@@ -437,6 +439,7 @@ export class Store {
       status: phase === "complete" ? "published" : "needs_attention",
       phase,
       url: row.url as string | null,
+      recordedAt: row.recorded_at as number,
     };
   }
 

@@ -8,6 +8,8 @@ import {
   draftNumber,
   evidenceLine,
   hallmarkName,
+  headSourceText,
+  latestHead,
   lineKey,
   lineText,
   pullRequestLine,
@@ -469,6 +471,7 @@ function published(more: Partial<PublicationStatus> = {}): PublicationStatus {
     phase: "complete",
     status: "published",
     url: "https://github.com/example/project/pull/123",
+    recordedAt: 1_000,
     ...more,
   };
 }
@@ -544,6 +547,19 @@ test("Pull request: every row of the table", () => {
     const line = pullRequestLine(input);
     assert.deepEqual([lineText(line.parts), line.tone], [text, tone], text);
   }
+});
+
+test("the receipt counts as a head at the time the service recorded it", () => {
+  const receipt = { sha: A, at: 30, source: "publication" as const };
+  const turn = { sha: D, at: 10, source: "turn" as const };
+  assert.equal(latestHead([turn, receipt]), receipt);
+  // A later turn or commit moves the head past the draft.
+  const later = { sha: D, at: 40, source: "commit" as const };
+  assert.equal(latestHead([turn, receipt, later]), later);
+  assert.equal(
+    headSourceText(receipt, () => "14:02"),
+    "pushed for the draft at 14:02",
+  );
 });
 
 test("the draft number follows the service's rule", () => {

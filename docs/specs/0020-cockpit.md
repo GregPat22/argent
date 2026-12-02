@@ -55,16 +55,16 @@ as refined there on 28 November. Six rules hold throughout:
 
 ## Words used here
 
-| Word         | Meaning                                                                                                                                                                                                                                                                                                |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Record       | Something Argent stored or observed itself: a run and its events, a worktree record, a check result, a publication receipt.                                                                                                                                                                            |
-| Reading      | One point-in-time observation the renderer requested, with the time it arrived, such as a changes reading or a check reading with its freshness.                                                                                                                                                       |
-| Turn head    | The `headSha` of the newest completed agent turn's worktree record (`WorktreeEvidence`).                                                                                                                                                                                                               |
-| Latest head  | The head in the newest, by the time Argent recorded or read it, of: the turn record, a changes reading (`WorkspaceChanges.headSha`), a check reading whose freshness is `current`, and a commit made through Argent's Commit dialog in this window. A stale check reading says nothing about the head. |
-| Glance line  | A card's folded content: one line, from records only.                                                                                                                                                                                                                                                  |
-| Island       | A rounded surface that floats over the textured background: the sidebar, the header and the card column.                                                                                                                                                                                               |
-| In view      | The workspace whose conversation is open in this window.                                                                                                                                                                                                                                               |
-| Short commit | The first seven characters of a commit, in the monospaced face. Its full value is the element's accessible description and is copied on click.                                                                                                                                                         |
+| Word         | Meaning                                                                                                                                                                                                                                                                                                                                                                                   |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Record       | Something Argent stored or observed itself: a run and its events, a worktree record, a check result, a publication receipt.                                                                                                                                                                                                                                                               |
+| Reading      | One point-in-time observation the renderer requested, with the time it arrived, such as a changes reading or a check reading with its freshness.                                                                                                                                                                                                                                          |
+| Turn head    | The `headSha` of the newest completed agent turn's worktree record (`WorktreeEvidence`).                                                                                                                                                                                                                                                                                                  |
+| Latest head  | The head in the newest, by the time Argent recorded or read it, of: the turn record, a changes reading (`WorkspaceChanges.headSha`), a check reading whose freshness is `current`, a commit made through Argent's Commit dialog in this window, and the publication receipt's commit at the time the service recorded the publication. A stale check reading says nothing about the head. |
+| Glance line  | A card's folded content: one line, from records only.                                                                                                                                                                                                                                                                                                                                     |
+| Island       | A rounded surface that floats over the textured background: the sidebar, the header and the card column.                                                                                                                                                                                                                                                                                  |
+| In view      | The workspace whose conversation is open in this window.                                                                                                                                                                                                                                                                                                                                  |
+| Short commit | The first seven characters of a commit, in the monospaced face. Its full value is the element's accessible description and is copied on click.                                                                                                                                                                                                                                            |
 
 ## Layout
 
@@ -130,6 +130,11 @@ sliver on the one in view), Add repository and Settings. Each glyph's tooltip
 and accessible name give the branch and its reason line. The choice is a
 local display preference that persists across launches. The expanded sidebar
 remains the default.
+
+The window's own buttons (close, minimise, zoom) sit in the corner above the
+rail and reach further right than the rail's column. With the rail, the header
+island, or the welcome island where it takes the top row, starts one island
+gap after the buttons so that neither covers the other.
 
 ### Window sizes
 
@@ -930,8 +935,9 @@ desktop already reads. No new record and no new service route were added.
   one band of light crosses it; it plays once per result in a window, never on
   opening, a restart, a switch or an unchanged re-read. Wearing is a 600 ms
   opacity fade. The turn record's assay punch is drawn by the same code. The
-  drawing is still open: three candidates (a shield, a cartouche and an oval
-  die) are drawn, and the shield is shown until one is chosen.
+  drawing is the shield, a double-struck outline around "Ag", and the mark
+  sits small on the card's title row, so the glance line keeps the column's
+  full width.
 - **Docked.** The cards fold into a strip of Evidence and Pull request chips
   above the diff. A chip opens its card over the dock; Escape or a click
   outside closes it.
@@ -1008,6 +1014,17 @@ during sampling; these numbers come from a second run in which no sample was
 repeated. The harness's diagnostic case without the background blur, which
 the islands have not used since step 2, showed 23 style recalculations and
 16.2 ms per second; it is not part of the budget and was not investigated.
+
+**After review**, on 1 December 2026: the shield is the only drawing; the
+mark moved to the title row, 28 × 18 px; the publication receipt returns the
+time the service recorded the publication (`recordedAt`, the time of its
+push), and its commit counts toward the latest head at that time, so after a
+restart a draft of a commit made after the newest turn is not called out of
+date; and with the rail, the header island starts after the window buttons,
+which it overlapped by a few pixels. Renderer tests cover the receipt as a
+head and the restart case; the bridge refuses a receipt without a valid time;
+the native smoke checks that the header clears the window buttons in rail
+mode.
 
 **Open for review.** Settled on 1 December 2026, as
 [Decided in review](#decided-in-review) items 10 to 16 record. The questions

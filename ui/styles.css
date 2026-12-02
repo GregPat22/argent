@@ -548,6 +548,12 @@ kbd {
 .app-shell.rail {
   grid-template-columns: 56px minmax(0, 1fr);
 }
+/* The window buttons end at 90 px (src/desktop/window-chrome.ts) and the
+   rail column at 70 px, so the top row starts one island gap after them. */
+.app-shell.rail .main-header,
+.app-shell.rail .main > .welcome {
+  margin-left: 20px;
+}
 
 /* Islands: none of these properties is ever animated. */
 .sidebar,
@@ -1908,20 +1914,7 @@ details[open]::details-content {
   stroke-width: 0.8;
   opacity: 0.7;
 }
-.mark-glyph .hm-field path {
-  stroke-width: 0.9;
-  opacity: 0.6;
-}
-.mark-glyph .hm-knock {
-  fill: #0e1015;
-  stroke: #0e1015;
-  stroke-width: 4.5;
-  stroke-dasharray: none;
-  paint-order: stroke;
-}
 /* Unstruck, the record keeps only the outline of the mark. */
-.mark.unstruck .hm-field,
-.mark.unstruck .hm-knock,
 .mark.unstruck .hm-inner {
   display: none;
 }
@@ -3648,16 +3641,14 @@ dialog[open]::backdrop {
   min-width: 56px;
 }
 
-/* The assay hallmark, at the right of the Evidence card. */
-.card[data-card="evidence"]:has(> .hallmark:not([hidden])) .card-glance {
-  margin-right: 52px;
-}
+/* The assay hallmark, on the Evidence card's title row, so the glance line
+   keeps the column's full width. */
 .hallmark {
   position: absolute;
-  top: 10px;
+  top: 7px;
   right: 30px;
-  width: 46px;
-  height: 30px;
+  width: 28px;
+  height: 18px;
   overflow: hidden;
   border-radius: 6px;
   pointer-events: none;
@@ -3672,15 +3663,6 @@ dialog[open]::backdrop {
   height: 100%;
   overflow: visible;
 }
-.hm-design {
-  display: none;
-}
-:root:not([data-hallmark]) .hm-shield,
-:root[data-hallmark="shield"] .hm-shield,
-:root[data-hallmark="cartouche"] .hm-cartouche,
-:root[data-hallmark="die"] .hm-die {
-  display: inline;
-}
 .hallmark .hm-outline {
   stroke: url(#hallmark-polish);
   stroke-width: 2.4;
@@ -3690,23 +3672,11 @@ dialog[open]::backdrop {
   stroke-width: 0.9;
   opacity: 0.7;
 }
-.hallmark .hm-field path {
-  stroke: url(#hallmark-polish);
-  stroke-width: 1;
-  opacity: 0.75;
-}
 .hallmark .hm-letters {
   fill: url(#hallmark-polish);
   stroke: none;
   font-weight: 700;
   letter-spacing: 0.02em;
-}
-.hm-letters.hm-knock {
-  fill: var(--knock, var(--island));
-  stroke: var(--knock, var(--island));
-  stroke-width: 4.5;
-  stroke-linejoin: round;
-  paint-order: stroke;
 }
 /* The strike: the mark sets down, then one band of light crosses it. */
 .hallmark.striking .hm-art {
