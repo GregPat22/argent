@@ -159,8 +159,9 @@ export function SilverAtom() {
       last = performance.now();
       frame = requestAnimationFrame(loop);
     };
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = Boolean(entry?.isIntersecting);
+    const observer = new IntersectionObserver((entries) => {
+      // Only this canvas is observed. A queued exit and entry can arrive together.
+      visible = Boolean(entries.at(-1)?.isIntersecting);
       if (visible) start();
       else stop();
     });
