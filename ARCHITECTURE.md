@@ -2,8 +2,8 @@
 
 Status: the M0 engine, the P1 local desktop prototype and the P2 desktop shell are
 implemented. The desktop app runs Claude Code in local worktrees
-([spec 0013](docs/specs/0013-local-mvp.md), slices L1.1 and L1.2), with a read-only
-changes panel (L1.3) and exact-commit checks (L1.4). GitHub-URL workspaces and cloud work remain simulated. The managed architecture below is
+with changes, exact-commit checks and confirmed GitHub draft publication
+([local MVP](docs/specs/0013-local-mvp.md)). GitHub-URL workspaces and cloud work remain simulated. The managed architecture below is
 the proposed later target.
 No upstream fork, cloud deployment or paid resource is configured.
 
@@ -11,7 +11,7 @@ No upstream fork, cloud deployment or paid resource is configured.
 
 A modular monolith with separate API and worker processes. An installed desktop
 application is the primary client; it reads state and sends commands without
-owning execution. A public website distributes installers and documentation.
+owning execution. The website links to source and documentation. Signed installers are planned.
 Browser access may be added as a secondary client. Keep authoritative execution
 state outside suspendable workspace compute.
 
@@ -74,7 +74,7 @@ guarantee is claimed. A database token cannot fence a Git push or cloud process.
 
 The worker must remain running for execution and lease reconciliation. API
 availability and worker availability are independent; neither survives shutting
-down this local computer. Cloud-hosted workers are required for laptop independence.
+down this local computer. Laptop-independent execution requires an available worker on another host.
 The scripted adapter is cooperative and bounded. Arbitrary blocking code must
 never run inside the control-plane process; future adapters control isolated
 processes with provider-enforced resource/deadline limits.

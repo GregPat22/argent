@@ -1,80 +1,17 @@
 # Argent documentation
 
-Start with the [README](../README.md) for what works today, then the
-[vision](../VISION.md) for the goal, the [architecture](../ARCHITECTURE.md) and
-the [roadmap](../ROADMAP.md). The desktop app
-runs Claude Code in local worktrees. The [local MVP](specs/0013-local-mvp.md)
-is available from source. A signed macOS release is planned.
-The [chat controls](specs/0013-local-mvp.md#claude-code-chat-controls-in-development)
-and [diff comments and notifications](specs/0020-cockpit.md#diff-feedback-and-desktop-notifications-in-development)
-are in development.
+Build the macOS prototype with the [quick start](../README.md#quick-start).
+The [work queue](../ROADMAP.md#work-queue) lists the next release and the
+evidence needed to finish each milestone.
 
-The offline [history CLI](specs/0012-portable-history.md) exports and restores
-simulation history only. Export of real Claude Code transcripts and Git changes
-remains planned. Public capability descriptions follow the
-[website copy contract](specs/0016-website-restyle.md#capability-copy-acceptance--12-november-2026):
-one branch per workspace, a Git record for each agent run, a separate result
-for approved checks and explicit labels for illustrative verification.
-
-The [local hardening contract](specs/0013-local-mvp.md#local-execution-hardening)
-and [delivery regression gates](specs/0004-desktop-prototype.md#delivery-regression-gates)
-record the implemented safety and validation work, including the limits of
-process recovery, repository inspection and native packaging evidence. The
-[development walkthrough](specs/0013-local-mvp.md#development-walkthrough-evidence)
-records real-CLI permission, cancellation and parallel-workspace evidence. The
-cancellation correction is integrated in main `707ae8b`, completing work-queue
-item 1. L1.3 now supplies a read-only changes panel; its
-[implementation evidence](specs/0013-local-mvp.md#l13-implementation-evidence)
-records service/renderer regression tests and the native desktop flow at
-`37ea780`. The [manual L1.4 walkthrough](specs/0013-local-mvp.md#l14-manual-walkthrough)
-at `e4518a4` verifies exact-commit checks and separate run consent.
-The [roadmap](../ROADMAP.md#l14-progress) lists the implementation history.
-Open the Checks dialog or refresh it to read the latest result and freshness.
-
-The [L1.4 review corrections](specs/0013-local-mvp.md#l14-review-corrections)
-keep one unreadable check from stopping the service, record a confirmed stop as
-evidence without unblocking the workspace, and state the process-group and
-service-crash limits of both integrations.
-The [L1.4 desktop walkthrough](specs/0013-local-mvp.md#l14-desktop-walkthrough-evidence)
-records passed, stale, failed and cancelled results for this repository's own
-commands with a real agent, the separate run action, and the defects found.
-The [service build check](specs/0013-local-mvp.md#service-build-check) keeps
-the desktop from using a still-running service of a different Argent build and
-leaves stopping it to the developer.
-
-The [judging-changes report](specs/0018-judging-changes-report.md) is implemented
-for local npm and JavaScript/TypeScript projects. The candidate review covers recognised test paths and
-skip markers, check configuration, npm scripts and lockfile changes. The check
-result carries the count for the reviewed commit. The [real-task trial](specs/0018-judging-changes-report.md#real-task-trial)
-records the two candidate reviews and the decision to keep the report.
-
-The [local L1.5 walkthrough](specs/0013-local-mvp.md#local-l15-verification)
-records development evidence for staged commits, the draft evidence preview
-and archive. The [GitHub publication contract](specs/0013-local-mvp.md#github-publication-boundary)
-covers explicit confirmation, create-only push, draft creation and URL recording.
-The [offline publication evidence](specs/0013-local-mvp.md#offline-github-publication-evidence)
-records the desktop, Git receiver and CLI checks. The [authenticated walkthrough](specs/0013-local-mvp.md#authenticated-draft-publication)
-records the draft read back from GitHub and the URL retained across a restart.
-The [L1 exit evidence](specs/0013-local-mvp.md#exit-evidence-for-l1) covers
-recovery, CLI readiness and parallel workspaces. Argent checked `05b126b` and
-opened [pull request #76](https://github.com/GregPat22/argent/pull/76).
-After a further commit, a maintainer merged the pull request as `cfceae8`.
-
-The [desktop merge proposal](specs/0013-local-mvp.md#proposed-interaction-for-design-review)
-follows one published draft through review, confirmation and archive. The
-interaction, merge method and delivery milestone await a design decision.
-
-The [desktop startup ownership correction](specs/0004-desktop-prototype.md#startup-ownership-regression-acceptance)
-is implemented at `d2ef4e5`, with
-[validation evidence](specs/0004-desktop-prototype.md#startup-ownership-validation).
-It addresses a losing launcher that
-could restart the service after an explicit stop, while preserving detached
-operation after the desktop closes.
-
-Working on Argent? The [roadmap's work queue](../ROADMAP.md#work-queue) lists
-what to do next, in order, with what each step depends on and what counts as
-done. [AGENTS.md](../AGENTS.md#9-when-to-stop-and-ask) says which decisions
-belong to the maintainers.
+- [Local MVP walkthrough](specs/0013-local-mvp.md#exit-evidence-for-l1) — local
+  Claude Code, exact-commit checks and a draft merged on GitHub.
+- [Claude Code chat controls](specs/0013-local-mvp.md#claude-code-chat-controls) —
+  requested model and effort, CLI defaults and the limits of fixture validation.
+- [Review by exception](specs/0020-cockpit.md#desktop-validation) — workspace
+  attention, diff-line drafts, desktop notifications and the pending real-work trial.
+- [Development reference](local-development.md) — local API, packaging,
+  simulation-history export and the read-only GitHub pilot.
 
 ## Product and decisions
 
@@ -92,35 +29,27 @@ belong to the maintainers.
 Each behavior change starts from one of these specs. Status is as of the latest
 recorded revision.
 
-| Spec                                                                                      | Status                                                                                                                         |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [0001 Durable local run](specs/0001-durable-local-run.md)                                 | Implemented (M0), simulated execution.                                                                                         |
-| [0002 Cloud MVP to a tested PR](specs/0002-cloud-mvp.md)                                  | Planned real-provider release contract.                                                                                        |
-| [0003 Project identity](specs/0003-project-identity.md)                                   | Name, license rationale, metadata and namespace check.                                                                         |
-| [0004 Desktop prototype](specs/0004-desktop-prototype.md)                                 | Implemented local macOS prototype (P1).                                                                                        |
-| [0006 Portable continuity](specs/0006-portable-continuity.md)                             | Managed-release requirements; the first offline slice is implemented in 0012.                                                  |
-| [0007 Repository access and workspace lifecycle](specs/0007-cloud-workspace-lifecycle.md) | Lifecycle, bootstrap, custody and cleanup simulations implemented; live gates open.                                            |
-| [0008 Desktop workspace shell](specs/0008-desktop-workspace-shell.md)                     | Layout superseded by 0015; execution and integration limits still apply.                                                       |
-| [0009 Desktop UX and icons](specs/0009-desktop-ux-polish.md)                              | Visual system superseded by 0015; accessibility rules still apply.                                                             |
-| [0010 Live repository pilot gates](specs/0010-live-repository-pilot-gates.md)             | The credential, authorization and isolation gates before live repository access.                                               |
-| [0011 GitHub device sign-in pilot](specs/0011-github-device-pilot.md)                     | Implemented opt-in read-only pilot, not connected to the desktop.                                                              |
-| [0012 Portable history](specs/0012-portable-history.md)                                   | Implemented offline export and read-only restore, with commands.                                                               |
-| [0013 Local MVP](specs/0013-local-mvp.md)                                                 | L1 exit evidence complete. Covers CLI readiness and same-boot agent recovery.                                                  |
-| [0015 Desktop restyle](specs/0015-desktop-restyle.md)                                     | Implemented: one conversation per workspace, direct composer, hallmark record.                                                 |
-| [0016 Website restyle](specs/0016-website-restyle.md)                                     | Implemented: proof-first section order, status line, action pill, struck hallmarks.                                            |
-| [0018 Judging-changes report](specs/0018-judging-changes-report.md)                       | Implemented and retained after the real-task trial.                                                                            |
-| [0019 Suggested commands](specs/0019-suggested-commands.md)                               | Direct approval of suggested npm commands and the verified desktop flow.                                                       |
-| [0020 The cockpit](specs/0020-cockpit.md)                                                 | Interface of review by exception (item 10): foundation, cards, Needs you, progress and roadmap built; diff-line comments next. |
-
-[0017 Website SEO](specs/0017-website-seo.md) defines search metadata, crawl files,
-structured data, social previews and deployment validation. The implementation
-is integrated at `864188a`; live deployment needs its own checks.
-
-Spec 0005 (the landing-page draft) is maintained privately with the website's
-design history.
-
-[0014 CI test determinism](specs/0014-ci-test-determinism.md) records the
-timing and service-teardown regression criteria and evidence.
+| Spec                                                                                      | Status                                                                              |
+| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| [0001 Durable local run](specs/0001-durable-local-run.md)                                 | Implemented (M0), simulated execution.                                              |
+| [0002 Cloud MVP to a tested PR](specs/0002-cloud-mvp.md)                                  | Planned real-provider release contract.                                             |
+| [0003 Project identity](specs/0003-project-identity.md)                                   | Name, license rationale, metadata and namespace check.                              |
+| [0004 Desktop prototype](specs/0004-desktop-prototype.md)                                 | Implemented local macOS prototype (P1).                                             |
+| [0006 Portable continuity](specs/0006-portable-continuity.md)                             | Managed-release requirements; the first offline slice is implemented in 0012.       |
+| [0007 Repository access and workspace lifecycle](specs/0007-cloud-workspace-lifecycle.md) | Lifecycle, bootstrap, custody and cleanup simulations implemented; live gates open. |
+| [0008 Desktop workspace shell](specs/0008-desktop-workspace-shell.md)                     | Layout superseded by 0015; execution and integration limits still apply.            |
+| [0009 Desktop UX and icons](specs/0009-desktop-ux-polish.md)                              | Visual system superseded by 0015; accessibility rules still apply.                  |
+| [0010 Live repository pilot gates](specs/0010-live-repository-pilot-gates.md)             | The credential, authorization and isolation gates before live repository access.    |
+| [0011 GitHub device sign-in pilot](specs/0011-github-device-pilot.md)                     | Implemented opt-in read-only pilot, not connected to the desktop.                   |
+| [0012 Portable history](specs/0012-portable-history.md)                                   | Implemented offline export and read-only restore, with commands.                    |
+| [0013 Local MVP](specs/0013-local-mvp.md)                                                 | L1 exit evidence complete. Covers CLI readiness and same-boot agent recovery.       |
+| [0014 CI test determinism](specs/0014-ci-test-determinism.md)                             | Timing, browser isolation and service teardown.                                     |
+| [0015 Desktop restyle](specs/0015-desktop-restyle.md)                                     | Implemented: one conversation per workspace, direct composer, hallmark record.      |
+| [0016 Website restyle](specs/0016-website-restyle.md)                                     | Implemented: proof-first section order, status line, action pill, struck hallmarks. |
+| [0017 Website SEO](specs/0017-website-seo.md)                                             | Search metadata, crawl files, social previews and deployment checks.                |
+| [0018 Judging-changes report](specs/0018-judging-changes-report.md)                       | Implemented and retained after the real-task trial.                                 |
+| [0019 Suggested commands](specs/0019-suggested-commands.md)                               | Direct approval of suggested npm commands and the verified desktop flow.            |
+| [0020 The cockpit](specs/0020-cockpit.md)                                                 | Desktop interactions implemented. Real parallel-work trial pending.                 |
 
 ## Milestone reports
 

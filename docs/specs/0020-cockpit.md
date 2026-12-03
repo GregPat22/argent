@@ -1,37 +1,21 @@
 # The cockpit: review by exception in the desktop
 
-Status: **in development**. This is the interface of work-queue item 10,
-[review by exception](../../ROADMAP.md#work-queue), built alongside the first
-public release one reviewed step at a time
-([decision](../DECISIONS.md#review-by-exception-built-alongside-the-first-release--29-november-2026)).
-Steps 2 and 3 of the [delivery](#delivery) are implemented: the visual
-foundation, which adds no capability (see
-[step 2 evidence](#step-2-evidence)), and the card column with Changes,
-Evidence and Pull request, workspace details, the docked strip and the
-narrow-window chip (see [step 3 evidence](#step-3-evidence)). The first
-part of step 4 is implemented too: the summary record, the attention rule,
-Needs you and the sidebar's reason lines (see
-[step 4a evidence](#step-4a-evidence)), and so is the second: the kind of
-each tool request, the progress lines and the next step (see
-[step 4b evidence](#step-4b-evidence)). Step 5, the Roadmap card, is
-implemented after the security review of its repository reads (see
-[step 5 evidence](#step-5-evidence)). The hallmark's
-drawing and the other questions that step left open were settled on
-1 December 2026 (see [Decided in review](#decided-in-review)). Step 6 is in development. The
-[diff feedback and notification criteria](#diff-feedback-and-desktop-notifications-in-development)
-cover the remaining interactions. The spec
-was written against the desktop at main `dd53c7b`; the renderer and the local
-service were unchanged since `cfceae8`. It amends the layout of
-[spec 0015](0015-desktop-restyle.md) and keeps every execution, consent,
-evidence and accessibility rule of specs 0013 and 0015 unless a section below
-says otherwise.
+Review by exception is the first update after the local release and is built
+[alongside it](../DECISIONS.md#review-by-exception-built-alongside-the-first-release--29-november-2026).
+The source build at `485bec8` (3 December 2026) includes the card column,
+workspace attention, progress lines, Roadmap card, diff-line drafts and
+notifications. The [desktop validation](#desktop-validation) records fixture
+coverage. Item 10 still requires a trial on real parallel work and a decision
+on whether to keep it. The layout extends [spec 0015](0015-desktop-restyle.md).
+The execution, consent, evidence and accessibility requirements in specs 0013
+and 0015 continue to apply unless explicitly amended below.
 
 ## Product decision
 
 Argent already records what is true about each workspace: the commit an agent
 turn ended on, what changed against the base, which approved checks ran on
 which commit and whether that result still matches, whether a draft pull
-request exists and for which commit. Today a person collects these facts from
+request exists and for which commit. Before the cockpit, a person collected these facts from
 a header badge, two dialogs, a docked panel and the end of each turn.
 
 The cockpit gathers them into a still frame whose content follows the work.
@@ -585,7 +569,7 @@ change**. Two items with the same text are matched in order.
 
 ### The texture
 
-- Engraving refinement in development: parallel silver curves follow the
+- Parallel silver curves follow the
   fold of `ui/turned-silver.webp`. Its highlights reveal the lines, with a
   brighter cut at the rim and fine grain in the shadows. The engraving dims
   behind a populated conversation, including its running sheen. At 900×620 and
@@ -813,9 +797,11 @@ One pull request per step, in order, each reviewed before the next.
 6. **Diff-line comments and notifications:** a comment on a diff line becomes
    a drafted next instruction carrying the commit, file and line, which only
    the person sends; system notifications only for work that needs a person,
-   following the attention rule. See the [acceptance criteria](#diff-feedback-and-desktop-notifications-in-development).
+   following the attention rule. See the [acceptance criteria](#diff-feedback-and-desktop-notifications).
 
-## Diff feedback and desktop notifications (in development)
+<a name="diff-feedback-and-desktop-notifications-in-development"></a>
+
+## Diff feedback and desktop notifications
 
 - In the Changes dock, choose a numbered text line to draft a comment. Keep
   the workspace, full commit, quoted path, side and line of that reading.

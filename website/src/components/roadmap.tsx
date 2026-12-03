@@ -30,7 +30,7 @@ const MILESTONES: { title: string; body: string; state: State }[] = [
   },
   {
     title: "Links, agents and rules",
-    body: "A list showing which workspaces need you as the first update, then the checked links experiment, then Codex and its model picker and further project rules, then Cursor and OpenCode through their official tools.",
+    body: "Review by exception is the first update. Its real-work trial is pending. The checked links experiment follows, then Codex and its model picker, further project rules, and Cursor and OpenCode.",
     state: "next",
   },
   {
@@ -50,9 +50,10 @@ const TODAY = [
   "Claude Code in the desktop app, one branch and worktree per workspace (early, not a sandbox)",
   "On task submission, the desktop explains what to do when Claude Code is missing, outdated or signed out",
   "After a service restart on the same boot, check whether the recorded agent process group is gone before starting a new task",
-  "A local macOS desktop app, built from source",
+  "Per-turn Claude model and effort requests, with CLI defaults available",
+  "Diff-line comments become editable drafts. The open desktop can notify you when a workspace needs attention.",
   "Argent’s own record of what each run changed",
-  "A changes panel with current files and a bounded diff (not tested)",
+  "A changes panel with current files and a bounded diff against the base",
   "Approved checks in a fresh checkout of the exact commit",
   "A report of recognised changes to tests, check configuration, npm scripts and dependencies before consent",
   "GitHub draft pull requests containing the reviewed checks and judging-changes report",
@@ -65,9 +66,7 @@ const TODAY = [
 
 const NOT_YET = [
   "Export of real Claude Code history and Git changes",
-  "The rest of review by exception, the first update after release: diff-line comments and notifications",
-  "Checked links between workspaces (an experiment after that)",
-  "Claude Code model and effort controls in the composer (in development)",
+  "Checked links between workspaces after review by exception",
   "Codex and its model picker, then further project rules",
   "Work that continues with your laptop closed, and the iPhone companion",
   "Signed downloads: today you build from source",

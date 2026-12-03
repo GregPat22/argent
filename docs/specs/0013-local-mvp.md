@@ -1,14 +1,10 @@
 # L1: local MVP with real agents in isolated worktrees
 
 Recorded 7 November 2026, based on main `ffbeef2`.
-Status: L1.1 (engine), L1.2 (desktop), L1.3 (changes panel) and the local
-execution hardening are implemented. Exact-commit checks and the separate run
-action (L1.4) are verified in the [manual walkthrough](#l14-manual-walkthrough). L1.3 implementation evidence is recorded below. The real-CLI walkthrough
-gate is complete,
-with its cancellation correction integrated in main `707ae8b`;
-[development walkthrough evidence](#development-walkthrough-evidence) is recorded
-below. Automated tests use a fake CLI. The order of the remaining work
-is in the [roadmap's work queue](../../ROADMAP.md#work-queue).
+The [L1 exit walkthrough](#exit-evidence-for-l1) covers local execution,
+checks and a human-merged draft. The local MVP is available from source.
+Signed distribution is next in the [work queue](../../ROADMAP.md#work-queue).
+The dated slice criteria and validation notes below describe their recorded revisions.
 
 ## Product decision
 
@@ -35,8 +31,8 @@ models through Codex. Cursor and OpenCode remain later targets.
 
 ## User journey
 
-Agent choice arrives with L1.6. Claude Code model and effort selection in the
-composer is in development ahead of that milestone.
+Agent choice arrives with L1.6. The local composer already accepts a model and
+effort request for each Claude Code turn.
 
 1. Add a local repository by choosing its folder.
 2. Create a workspace and choose its agent: Argent creates branch
@@ -68,7 +64,11 @@ composer is in development ahead of that milestone.
 4. **Recorded.** Each run's events record the requested agent and model and,
    separately, the model the agent reports having used.
 
-### Claude Code chat controls (in development)
+<a name="claude-code-chat-controls-in-development"></a>
+
+### Claude Code chat controls
+
+The controls are included in the source build at `485bec8` (3 December 2026).
 
 The welcome composer and each local workspace composer offer a model and
 effort for the next turn. Default leaves the corresponding CLI argument
@@ -203,7 +203,7 @@ use no model account.
   and real temporary repositories.
 - Real-CLI evidence: see the [development walkthrough](#development-walkthrough-evidence)
   and its integration limits. L1.3 provides the diff view and L1.4 adds
-  approved checks. Archiving remains planned. A conversation whose CLI process died before
+  approved checks. [L1.5](#local-archive-acceptance) adds archiving. A conversation whose CLI process died before
   announcing its session is not recovered automatically.
 
 #### Failure-summary regression (in development)

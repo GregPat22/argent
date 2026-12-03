@@ -68,7 +68,7 @@ address, never a personal one.
   MVP (L1), real agents in isolated Git worktrees on the developer's computer,
   before any remote or cloud workspace; it ships with Claude Code through its
   official CLI, review by exception is the first update after it, then
-  checked links, then Codex and its model picker, then Cursor and OpenCode; Claude Code model and effort selection is in development alongside review by exception; work that continues with the laptop closed comes first on
+  checked links, then Codex and its model picker, then Cursor and OpenCode; the local composer accepts per-turn Claude Code model and effort requests; work that continues with the laptop closed comes first on
   a remote host the developer owns, then in an optional managed cloud; what sets
   Argent apart is evidence it collects itself (checks it runs itself, checked
   links between workspaces, one set of project rules for every agent), and

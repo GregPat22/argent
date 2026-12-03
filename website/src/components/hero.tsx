@@ -75,8 +75,7 @@ export function Hero() {
                 built from source, no download yet
               </span>
               <span className="hero-status-line hero-status-line--dim">
-                Share results in a GitHub draft. Claude model and effort
-                controls are in development.
+                Share results in a GitHub draft.
               </span>
             </p>
           </div>

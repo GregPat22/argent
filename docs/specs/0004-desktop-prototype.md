@@ -188,6 +188,10 @@ Website geometry assertions follow the wordmark design documented in
 while preserving exact endpoints, intermediate animation, keyboard and
 reduced-motion coverage.
 
+Packaging dependencies must resolve within the packager's upstream ranges
+when those ranges include patched versions. Verify a lockfile change with
+`npm audit`, the ZIP checksum and a smoke run of the extracted unsigned app.
+
 ### Delivery evidence
 
 On 27 November 2026 the unsigned ZIP built at `df31f64` included two obsolete

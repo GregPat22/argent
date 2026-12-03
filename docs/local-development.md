@@ -23,7 +23,7 @@ a local preview, not a public release. Windows, Linux and Intel Mac builds have
 not been built or tested.
 
 In Finder, choose **Show Package Contents** on the app. The packaging recipe
-in development places the runtime notices under
+places the runtime notices under
 `Contents/Resources/app/licenses/electron/`. Argent's license is at
 `Contents/Resources/app/LICENSE`.
 
@@ -57,14 +57,14 @@ its renderer is sandboxed and never sees credentials. See
 [ARCHITECTURE.md](../ARCHITECTURE.md) for the state machine, trust boundaries and
 the planned cloud design.
 
-| Layer          | Technology                                                    |
-| -------------- | ------------------------------------------------------------- |
-| Runtime        | Node.js 22.19.x, strict TypeScript, ESM                       |
-| Desktop        | Electron 45.2.3 with a sandboxed renderer and a narrow bridge |
-| Persistence    | Built-in `node:sqlite`, WAL, full synchronous commits         |
-| Tests          | Node test runner, real multi-process crash/reconnect tests    |
-| Planned cloud  | PostgreSQL plus an isolated workspace provider (E2B is first) |
-| Planned agents | Official agent CLIs; Claude Code first, then Codex            |
+| Layer         | Technology                                                    |
+| ------------- | ------------------------------------------------------------- |
+| Runtime       | Node.js 22.19.x, strict TypeScript, ESM                       |
+| Desktop       | Electron 45.2.3 with a sandboxed renderer and a narrow bridge |
+| Persistence   | Built-in `node:sqlite`, WAL, full synchronous commits         |
+| Tests         | Node test runner, real multi-process crash/reconnect tests    |
+| Planned cloud | PostgreSQL plus an isolated workspace provider (E2B is first) |
+| Agents        | Claude Code through its official CLI. Codex is planned.       |
 
 `node:sqlite` is experimental in the tested Node release. The current engine is
 built for a single trusted host on loopback, not for multi-tenant production.

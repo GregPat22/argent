@@ -34,11 +34,6 @@ checks into projects, giving each group a fresh browser process. Run one group
 with `npm run test:e2e -- --project=seo`; the default command runs every group.
 The [browser-isolation correction](../docs/specs/0014-ci-test-determinism.md#website-browser-process-isolation-in-development)
 records the CI evidence and validation limits.
-Further isolation is in development: the affected atom and section-order tests
-own and close their browsers. Other tests retain their project browser. The atom's offscreen and
-live reduced-motion behaviors have independent tests with the same deadline.
-See the [landing-suite follow-up](../docs/specs/0014-ci-test-determinism.md#landing-suite-browser-lifetimes-in-development).
-
 The repository also keeps a static download preview in `website/index.html` and
 `website/styles.css`. The root `npm run site:preview` serves it on port 4320 once
 a local desktop package exists; Next.js neither serves nor overwrites those files.
@@ -60,109 +55,11 @@ a local desktop package exists; Next.js neither serves nor overwrites those file
 
 ## Implementation notes
 
-The [consistency and motion correction contract](../docs/specs/0016-website-restyle.md#website-consistency-and-motion-corrections-in-development)
-is in development. The post-release sequence includes checked links as an
-experiment, Codex and its model picker, further project rules, then Cursor/OpenCode.
-Links grant no access and carry no messages. Rules distinguish guidance, checks,
-gates and prevention; Argent offers no prevention control. After a same-boot service restart, the developer can check whether the
-recorded agent process group is gone before starting a new task. Untested local records use silver. The comparison
-must bypass its style-driven spring under reduced motion, clipboard failure
-must show complete commands immediately, and the journey meter and pulse must
-animate transforms/opacity rather than width/shadow.
-
-- **Entrance.** `src/components/entrance.tsx` and `src/lib/split-words.ts` run the
-  first-load sequence: the header drops in, the headline rises word by word, the
-  copy and actions follow, and the liquid forms last. Later sections reveal their
-  headings on scroll. An inline script in `layout.tsx` sets
-  `html[data-entrance="pending"]` before first paint, only when JavaScript runs
-  and motion is allowed, with a 4 s failsafe. New sections are picked up
-  automatically (`main > section`); mark a nested list with
-  `data-reveal-children` to stagger its items. Don't add `whileInView` lifts to
-  section content: the orchestrator owns them. The
-  [reveal layout correction](../docs/specs/0016-website-restyle.md#reveal-layout-regression-in-development)
-  is in development: temporary line masks use a paint-only clip so restoring
-  original text does not change heading height or shift neighboring content.
-- **Liquid silver.** `src/components/liquid-silver.tsx` renders the hero field
-  without a 3D library. Elements marked `data-liquid-avoid` are keep-out zones
-  the metal never drifts behind. It pauses offscreen, holds a still frame under
-  reduced motion and falls back without WebGL. A quality governor lowers the
-  canvas resolution when frames run long, including runs of very long frames,
-  and starts lower when the browser reports a software renderer
-  (`data-renderer="software"`); if even the lowest resolution cannot animate, it
-  holds a still frame (`data-resting`). Do not exempt slow frames from it again.
-- The [browser rendering cost criteria](../docs/specs/0016-website-restyle.md#browser-rendering-cost-in-development)
-  cover canvas calculations, motion subscriptions and loading the two largest
-  closing drops near the viewport.
-- **Headline.** Each hero line sits in a reveal mask. The gradient line paints
-  only inside its own box, so both the mask and that box carry extra bottom
-  padding (cancelled by a negative margin) to keep descenders whole.
-- **Reduced motion.** `src/lib/use-reduced-motion.ts` reads and listens on
-  separate `MediaQueryList`s: Chromium drops a list's queued `change` event when
-  `.matches` was read on that list first.
-- **Silver atom.** A stylized shell illustration, not a quantum simulation. Its
-  2/8/18/18/1 electrons match neutral silver
-  ([NIST data](https://physics.nist.gov/PhysRefData/Handbook/Tables/silvertable1.htm)).
-  It stops offscreen and renders a still frame under reduced motion.
-- **Sections.** Below the hero, proof leads and plans come last: the conductor
-  statement with the silver atom,
-  proof (the claim-versus-record slider, what is recorded today next to what is
-  planned, and the four hallmarks), how it works, the agents, the open-source
-  manifesto, the journey (desktop → remote workspace → phone), the roadmap
-  (the one place that lists what works today and what doesn't), the FAQ, try
-  it (`#run`) and the final call to action (`#join`). The navigation lists its
-  links in the same order.
-- **Proof.** The four hallmarks are plates of silver. The two the desktop app
-  strikes today (maker's mark, date letter) land with a blow and a flash; the
-  two that wait for checks (standard mark, assay mark) are blank plates with
-  the mark only scribed. Keep them in step with the app's record
-  ([spec 0015](../docs/specs/0015-desktop-restyle.md)). Each how-it-works step
-  carries its own status for the same reason.
-- **One metal.** Plates (`.silver-surface`) have a gradient edge instead of a
-  flat hairline. Surfaces marked `data-light` receive the pointer's position
-  from `src/components/pointer-light.tsx` (one listener, one write per frame,
-  only with a fine pointer) and CSS draws an edge and face highlight from it.
-  `--lx` and `--ly` are registered as non-inheriting and passed to the two
-  light pseudo-elements only, so a pointer move never restyles a plate's
-  content. Keep looping decoration on `transform` and `opacity`: the hero's
-  live dot pulses a ring that scales and fades, not a shadow.
-  The drops in the closing band and in the hero's no-WebGL fallback are stills
-  rendered from the hero's own shader; see `public/liquid/README.md`.
-- **Try it.** `#run` is where the hero's and the navigation's "try it" actions
-  land. Two keyboard-operable tabs sit above one terminal: the desktop app
-  (real Claude Code, from source) and the engine demo (simulated). Each tab
-  lists what you need and copies its own commands. Keep the lines under the
-  commands truthful: they describe the app's steps and its limits, not invented
-  program output. The journey is taller
-  than the viewport, pins its stage on wide screens and opts out of the entrance
-  with `data-entrance-skip`; it owns its scroll-linked reveal. Looping
-  decorations pause while their section is off screen
-  (`src/components/section-activity.tsx`).
-- **Conversion.** The hero states the promise once, offers the concrete action
-  first (try it locally) with starring beside it, and puts today's facts in a
-  status line under the buttons. The action is named "Try it locally" wherever
-  it appears, with a down arrow because it scrolls the page. Once the
-  navigation is compact, a pill at the top right repeats it; the pill rests
-  while the hero, `#run` or `#join` is on screen and while the menu is open.
-  The page closes on its one request: star and watch the repository (Watch →
-  Custom → Releases), with following on X as the secondary action. No email
-  capture or backend. The drops in the closing band lean toward the pointer;
-  they rest under reduced motion and on touch.
-- **Navigation.** The borderless navbar compacts after 120 px of scrolling to a
-  logo at the top left, which reopens the links, and the action pill at the top
-  right; it expands again near the top (48 px). Focus follows the logo when
-  scrolling hides a focused control. While compact, content fades out under a
-  short gradient at the top of the page (no panel, border or blur), so it never
-  collides with the logo or the pill; the logo keeps its feathered halo.
-  The [reopen correction](../docs/specs/0016-website-restyle.md#navigation-reopen-regression-in-development)
-  is in development: interactive links must retire immediately on close, with
-  only the decorative scrim retaining its exit fade, so a rapid reopen cannot
-  reuse an invisible list.
-- **Journey on phones.** Below 900 px the stage sticks under the header while
-  the three steps scroll beneath it, and the hand-off plays between the pin and
-  its release. On wide screens the whole stage pins as before.
-- **Motion.** The runtime uses only the public `motion` package. Some CSS springs
-  were generated with Motion's tooling; there is no private package, and no
-  credentials or private install URLs belong in this repository.
+See the [website contract](../docs/specs/0016-website-restyle.md) for section
+order, keyboard navigation, responsive layout, motion and fallbacks. The
+hero and compact navigation point to `#run`, which offers the real desktop
+and the simulated engine demo. The [artwork guide](public/brand/README.md)
+and [liquid stills](public/liquid/README.md) document the assets.
 
 ## Tests
 
@@ -210,7 +107,7 @@ specified in [spec 0017](../docs/specs/0017-website-seo.md) and integrated at
 `864188a`. Check every production deployment independently.
 
 The production build generates `/robots.txt`, `/sitemap.xml`, and a social image.
-A landing-page screenshot is in development for sharing: the 1200 × 630 PNG
+The social preview is a landing-page screenshot. The 1200 × 630 PNG
 in `src/app/opengraph-image.png` replaces the generated text card and is served
 at `/opengraph-image.png`. Next.js adds the image, dimensions and companion
 `.alt.txt` description to Open Graph and X cards. No external image service,
