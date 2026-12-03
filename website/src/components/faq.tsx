@@ -32,11 +32,12 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     answer: (
       <>
         Claude Code works in the desktop app today, and the first release ships
-        with it. Codex follows in a later update, together with a model picker,
-        so you can use Claude models and GPT models and choose the agent for
-        each workspace and the model for each task. Cursor and OpenCode follow.
-        Each agent runs with its own official sign-in, so you use the
-        subscription you already have. Argent never reads or copies that
+        with it. Chat controls for the Claude model and reasoning effort are in
+        development. Codex follows in a later update, together with its own
+        model picker, so you can use Claude models and GPT models and choose the
+        agent for each workspace and the model for each task. Cursor and
+        OpenCode follow. Each agent runs with its own official sign-in, so you
+        use the subscription you already have. Argent never reads or copies that
         sign-in. It does not pass provider API-key environment variables or
         automatically fall back to API billing. Local agents still have your
         filesystem and credential access.

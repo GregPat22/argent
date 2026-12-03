@@ -140,9 +140,9 @@ process.stdin.on("end", () => {
   }
   out({ type: "assistant", message: { content: [
     { type: "text", text: "I will add a file." },
-    { type: "tool_use", name: "Write", input: { file_path: process.cwd() + "/hello.txt" } },
+    { type: "tool_use", id: "toolu_1", name: "Write", input: { file_path: process.cwd() + "/hello.txt" } },
   ] } });
-  out({ type: "user", message: { content: [{ type: "tool_result", is_error: true, content: "denied once" }] } });
+  out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_1", is_error: true, content: "denied once" }] } });
   const failure = ${JSON.stringify(failureFixtures)}[${JSON.stringify(mode)}];
   if (failure) {
     if (failure.result) out({ type: "result", ...failure.result });
@@ -518,18 +518,25 @@ test("Claude Code runs in the worktree and completion is Argent's own record", a
   const events = f.store.events(run.id);
   const logs = events.filter((event) => event.type === "agent.log");
   assert.ok(logs.every((event) => event.data.simulation === false));
+  // A tool request and its error result carry the kind of request, as a
+  // field (spec 0020, "Progress lines"); other lines carry none.
   assert.deepEqual(
-    logs.map((event) => [event.data.kind, event.data.message]),
+    logs.map((event) => [
+      event.data.kind,
+      event.data.message,
+      event.data.request,
+    ]),
     [
       [
         "status",
         "Claude Code started: file edits allowed, other actions needing approval are denied.",
+        undefined,
       ],
-      ["status", "Session started (fake-model)."],
-      ["text", "I will add a file."],
-      ["tool", "Write: hello.txt"],
-      ["tool_error", "Tool error: denied once"],
-      ["status", "Claude Code finished after 2 turns in 2 s."],
+      ["status", "Session started (fake-model).", undefined],
+      ["text", "I will add a file.", undefined],
+      ["tool", "Write: hello.txt", "edit"],
+      ["tool_error", "Tool error: denied once", "edit"],
+      ["status", "Claude Code finished after 2 turns in 2 s.", undefined],
     ],
   );
   const evidence = f.store.evidence(run.id) as WorktreeEvidence;
@@ -576,12 +583,45 @@ test("follow-up runs resume the conversation; full access is explicit", async (t
     undefined,
     undefined,
     "full",
+    { model: "sonnet", effort: "high" },
+  );
+  const retry = (options: unknown) =>
+    f.store.createRun(
+      workspace.id,
+      "Second",
+      "key-2",
+      undefined,
+      undefined,
+      "full",
+      options,
+    );
+  assert.equal(retry({ model: "sonnet", effort: "high" }).id, second.id);
+  assert.throws(
+    () => retry({ model: "opus", effort: "high" }),
+    /different payload/,
+  );
+  assert.throws(
+    () => retry({ model: "sonnet", effort: "low" }),
+    /different payload/,
+  );
+  assert.throws(() => retry({ model: "--version" }), /model name/);
+  assert.throws(
+    () => retry({ effort: "automatic" }),
+    /Unknown Claude Code effort/,
   );
   await f.worker.tick();
   assert.equal(f.store.getRun(second.id).status, "completed");
   const calls = records(f.root, "success");
   const session = f.store.agentSession(workspace.id).id;
   assert.deepEqual(calls[1]!.args.slice(-2), ["--resume", session]);
+  assert.deepEqual(calls[1]!.args.slice(8, -2), [
+    "--model",
+    "sonnet",
+    "--effort",
+    "high",
+  ]);
+  assert.equal(f.store.getRun(second.id).model, "sonnet");
+  assert.equal(f.store.getRun(second.id).effort, "high");
   assert.equal(calls[1]!.args[5], "bypassPermissions");
   assert.equal(
     f.store.events(second.id).find((event) => event.type === "run.queued")!.data
@@ -629,6 +669,8 @@ for (const mode of Object.keys(
         (event) =>
           event.type === "agent.log" &&
           event.data.kind === "tool_error" &&
+          // The CLI's own failure is not a tool's error: no request kind.
+          event.data.request === undefined &&
           event.data.message ===
             (failure.result?.result ??
               failureFixtures["missing-result"].stderr),

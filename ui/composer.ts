@@ -26,6 +26,8 @@ import {
 } from "./model.js";
 import { currentWorkspace, persist, state } from "./state.js";
 
+import { renderComposerChoices, wireChoices } from "./run-choices.js";
+
 let composerWorkspace = "";
 let limitKind = "";
 
@@ -100,6 +102,11 @@ export function renderComposer(): void {
   assign(select, "value", String(pendingHere?.maxRuntimeMs ?? limit()));
   assign(select, "disabled", !status.canType || !!pendingHere);
 
+  renderComposerChoices(
+    local,
+    !status.canType || !!pendingHere,
+    pendingHere?.options,
+  );
   const mode = pendingHere?.permissionMode ?? permission();
   const toggle = byId<HTMLButtonElement>("permission-toggle");
   show("permission-toggle", local);
@@ -191,6 +198,9 @@ export async function sendMessage(): Promise<void> {
     task: input().value.trim(),
     maxRuntimeMs: limit(),
     key: crypto.randomUUID(),
+    ...(local && state.choices.has(workspace.id)
+      ? { options: state.choices.get(workspace.id)! }
+      : {}),
     ...(local ? { permissionMode: permission() } : {}),
   };
   if (!state.pending.task) {
@@ -209,6 +219,7 @@ export async function sendMessage(): Promise<void> {
       submission.maxRuntimeMs,
       submission.key,
       submission.permissionMode,
+      ...(submission.options ? ([submission.options] as const) : []),
     );
     state.pending = null;
     persist();
@@ -241,6 +252,7 @@ function setPermission(mode: PermissionMode): void {
 }
 
 export function wireComposer(): void {
+  wireChoices(renderComposer);
   byId("composer-form").addEventListener("submit", (event) => {
     event.preventDefault();
     void sendMessage();

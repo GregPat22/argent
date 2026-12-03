@@ -1,7 +1,5 @@
-// The engraved background of spec 0020: parallel lines about 5 px apart,
-// rising gently to the right with a slow wave, whose thickness follows the
-// tone of `turned-silver.webp`. Drawn twice per size, at rest and lit, with
-// the same geometry so the two stay registered, and cached for two sizes.
+// Silver cuts follow the fold in the packaged artwork. Resting and lit
+// drawings share their geometry and are cached for two window sizes.
 // Pure: the Worker passes real canvases, the Node tests pass fakes.
 
 /** The pixel ratio is capped at 2: sharper lines cost memory, not clarity. */
@@ -45,7 +43,9 @@ export interface Baked<Bitmap> {
 export interface Pen {
   filter: string;
   fillStyle: unknown;
-  globalAlpha: number;
+  strokeStyle: string;
+  lineWidth: number;
+  globalCompositeOperation: GlobalCompositeOperation;
   setTransform(
     a: number,
     b: number,
@@ -60,12 +60,12 @@ export interface Pen {
     y: number,
     w: number,
     h: number,
-  ): { data: ArrayLike<number> };
+  ): { data: Uint8ClampedArray };
   createImageData(w: number, h: number): { data: Uint8ClampedArray };
-  putImageData(image: unknown, x: number, y: number): void;
+  putImageData(image: { data: Uint8ClampedArray }, x: number, y: number): void;
   createPattern(image: unknown, repetition: string): unknown;
   fillRect(x: number, y: number, w: number, h: number): void;
-  fill(path: unknown): void;
+  stroke(path: unknown): void;
 }
 export interface Surface {
   width: number;
@@ -74,8 +74,14 @@ export interface Surface {
 }
 export interface Outline {
   moveTo(x: number, y: number): void;
-  lineTo(x: number, y: number): void;
-  closePath(): void;
+  bezierCurveTo(
+    cx1: number,
+    cy1: number,
+    cx2: number,
+    cy2: number,
+    x: number,
+    y: number,
+  ): void;
 }
 export interface Tools<Bitmap> {
   surface(width: number, height: number): Surface;
@@ -110,10 +116,7 @@ export function bakeKey(size: Size): string {
   return `${size.width}x${size.height}@${size.pixelRatio}`;
 }
 
-const GAP = 5;
-const RISE = -0.18;
-const WAVE = 2.2;
-const STEP = 3;
+const GAP = 8;
 const BANDS = 6;
 
 const smooth = (from: number, to: number, value: number) => {
@@ -129,15 +132,20 @@ interface Source {
   height: number;
 }
 
+interface Engraving {
+  bands: Outline[];
+  mask: Surface;
+}
+
 /**
  * The line geometry for one size, grouped into tone bands so each drawing is
- * a handful of fills instead of thousands of strokes.
+ * a handful of strokes regardless of the window size.
  */
 function engrave<Bitmap>(
   tools: Tools<Bitmap>,
   source: Source,
   size: Size,
-): Outline[] {
+): Engraving {
   const { width, height } = size;
   // The photograph's tone at half resolution, covering the window from its
   // lower right, where the turned metal is brightest.
@@ -146,58 +154,63 @@ function engrave<Bitmap>(
   const sample = tools.surface(cols, rows);
   const pen = sample.getContext("2d");
   const bands = Array.from({ length: BANDS }, () => tools.outline());
-  if (!pen) return bands;
+  if (!pen) return { bands, mask: sample };
   const scale = Math.max(cols / source.width, rows / source.height);
   const w = source.width * scale;
   const h = source.height * scale;
   pen.filter = "blur(1px)";
   pen.drawImage(source.image, cols - w, rows - h, w, h);
-  const pixels = pen.getImageData(0, 0, cols, rows).data;
-  const tone = (x: number, y: number) => {
-    const cx = Math.min(cols - 1, Math.max(0, Math.floor(x / 2)));
-    const cy = Math.min(rows - 1, Math.max(0, Math.floor(y / 2)));
-    const i = (cy * cols + cx) * 4;
+  // Mask the cuts with photographic luminance. Even the faintest lines
+  // keep a continuous antialiased edge as they disappear into shadow.
+  const mask = pen.getImageData(0, 0, cols, rows);
+  const pixels = mask.data;
+  for (let i = 0; i < pixels.length; i += 4) {
     const luminance =
-      ((pixels[i] ?? 0) * 0.2126 +
-        (pixels[i + 1] ?? 0) * 0.7152 +
-        (pixels[i + 2] ?? 0) * 0.0722) /
+      (pixels[i]! * 0.2126 +
+        pixels[i + 1]! * 0.7152 +
+        pixels[i + 2]! * 0.0722) /
       255;
-    return smooth(0.07, 0.9, luminance);
-  };
-  const count = Math.ceil((height + width * Math.abs(RISE)) / GAP) + 2;
-  for (let line = 0; line < count; line++) {
-    let top: [number, number][] = [];
-    let bottom: [number, number][] = [];
-    let sum = 0;
-    const close = () => {
-      if (top.length > 1) {
-        const band =
-          bands[Math.min(BANDS - 1, Math.floor((sum / top.length) * BANDS))]!;
-        band.moveTo(top[0]![0], top[0]![1]);
-        for (const [x, y] of top) band.lineTo(x, y);
-        for (let i = bottom.length - 1; i >= 0; i--)
-          band.lineTo(bottom[i]![0], bottom[i]![1]);
-        band.closePath();
-      }
-      top = [];
-      bottom = [];
-      sum = 0;
-    };
-    for (let x = 0; x <= width + STEP; x += STEP) {
-      const y = line * GAP + x * RISE + WAVE * Math.sin(x / 46 + line * 0.21);
-      const t = y < -GAP || y > height + GAP ? 0 : tone(x, y);
-      if (t < 0.03) {
-        close();
-        continue;
-      }
-      const half = (0.25 + t * GAP * 0.42) / 2;
-      top.push([x, y - half]);
-      bottom.push([x, y + half]);
-      sum += t;
-    }
-    close();
+    pixels[i + 3] = 255 * smooth(0.08, 0.9, luminance);
   }
-  return bands;
+  pen.putImageData(mask, 0, 0);
+
+  // Trace the folded edge with two tangent cubic spans in the photograph's
+  // coordinates. Every cut is an offset copy under the same cover crop.
+  const x = (fraction: number) => 2 * (cols - w + fraction * w);
+  const y = (fraction: number) => 2 * (rows - h + fraction * h);
+  const top = x(0.354),
+    shoulder = x(0.856),
+    foot = x(0.887);
+  const upper1 = x(0.456),
+    upper2 = x(0.698);
+  const lower1 = x(1.014),
+    lower2 = x(0.915);
+  // The control points bound the entire curve, including its widest bend.
+  const first = Math.floor(-lower1 / GAP);
+  const last = Math.ceil((width - top) / GAP);
+  for (let line = first; line <= last; line++) {
+    const offset = line * GAP;
+    const shine = 1 - smooth(0, 0.036 * w, Math.abs(offset));
+    const band = bands[Math.round(shine * (BANDS - 1))]!;
+    band.moveTo(top + offset, y(0));
+    band.bezierCurveTo(
+      upper1 + offset,
+      y(1 / 6),
+      upper2 + offset,
+      y(1 / 3),
+      shoulder + offset,
+      y(0.5),
+    );
+    band.bezierCurveTo(
+      lower1 + offset,
+      y(2 / 3),
+      lower2 + offset,
+      y(5 / 6),
+      foot + offset,
+      y(1),
+    );
+  }
+  return { bands, mask: sample };
 }
 
 /** A fixed 128 px grain tile, the same pixels every time, against banding. */
@@ -212,7 +225,7 @@ function grain<Bitmap>(tools: Tools<Bitmap>): Surface | null {
     seed ^= seed >>> 17;
     seed ^= seed << 5;
     image.data[i] = image.data[i + 1] = image.data[i + 2] = 255;
-    image.data[i + 3] = (seed >>> 0) % 11;
+    image.data[i + 3] = (seed >>> 0) % 4;
   }
   pen.putImageData(image, 0, 0);
   return tile;
@@ -221,7 +234,7 @@ function grain<Bitmap>(tools: Tools<Bitmap>): Surface | null {
 function paint<Bitmap>(
   tools: Tools<Bitmap>,
   size: Size,
-  bands: Outline[],
+  engraving: Engraving,
   lit: boolean,
 ): Bitmap {
   const surface = tools.surface(
@@ -231,13 +244,17 @@ function paint<Bitmap>(
   const pen = surface.getContext("2d");
   if (pen) {
     pen.setTransform(size.pixelRatio, 0, 0, size.pixelRatio, 0, 0);
-    bands.forEach((band, index) => {
+    engraving.bands.forEach((band, index) => {
       const t = (index + 0.5) / BANDS;
-      pen.fillStyle = lit
+      pen.lineWidth = 1.3 + 0.5 * t;
+      pen.strokeStyle = lit
         ? `rgba(${mix(226, 250, t)}, ${mix(232, 252, t)}, ${mix(242, 255, t)}, ${(0.5 + t * 0.45).toFixed(3)})`
-        : `rgba(${mix(150, 232, t)}, ${mix(157, 236, t)}, ${mix(168, 242, t)}, ${(0.06 + t * 0.22).toFixed(3)})`;
-      pen.fill(band);
+        : `rgba(${mix(192, 230, t)}, ${mix(199, 236, t)}, ${mix(210, 242, t)}, ${(0.25 + t * 0.2).toFixed(3)})`;
+      pen.stroke(band);
     });
+    pen.globalCompositeOperation = "destination-in";
+    pen.drawImage(engraving.mask, 0, 0, size.width, size.height);
+    pen.globalCompositeOperation = "source-over";
     const tile = lit ? null : grain(tools);
     const pattern = tile && pen.createPattern(tile, "repeat");
     if (pattern) {
@@ -291,10 +308,10 @@ export function createBaker<Bitmap>(tools: Tools<Bitmap>) {
       const cached = !!entry;
       if (entry) cache.delete(key);
       else {
-        const bands = engrave(tools, source, size);
+        const engraving = engrave(tools, source, size);
         entry = {
-          rest: paint(tools, size, bands, false),
-          lit: paint(tools, size, bands, true),
+          rest: paint(tools, size, engraving, false),
+          lit: paint(tools, size, engraving, true),
         };
         drawn++;
       }

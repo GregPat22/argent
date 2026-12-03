@@ -249,6 +249,51 @@ export async function runDesktopSmoke(
     // The struck hallmark on the Evidence card's title row, enlarged.
     await captureElement("hallmark-card", "#card-evidence");
 
+    // The Roadmap card (step 5): a root ROADMAP.md at the base is suggested,
+    // followed with one click, read at the base and shown as written.
+    await until(
+      async () =>
+        (await js(
+          `document.querySelector('#card-roadmap-head').getAttribute('aria-label')`,
+        )) === "Roadmap: Follow ROADMAP.md?",
+      "the roadmap card suggests the root ROADMAP.md",
+    );
+    await js(`document.querySelector('#card-roadmap-head').click()`);
+    await js(
+      `Array.from(document.querySelectorAll('#card-roadmap-body button')).find((button) => button.textContent === 'Follow ROADMAP.md').click()`,
+    );
+    await until(
+      async () =>
+        (await js(
+          `document.querySelector('#card-roadmap-head').getAttribute('aria-label')`,
+        )) ===
+        "Roadmap: 1 of 3 checked, Now, Ship <img src=x onerror=window.untrustedRoadmap=true>",
+      "the followed roadmap is read at the base",
+    );
+    // The glance swaps after its short fade; its accessible name at once.
+    await until(
+      () =>
+        js(`document.querySelectorAll('#card-roadmap .notch').length === 3`),
+      "the progress track has one notch per item",
+    );
+    assert.equal(
+      await js(
+        `!document.querySelector('#card-roadmap img') && window.untrustedRoadmap === undefined`,
+      ),
+      true,
+      "the roadmap's markup stays literal text",
+    );
+    // A body update waits a moment while the pointer is over the window.
+    await until(
+      async () =>
+        /As written in ROADMAP\.md at [0-9a-f]{7}, not checked by Argent/.test(
+          await text("#card-roadmap-body"),
+        ),
+      "the expanded roadmap says it is shown as written",
+    );
+    await capture("cockpit-roadmap");
+    await js(`document.querySelector('#card-roadmap-head').click()`);
+
     // Docked: the other cards fold into a strip above the diff.
     await js(`document.querySelector('#workspace-changes').click()`);
     await until(
@@ -306,7 +351,7 @@ export async function runDesktopSmoke(
     await capture("cockpit-narrow");
     await js(`document.querySelector('#cockpit-chip').click()`);
     await until(() => displayed("#cockpit"), "the chip opens the cards");
-    assert.equal(await js(`document.activeElement.id`), "card-changes-head");
+    assert.equal(await js(`document.activeElement.id`), "card-roadmap-head");
     await capture("cockpit-narrow-open");
     window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
     window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
@@ -1383,7 +1428,7 @@ export async function runDesktopSmoke(
     assert.deepEqual(
       await js(`(() => {
         const inside = (selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return box.width > 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; };
-        return [document.documentElement.scrollWidth <= innerWidth, inside('#composer-submit'), inside('#composer-agent-note'), document.querySelector('#composer-agent-note').textContent, inside('.sidebar'), inside('.main-header'), document.querySelector('#composer-form').getBoundingClientRect().width <= 620];
+        return [document.documentElement.scrollWidth <= innerWidth, inside('#composer-submit') && inside('#chat-model') && inside('#chat-effort'), inside('#composer-agent-note'), document.querySelector('#composer-agent-note').textContent, inside('.sidebar'), inside('.main-header'), document.querySelector('#composer-form').getBoundingClientRect().width <= 620];
       })()`),
       [true, true, true, "Runs as you · not a sandbox", true, true, true],
       `local workspace at ${width} × ${height}`,
@@ -1423,6 +1468,11 @@ export async function runDesktopSmoke(
   await js(`document.querySelector('#full-access-allow').click()`);
   assert.equal(await text("#permission-toggle"), "Full access");
   const localTask = "Write a short note about this repository";
+  await js(`for (const [id, value] of [["chat-model", "sonnet"], ["chat-effort", "high"]]) {
+    const field = document.getElementById(id);
+    field.value = value;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  }`);
   const localRun = await send(localTask, local.id);
   assert.equal(
     await text("#permission-toggle"),
@@ -1439,6 +1489,8 @@ export async function runDesktopSmoke(
   const finished = await call<RunView>("getRun", [localRun.id]);
   assert.equal(finished.simulation, false);
   assert.equal(finished.permissionMode, "full");
+  assert.equal(finished.model, "sonnet");
+  assert.equal(finished.effort, "high");
   assert.equal(finished.maxRuntimeMs, 1800000);
   assert.deepEqual(
     await js(
@@ -1447,9 +1499,36 @@ export async function runDesktopSmoke(
     [2, 2, "Not tested", true, true],
     "a Claude Code record strikes only the marks Argent has data for",
   );
+  // Spec 0020, "Progress lines" and "The next step": the turn's line counts
+  // the CLI's one Write request, the record folds into its own line, and the
+  // uncommitted change asks for a commit before any check.
+  const lastTurn = `[...document.querySelectorAll('#transcript .turn')].at(-1)`;
+  assert.match(
+    await js<string>(`${lastTurn}.querySelector('.status-text').textContent`),
+    /^Worked \d+s · 1 tool call$/,
+  );
+  assert.equal(
+    await js(`${lastTurn}.querySelector('.record-disclosure').open`),
+    false,
+    "the record starts folded into its line",
+  );
+  assert.match(
+    await js<string>(
+      `${lastTurn}.querySelector('.record-disclosure > summary').textContent`,
+    ),
+    /^Argent recorded [0-9a-f]{7} · 1 file · not tested$/,
+  );
+  await until(
+    () =>
+      js(
+        `!document.querySelector('#next-step').hidden && document.querySelector('#next-step-text').textContent === 'Commit the changes to check them' && document.querySelector('#next-step-action').hidden`,
+      ),
+    "the next step asks for a commit",
+  );
   await capture("local-session");
   await js(
-    `document.querySelector('.steps-disclosure').open = true; document.querySelector('#conversation').scrollTop = 1e6`,
+    `document.querySelectorAll('.record-disclosure').forEach((item) => { item.open = true; });
+    document.querySelector('.steps-disclosure').open = true; document.querySelector('#conversation').scrollTop = 1e6`,
   );
   await capture("local-record");
 
@@ -1693,6 +1772,57 @@ export async function runDesktopSmoke(
     await js(`document.querySelectorAll('.repo-group').length`),
     2,
     "workspaces group by repository",
+  );
+  // Step 4 of spec 0020: every row's reason from the store's summary, and
+  // Needs you for another workspace whose agent run failed.
+  const rowReason = (id: string) =>
+    js<string>(
+      `document.querySelector('[data-workspace-id="${id}"] .row-reason')?.textContent ?? ''`,
+    );
+  await until(
+    async () => (await rowReason(parallel.id)) === "No task yet",
+    "a new workspace's reason line",
+  );
+  assert.match(
+    await rowReason(local.id),
+    /^[0-9a-f]{7} recorded · not tested$|^Claude Code cancelled$|^Checks (passed|failed) on [0-9a-f]{7}$/,
+  );
+  await send("Fail this turn", parallel.id);
+  await until(
+    async () =>
+      (await call<Page<RunView>>("listRuns", [parallel.id])).items[0]
+        ?.status === "failed",
+    "the failing turn ends failed",
+  );
+  await js(
+    `document.querySelector('[data-workspace-id="${local.id}"]').click()`,
+  );
+  await until(
+    () => js(`!document.querySelector('#card-needs').hidden`),
+    "Needs you lists the failed workspace",
+  );
+  assert.equal(
+    await js(
+      `document.querySelector('#card-needs-head').getAttribute('aria-label')`,
+    ),
+    `Needs you: 1 workspace needs you, ${parallel.local!.branch}`,
+  );
+  assert.equal(await rowReason(parallel.id), "Claude Code failed");
+  assert.equal(
+    await js(
+      `document.querySelector('[data-workspace-id="${parallel.id}"] .row-glyph').getAttribute('aria-label')`,
+    ),
+    "Needs you",
+  );
+  await capture("needs-you");
+  await js(`document.querySelector('#card-needs-head').click()`);
+  await js(`document.querySelector('#card-needs-body .needs-row').click()`);
+  await until(
+    () =>
+      js(
+        `document.querySelector('#workspace-branch').textContent === ${JSON.stringify(parallel.local!.branch)}`,
+      ),
+    "Needs you opens the workspace",
   );
   await capture("parallel");
   const screenshot = shots;

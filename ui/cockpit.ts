@@ -1,8 +1,12 @@
-// The card column (spec 0020, "Cards"): Changes, Evidence and Pull request,
-// in that order, each folded to one line from a record Argent holds. The
+// The card column (spec 0020, "Cards"): Roadmap, Changes, Evidence and Pull
+// request, in that order, each folded to one line from a record Argent holds. The
 // layout stays still; only text and tone change, at the moments Argent
 // records or reads something new. No card shows anything the agent wrote.
-import type { PublicationStatus } from "../src/desktop/contracts.js";
+import type {
+  PublicationStatus,
+  RoadmapCandidates,
+  RoadmapReading,
+} from "../src/desktop/contracts.js";
 import type { WorktreeEvidence } from "../src/domain.js";
 import { actions, api } from "./actions.js";
 import {
@@ -27,6 +31,7 @@ import {
 } from "./cards.js";
 import { openCandidateReview } from "./candidate.js";
 import {
+  changedFile,
   changeFileButton,
   changesDocked,
   changesView,
@@ -34,18 +39,55 @@ import {
   retryChanges,
 } from "./changes.js";
 import { checkReading, openChecks } from "./checks.js";
+import {
+  branchText,
+  inline,
+  nowAndNext,
+  outOfOrder,
+  roadmapView,
+  type BranchSide,
+  type ComparedItem,
+  type RoadmapView,
+} from "./roadmap.js";
+import { needingYou, type Attention } from "./attention.js";
+import {
+  checkLine,
+  nextStep,
+  publicationLine,
+  type NextStep,
+} from "./progress.js";
+import type { Workspace } from "../src/domain.js";
 import { byId, h, icon, setAttr, setClass, setText, show } from "./dom.js";
 import { hallmarkArt } from "./hallmark.js";
-import { clock, duration, isLocal, isWorking, readableError } from "./model.js";
+import {
+  clock,
+  displayText,
+  duration,
+  isLocal,
+  isWorking,
+  plural,
+  readableError,
+} from "./model.js";
 import { openPublicationStatus } from "./publication.js";
 import { currentWorkspace, state, turnRecord } from "./state.js";
 
-type CardKey = "changes" | "evidence" | "publication";
-const CARDS: readonly CardKey[] = ["changes", "evidence", "publication"];
+type CardKey = "roadmap" | "changes" | "evidence" | "publication" | "needs";
+const CARDS: readonly CardKey[] = [
+  "roadmap",
+  "changes",
+  "evidence",
+  "publication",
+  "needs",
+];
+/** The cards that fold into the strip above the docked diff. */
+type StripKey = Exclude<CardKey, "roadmap" | "changes">;
+const STRIP: readonly StripKey[] = ["evidence", "publication", "needs"];
 const TITLES: Record<CardKey, string> = {
+  roadmap: "Roadmap",
   changes: "Changes",
   evidence: "Evidence",
   publication: "Pull request",
+  needs: "Needs you",
 };
 
 /** Expanded cards stay expanded across workspace switches for the window's life. */
@@ -66,6 +108,19 @@ const commits = new Map<string, Head>();
 let receiptFor = "";
 let receiptTurns = "";
 let receiptVersion = 0;
+
+/** Roadmap readings, read once per workspace and window (spec 0020, "Reading it"). */
+const roadmaps = new Map<string, RoadmapReading>();
+const roadmapErrors = new Map<string, string>();
+const roadmapAsked = new Set<string>();
+/** The newest request per workspace: an older reply is dropped. */
+const roadmapVersions = new Map<string, number>();
+/** The listing Choose… shows, while its dialog is open. */
+let listing: {
+  workspaceId: string;
+  value?: RoadmapCandidates;
+  error?: string;
+} | null = null;
 
 /** Check results this window has already seen struck. */
 const struckSeen = new Set<string>();
@@ -195,6 +250,225 @@ async function readReceipt(id: string): Promise<void> {
   actions.render();
 }
 
+/**
+ * Whether the base commit's commands are approved, for the next step: read
+ * once when a turn ends, from the configuration at the base commit and the
+ * stored approval, never the worktree.
+ */
+let approvalVersion = 0;
+async function readApproval(id: string): Promise<void> {
+  const version = ++approvalVersion;
+  try {
+    const shown = await api().commandConfiguration(id);
+    if (version !== approvalVersion || shown.workspaceId !== id) return;
+    if (shown.configuration) state.approvals.set(id, !!shown.approval);
+    else state.approvals.delete(id);
+  } catch {
+    if (version === approvalVersion) state.approvals.delete(id);
+  }
+  actions.render();
+}
+
+/* ---------- Roadmap: read at the base, once per workspace and window ---------- */
+
+async function readRoadmap(
+  id: string,
+  read: () => Promise<RoadmapReading>,
+): Promise<boolean> {
+  if (!state.connected) return false;
+  const version = (roadmapVersions.get(id) ?? 0) + 1;
+  roadmapVersions.set(id, version);
+  const latest = () => roadmapVersions.get(id) === version;
+  roadmapErrors.delete(id);
+  actions.render();
+  try {
+    const reading = await read();
+    if (!latest()) return false;
+    if (reading.workspaceId !== id)
+      throw new Error("The roadmap reading named another workspace.");
+    roadmaps.set(id, reading);
+    roadmapErrors.delete(id);
+    return true;
+  } catch (error) {
+    if (latest()) roadmapErrors.set(id, readableError(error));
+    return false;
+  } finally {
+    if (latest()) actions.render();
+  }
+}
+
+/** When the workspace opens; then only after a choice and on Retry. */
+function roadmapMoments(): void {
+  const workspace = currentWorkspace();
+  const id = state.selectedWorkspace;
+  if (
+    !state.connected ||
+    !isLocal(workspace) ||
+    workspace!.archiveStatus ||
+    roadmapAsked.has(id)
+  )
+    return;
+  roadmapAsked.add(id);
+  void readRoadmap(id, () => api().roadmap(id));
+}
+
+function retryRoadmap(): void {
+  const id = state.selectedWorkspace;
+  directNext = true;
+  void readRoadmap(id, () => api().roadmap(id));
+}
+
+function followRoadmap(path: string): Promise<boolean> {
+  const id = state.selectedWorkspace;
+  directNext = true;
+  return readRoadmap(id, () => api().chooseRoadmap(id, path));
+}
+
+/** The roadmap file in the latest changes reading of the workspace in view. */
+function roadmapBranch(path: string | undefined): BranchSide | null {
+  if (!path) return null;
+  const found = changedFile(state.selectedWorkspace, path);
+  if (!found) return null;
+  const { change, at } = found;
+  return {
+    status: change.status,
+    text:
+      change.status === "deleted" || change.binary
+        ? null
+        : branchText(change.diff),
+    at,
+  };
+}
+
+/**
+ * The card's view, parsed again only when its inputs change: the poll
+ * re-renders every second, and a file can be 256 KiB.
+ */
+let roadmapMemo: { key: unknown[]; view: RoadmapView } | null = null;
+function currentRoadmap(): RoadmapView {
+  const id = state.selectedWorkspace;
+  const reading = roadmaps.get(id);
+  const input = {
+    archived: !!currentWorkspace()?.archiveStatus,
+    reading,
+    error: roadmapErrors.get(id) ?? "",
+    branch: roadmapBranch(reading?.choice?.path),
+  };
+  const key = [
+    input.archived,
+    reading,
+    input.error,
+    input.branch?.status,
+    input.branch?.text,
+    input.branch?.at,
+  ];
+  if (
+    roadmapMemo &&
+    roadmapMemo.key.length === key.length &&
+    roadmapMemo.key.every((value, index) => value === key[index])
+  )
+    return roadmapMemo.view;
+  const view = roadmapView(input);
+  roadmapMemo = { key, view };
+  return view;
+}
+
+/* ---------- Choose…: the files at the base commit ---------- */
+
+const roadmapDialog = () => byId<HTMLDialogElement>("roadmap-dialog");
+
+function renderListing(): void {
+  const list = byId("roadmap-list");
+  const note = byId("roadmap-dialog-note");
+  if (!listing) return;
+  if (listing.error) {
+    note.textContent = listing.error;
+    list.replaceChildren();
+    return;
+  }
+  const value = listing.value;
+  if (!value) {
+    note.textContent = "Reading the files at the base commit…";
+    list.replaceChildren();
+    return;
+  }
+  note.replaceChildren(
+    value.entries.length
+      ? `${plural(value.entries.length, "text file")} tracked at base `
+      : "No Markdown or text file of 256 KiB or less is tracked at base ",
+    h("code", {
+      class: "commit",
+      text: shortCommit(value.baseSha),
+      title: value.baseSha,
+    }),
+    value.truncated
+      ? ". Only the first 500 are listed, root first."
+      : ". Argent shows the file you choose as written and checks nothing in it.",
+  );
+  const chosen = roadmaps.get(value.workspaceId)?.choice?.path;
+  list.replaceChildren(
+    ...value.entries.map((entry) =>
+      h(
+        "li",
+        {},
+        h(
+          "button",
+          {
+            class: `roadmap-entry${entry.path === chosen ? " is-chosen" : ""}`,
+            attrs: {
+              type: "button",
+              "aria-current": entry.path === chosen ? "true" : undefined,
+            },
+            on: {
+              click: () => void chooseEntry(value.workspaceId, entry.path),
+            },
+          },
+          h("span", { class: "file-name", text: displayText(entry.path) }),
+          h("span", {
+            class: "roadmap-size",
+            text:
+              entry.size < 1024
+                ? `${entry.size} B`
+                : `${Math.ceil(entry.size / 1024)} KiB`,
+          }),
+        ),
+      ),
+    ),
+  );
+}
+
+async function chooseEntry(id: string, path: string): Promise<void> {
+  if (id !== state.selectedWorkspace) return;
+  if (await followRoadmap(path)) {
+    listing = null;
+    if (roadmapDialog().open) roadmapDialog().close();
+  } else if (listing) {
+    listing.error = roadmapErrors.get(id) ?? "The file could not be chosen.";
+    roadmapErrors.delete(id);
+    renderListing();
+    actions.render();
+  }
+}
+
+function openChooser(): void {
+  const id = state.selectedWorkspace;
+  if (!state.connected) return;
+  listing = { workspaceId: id };
+  renderListing();
+  if (!roadmapDialog().open) roadmapDialog().showModal();
+  void (async () => {
+    try {
+      const value = await api().roadmapCandidates(id);
+      if (listing?.workspaceId !== id) return;
+      listing.value = value;
+    } catch (error) {
+      if (listing?.workspaceId !== id) return;
+      listing.error = readableError(error);
+    }
+    renderListing();
+  })();
+}
+
 /** When the workspace opens, after reconnecting and when an agent turn ends. */
 function receiptMoments(): void {
   const workspace = currentWorkspace();
@@ -214,7 +488,10 @@ function receiptMoments(): void {
   if (turns === receiptTurns) return;
   const before = receiptTurns;
   receiptTurns = turns;
-  if (before !== "" && turns !== "working") void readReceipt(key);
+  if (before !== "" && turns !== "working") {
+    void readReceipt(key);
+    if (before === "working") void readApproval(key);
+  }
 }
 
 /* ---------- Drawing ---------- */
@@ -244,8 +521,29 @@ function commitButton(sha: string): HTMLButtonElement {
   return button;
 }
 
-function nodes(id: string, parts: readonly Part[]): (Node | string)[] {
+/** The roadmap's progress track: a fine rule with one notch per item. */
+function trackNode(line: Line): HTMLElement[] {
+  const track = line.track;
+  if (!track?.notches) return [];
+  return [
+    h(
+      "span",
+      { class: "track", attrs: { "aria-hidden": "true" } },
+      ...track.notches.map((notch) =>
+        h("span", {
+          class: `notch notch-${notch.state}${notch.changed ? " notch-changed" : ""}`,
+        }),
+      ),
+    ),
+  ];
+}
+
+function nodes(id: string, line: Line): (Node | string)[] {
   clocks.delete(id);
+  return [...trackNode(line), ...partNodes(id, line.parts)];
+}
+
+function partNodes(id: string, parts: readonly Part[]): (Node | string)[] {
   return parts.map((part) => {
     if (typeof part === "string") return part;
     if ("commit" in part)
@@ -254,6 +552,10 @@ function nodes(id: string, parts: readonly Part[]): (Node | string)[] {
         text: shortCommit(part.commit),
         title: part.commit,
       });
+    // Repository names and text: literal, with hidden characters made visible.
+    if ("file" in part)
+      return h("code", { class: "file-name", text: lineText([part]) });
+    if ("written" in part) return lineText([part]);
     const span = h("span", { class: "clock", text: part.clock });
     clocks.set(id, span);
     return span;
@@ -284,7 +586,7 @@ function paintGlance(id: string, line: Line, animate: boolean): void {
     queued.delete(id);
     setClass(target, "glance-out", false);
     setClass(target, "glance-in", false);
-    target.replaceChildren(...nodes(id, line.parts));
+    target.replaceChildren(...nodes(id, line));
     return;
   }
   const waiting = queued.has(id);
@@ -302,7 +604,7 @@ function settleGlance(id: string, event: Event): void {
     queued.delete(id);
     setClass(target, "glance-out", false);
     if (!line) return;
-    target.replaceChildren(...nodes(id, line.parts));
+    target.replaceChildren(...nodes(id, line));
     if (event.type === "animationend" && moving(target))
       setClass(target, "glance-in", true);
   } else if (name === "glance-in") setClass(target, "glance-in", false);
@@ -328,7 +630,7 @@ function paintTone(target: HTMLElement, line: Line, animate: boolean): void {
 }
 
 function cardName(key: CardKey, line: Line): string {
-  return `${TITLES[key]}: ${spoken(line.parts)}`;
+  return `${TITLES[key]}: ${spoken(line.parts, line.track)}`;
 }
 
 function paintCard(key: CardKey, line: Line, animate: boolean): void {
@@ -341,7 +643,7 @@ function paintCard(key: CardKey, line: Line, animate: boolean): void {
   setClass(card, "open", isOpen(key));
 }
 
-function paintStrip(key: "evidence" | "publication", line: Line): void {
+function paintStrip(key: StripKey, line: Line): void {
   const chip = byId(`strip-${key}`);
   paintTone(chip, line, false);
   paintGlance(`strip-${key}-text`, line, false);
@@ -385,6 +687,73 @@ function paintHallmark(input: EvidenceInput, line: Line): void {
   if (check !== undefined) observed = id;
 }
 
+/* ---------- Needs you ---------- */
+
+type Waiting = { workspace: Workspace; attention: Attention }[];
+
+/** "2 workspaces need you · fix/login-redirect": the first in order. */
+export function needsLine(waiting: Waiting): Line {
+  const first = waiting[0];
+  const count = waiting.length;
+  return {
+    parts: first
+      ? [
+          `${count} ${count === 1 ? "workspace needs" : "workspaces need"} you · `,
+          first.workspace.local?.branch ?? "",
+        ]
+      : [],
+    tone: "attention",
+  };
+}
+
+const needsSpoken = (count: number): string =>
+  `${count} ${count === 1 ? "workspace needs" : "workspaces need"} you`;
+
+/** Whether Needs you was present at the last render, for its announcement. */
+let needsShown = -1;
+
+function needsBody(waiting: Waiting): [string, HTMLElement[]] {
+  const signature = waiting
+    .map(
+      ({ workspace, attention }) =>
+        `${workspace.id}|${lineText(attention.reason)}`,
+    )
+    .join("\n");
+  const list = h("ul", {
+    class: "needs-list",
+    attrs: { "aria-label": "Workspaces that need you" },
+  });
+  for (const { workspace, attention } of waiting) {
+    const branch = workspace.local?.branch ?? "";
+    const reason = lineText(attention.reason);
+    list.append(
+      h(
+        "li",
+        {},
+        h(
+          "button",
+          {
+            class: "needs-row",
+            attrs: { type: "button", "aria-label": `${branch}: ${reason}` },
+            on: { click: () => actions.selectWorkspace(workspace.id) },
+          },
+          h("span", {
+            class: "row-glyph attention",
+            attrs: { "aria-hidden": "true" },
+          }),
+          h(
+            "span",
+            { class: "row-text" },
+            h("span", { class: "row-label", text: branch }),
+            h("span", { class: "row-reason", text: reason }),
+          ),
+        ),
+      ),
+    );
+  }
+  return [signature, [list]];
+}
+
 /* ---------- Expanded bodies ---------- */
 
 function fact(term: string, ...value: (Node | string)[]): HTMLElement {
@@ -404,6 +773,268 @@ function actionButton(
 }
 function note(text: string): HTMLElement {
   return h("p", { class: "card-note", text });
+}
+
+/** Item and heading text as written: code spans in the code face, nothing else interpreted. */
+function writtenNodes(text: string): (Node | string)[] {
+  return inline(text).map((segment) =>
+    "code" in segment
+      ? h("code", { class: "inline-code", text: displayText(segment.code) })
+      : displayText(segment.text),
+  );
+}
+
+const BRANCH_NOTES: Record<ComparedItem["status"], string> = {
+  same: "",
+  checked: "Checked on this branch, not at base",
+  unchecked: "Unchecked on this branch, checked at base",
+  added: "Added on this branch, not at base",
+  reworded: "Reworded on this branch",
+  removed: "Removed on this branch, still at base",
+};
+
+function roadmapItem(
+  view: RoadmapView,
+  entry: ComparedItem,
+  tag: string,
+  order: boolean,
+): HTMLElement {
+  // The base is the baseline; an item only on this branch shows its state there.
+  const item = (view.source === "base" ? entry.base : null) ?? entry.branch!;
+  const note = BRANCH_NOTES[entry.status];
+  const baseSha = view.baseSha ?? "";
+  const changed =
+    view.source === "base" && entry.status !== "same"
+      ? [
+          h(
+            "span",
+            { class: "roadmap-branch" },
+            `${note} `,
+            ...(entry.status === "removed" || entry.status === "reworded"
+              ? []
+              : [commitButton(baseSha)]),
+            ...(entry.status === "reworded" && entry.base
+              ? [" · was ", ...writtenNodes(entry.base.text)]
+              : []),
+            " ",
+            actionButton("See the change", () => openChangesAt(view.path!)),
+          ),
+        ]
+      : [];
+  return h(
+    "li",
+    {
+      class: `roadmap-item level-${item.level}${item.checked ? " is-checked" : ""}${entry.status === "removed" ? " is-removed" : ""}`,
+    },
+    h("span", {
+      class: "roadmap-box",
+      attrs: {
+        role: "img",
+        "aria-label": item.checked ? "Checked" : "Not checked",
+      },
+    }),
+    h(
+      "span",
+      { class: "roadmap-text" },
+      ...writtenNodes(item.text),
+      ...(tag ? [h("span", { class: "roadmap-tag", text: tag })] : []),
+      ...(order
+        ? [
+            h("span", {
+              class: "roadmap-tag subtle",
+              text: "checked out of order",
+            }),
+          ]
+        : []),
+    ),
+    ...changed,
+  );
+}
+
+let roadmapBodyMemo: {
+  view: RoadmapView;
+  connected: boolean;
+  archived: boolean;
+  body: [string, HTMLElement[]];
+} | null = null;
+let roadmapBodies = 0;
+/** The expanded card, built again only when the view or connection changes. */
+function roadmapBody(view: RoadmapView): [string, HTMLElement[]] {
+  const archived = !!currentWorkspace()?.archiveStatus;
+  if (
+    roadmapBodyMemo?.view === view &&
+    roadmapBodyMemo.connected === state.connected &&
+    roadmapBodyMemo.archived === archived
+  )
+    return roadmapBodyMemo.body;
+  const body = buildRoadmapBody(view, `${++roadmapBodies}`);
+  roadmapBodyMemo = { view, connected: state.connected, archived, body };
+  return body;
+}
+
+function buildRoadmapBody(
+  view: RoadmapView,
+  signature: string,
+): [string, HTMLElement[]] {
+  const id = state.selectedWorkspace;
+  const reading = roadmaps.get(id);
+  const footer = (): HTMLElement =>
+    h(
+      "div",
+      { class: "card-actions" },
+      actionButton("Change file…", openChooser, !state.connected),
+    );
+  if (currentWorkspace()?.archiveStatus)
+    return [
+      signature,
+      [note("Archiving removed the worktree. The roadmap is not read.")],
+    ];
+  if (view.line.retry)
+    return [
+      signature,
+      [
+        h(
+          "p",
+          { class: "card-note card-refused" },
+          ...partNodes("", view.line.parts),
+        ),
+        h(
+          "div",
+          { class: "card-actions" },
+          actionButton("Retry", retryRoadmap, !state.connected),
+          ...(view.path
+            ? [actionButton("Change file…", openChooser, !state.connected)]
+            : []),
+        ),
+      ],
+    ];
+  if (!reading) return [signature, [note("Reading the roadmap…")]];
+  if (!reading.choice) {
+    const suggestion = reading.suggestion;
+    return [
+      signature,
+      [
+        suggestion
+          ? h(
+              "p",
+              { class: "card-note" },
+              h("code", { class: "file-name", text: suggestion }),
+              " is at the root of base ",
+              commitButton(reading.baseSha),
+              ". Argent shows a file you follow as written and checks nothing in it.",
+            )
+          : note(
+              "Choose a Markdown or text file in this repository. Argent shows it as written and checks nothing in it.",
+            ),
+        h(
+          "div",
+          { class: "card-actions" },
+          ...(suggestion
+            ? [
+                actionButton(
+                  `Follow ${suggestion}`,
+                  () => void followRoadmap(suggestion),
+                  !state.connected,
+                ),
+              ]
+            : []),
+          actionButton("Choose…", openChooser, !state.connected),
+        ),
+      ],
+    ];
+  }
+  const path = view.path!;
+  const content: HTMLElement[] = [];
+  const parsed = view.parsed;
+  if (parsed?.kind === "items") {
+    const shown = parsed.items;
+    const { now, next } = nowAndNext(shown);
+    const list = h("ol", {
+      class: "roadmap-list",
+      attrs: { "aria-label": `Items in ${displayText(path)}` },
+    });
+    // Headings come from the version shown; an item only on this branch
+    // stays under the base heading it follows.
+    let heading = -1;
+    for (const entry of view.items) {
+      const item =
+        (view.source === "base" ? entry.base : null) ?? entry.branch!;
+      const index = shown.indexOf(item);
+      const under = index >= 0 ? item.heading : -1;
+      if (under >= 0 && under !== heading && view.headings[under]!.text) {
+        heading = under;
+        list.append(
+          h(
+            "li",
+            { class: "roadmap-heading" },
+            ...writtenNodes(view.headings[under]!.text),
+          ),
+        );
+      }
+      list.append(
+        roadmapItem(
+          view,
+          entry,
+          index >= 0 && index === now
+            ? "now"
+            : index >= 0 && index === next
+              ? "next"
+              : "",
+          index >= 0 && outOfOrder(shown, index),
+        ),
+      );
+    }
+    content.push(list);
+  } else if (parsed?.kind === "sections")
+    content.push(
+      h(
+        "ol",
+        {
+          class: "roadmap-list",
+          attrs: { "aria-label": `Sections in ${displayText(path)}` },
+        },
+        ...parsed.sections.map((section) =>
+          h("li", { class: "roadmap-heading" }, ...writtenNodes(section.text)),
+        ),
+      ),
+    );
+  if (view.branchNote)
+    content.push(
+      h(
+        "p",
+        { class: "card-note" },
+        view.branchNote === "deleted"
+          ? "Deleted on this branch, still at base. "
+          : "This branch's version could not be compared. ",
+        actionButton("See the change", () => openChangesAt(path)),
+      ),
+    );
+  const fileCode = () =>
+    h("code", { class: "file-name", text: displayText(path) });
+  const branch = roadmapBranch(path);
+  content.push(
+    view.source === "branch"
+      ? h(
+          "p",
+          { class: "card-note" },
+          "As written in ",
+          fileCode(),
+          ` on this branch, from the changes read at ${clock(branch?.at ?? 0)}; not in base `,
+          commitButton(reading.baseSha),
+          ". Not checked by Argent.",
+        )
+      : h(
+          "p",
+          { class: "card-note" },
+          "As written in ",
+          fileCode(),
+          " at ",
+          commitButton(reading.baseSha),
+          ", not checked by Argent",
+        ),
+    footer(),
+  );
+  return [signature, content];
 }
 
 function changesBody(line: Line): [string, HTMLElement[]] {
@@ -723,7 +1354,7 @@ function setPopped(value: boolean, focus = true): void {
   popped = value;
   directNext = true;
   actions.render();
-  if (value) byId("card-changes-head").focus();
+  if (value) byId("card-roadmap-head").focus();
   else if (focus) byId("cockpit-chip").focus();
 }
 
@@ -786,6 +1417,7 @@ export function renderCockpit(): void {
     return;
   }
   receiptMoments();
+  roadmapMoments();
   const switched = shownFor !== state.selectedWorkspace;
   if (switched) {
     shownFor = state.selectedWorkspace;
@@ -823,6 +1455,7 @@ export function renderCockpit(): void {
     head,
     baseSha: workspace!.local!.baseSha,
   });
+  const roadmap = currentRoadmap();
   const input = evidenceInput(head);
   const evidence = evidenceLine(input);
   const receipt = receipts.get(state.selectedWorkspace);
@@ -832,25 +1465,57 @@ export function renderCockpit(): void {
     head,
   });
 
+  const waiting = needingYou(
+    state.workspaces,
+    state.summaries,
+    state.selectedWorkspace,
+    Date.now(),
+  );
+  const needs = needsLine(waiting);
+  const present = waiting.length > 0;
+  if (!present) {
+    expanded.delete("needs");
+    if (overlay === "needs") overlay = "";
+  }
+
+  paintCard("roadmap", roadmap.line, animate);
   paintCard("changes", changes, animate);
   paintCard("evidence", evidence, animate);
   paintCard("publication", publication, animate);
+  show("card-needs", present);
+  show("strip-needs", present);
+  if (present) {
+    paintCard("needs", needs, animate);
+    paintStrip("needs", needs);
+  }
   paintHallmark(input, evidence);
   paintStrip("evidence", evidence);
   paintStrip("publication", publication);
+  // Only the arrival of Needs you is announced, politely; a switch between
+  // workspaces or the first render of the window is not an arrival.
+  const count = waiting.length;
+  if (needsShown === 0 && count > 0 && !switched)
+    setText("needs-announcer", needsSpoken(count));
+  else if (count === 0) setText("needs-announcer", "");
+  needsShown = count;
 
   const chip = chipLine(input);
   paintTone(byId("cockpit-chip"), chip, false);
   paintGlance("cockpit-chip-text", chip, animate);
+  // " · 2": the full wording stays in the chip's accessible name.
+  setText("cockpit-chip-needs", present ? ` · ${count}` : "");
+  show("cockpit-chip-needs", present);
   setAttr(
     byId("cockpit-chip"),
     "aria-label",
-    `${cardName("evidence", evidence)}. ${popped ? "Hide" : "Show"} the cards.`,
+    `${cardName("evidence", evidence)}${present ? `. ${needsSpoken(count)}` : ""}. ${popped ? "Hide" : "Show"} the cards.`,
   );
 
+  paintBody("roadmap", roadmapBody(roadmap), direct);
   paintBody("changes", changesBody(changes), direct);
   paintBody("evidence", evidenceBody(input, evidence), direct);
   paintBody("publication", publicationBody(receipt, head, publication), direct);
+  paintBody("needs", needsBody(waiting), direct);
   renderDetails(head);
 }
 
@@ -859,7 +1524,7 @@ export function wireCockpit(): void {
     byId(`card-${key}-head`).addEventListener("click", () => toggle(key));
     wireGlance(`card-${key}-glance`);
   }
-  for (const key of ["evidence", "publication"] as const) {
+  for (const key of STRIP) {
     byId(`strip-${key}`).addEventListener("click", () =>
       setOverlay(overlay === key ? "" : key),
     );
@@ -907,6 +1572,9 @@ export function wireCockpit(): void {
       if (popped && !narrow()) popped = false;
       actions.render();
     });
+  roadmapDialog().addEventListener("close", () => {
+    listing = null;
+  });
   byId("details-copy-path").addEventListener("click", () => {
     const path = currentWorkspace()?.local?.worktreePath;
     if (path) copy(path, byId("details-copy-path"));
@@ -918,6 +1586,53 @@ export function wireCockpit(): void {
       String((event as ToggleEvent).newState === "open"),
     ),
   );
+}
+
+/**
+ * The records the conversation shows after its turns (spec 0020, "Progress
+ * lines" and "The next step"): the latest check and receipt, each with the
+ * commit it names, and the next step. Built from the same readings as the
+ * cards, so the conversation and the cards never disagree.
+ */
+export function conversationRecords(): {
+  check: { line: Line; sha: string } | null;
+  publication: { line: Line; sha: string } | null;
+  next: NextStep | null;
+} {
+  const workspace = currentWorkspace();
+  if (!isLocal(workspace) || state.runsLoaded !== state.selectedWorkspace)
+    return { check: null, publication: null, next: null };
+  const { head } = heads();
+  const input = evidenceInput(head);
+  const evidence = evidenceLine(input);
+  const receipt = receipts.get(state.selectedWorkspace);
+  const turn = turnEvidence();
+  const now = Date.now();
+  return {
+    check: input.check
+      ? {
+          line: checkLine(input.check, evidence.tone, now),
+          sha: input.check.headSha,
+        }
+      : null,
+    publication: receipt
+      ? { line: publicationLine(receipt), sha: receipt.headSha }
+      : null,
+    next: nextStep({
+      workspace: workspace!,
+      runs: state.runs,
+      turn: turn
+        ? {
+            headSha: turn.evidence.headSha,
+            files: turn.evidence.changedFiles,
+          }
+        : null,
+      head: head?.sha ?? null,
+      check: input.check,
+      receipt,
+      approved: state.approvals.get(state.selectedWorkspace),
+    }),
+  };
 }
 
 /** A commit made through Argent's Commit dialog in this window. */

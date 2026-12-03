@@ -50,6 +50,7 @@ import {
 import { startTexture } from "./texture.js";
 import {
   renderTranscript,
+  wireNextStep,
   rememberScroll,
   resetTranscript,
   visibleRuns,
@@ -63,6 +64,7 @@ let epoch = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let resolving = "";
 let archiving = "";
+let notificationWorkspace = "";
 
 restore();
 const texture = startTexture();
@@ -248,6 +250,7 @@ function render(): void {
 }
 
 function selectWorkspace(id: string): void {
+  notificationWorkspace = "";
   if (state.selectedWorkspace === id) return;
   epoch++;
   rememberScroll();
@@ -259,6 +262,15 @@ function selectWorkspace(id: string): void {
   resetTranscript();
   render();
   void refresh();
+}
+
+// Do not retarget a confirmation or a request that is still in flight.
+function canOpenNotification(): boolean {
+  return (
+    !state.mutationBusy &&
+    !state.sending &&
+    !document.querySelector("dialog[open], :popover-open")
+  );
 }
 
 async function refresh(): Promise<void> {
@@ -284,6 +296,26 @@ async function refresh(): Promise<void> {
     if (version !== epoch) return;
     state.workspaces = merge(state.workspaces, page.items);
     if (!state.workspacePaging) state.workspaceCursor = page.nextCursor;
+    await readSummaries(version);
+    if (version !== epoch) return;
+    if (notificationWorkspace && canOpenNotification()) {
+      const id = notificationWorkspace;
+      if (!state.workspaces.some((workspace) => workspace.id === id)) {
+        try {
+          const workspace = await api().getWorkspace(id);
+          if (version !== epoch || notificationWorkspace !== id) return;
+          state.workspaces = merge(state.workspaces, [workspace]);
+        } catch (error) {
+          if (version !== epoch || notificationWorkspace !== id) return;
+          notificationWorkspace = "";
+          showError(error);
+        }
+      }
+      if (notificationWorkspace === id && canOpenNotification()) {
+        selectWorkspace(id);
+        if (version !== epoch) return;
+      }
+    }
     const workspaceId = state.selectedWorkspace || state.pending?.workspaceId;
     if (workspaceId && !page.items.some((item) => item.id === workspaceId)) {
       try {
@@ -398,6 +430,25 @@ async function refresh(): Promise<void> {
   }
 }
 
+/**
+ * The summary of every listed local workspace, for the sidebar's reasons and
+ * Needs you. A failed reading keeps the last summaries and adds no error:
+ * the reasons say only what was read, and the poll tries again.
+ */
+async function readSummaries(version: number): Promise<void> {
+  const ids = state.workspaces
+    .filter((workspace) => isLocal(workspace))
+    .slice(0, 100)
+    .map((workspace) => workspace.id);
+  try {
+    const items = ids.length ? await api().workspaceSummaries(ids) : [];
+    if (version !== epoch) return;
+    state.summaries = new Map(items.map((item) => [item.workspaceId, item]));
+  } catch {
+    // Kept as read; the next poll reads again.
+  }
+}
+
 async function mutate(action: () => Promise<void>): Promise<void> {
   if (state.mutationBusy) return;
   state.mutationBusy = true;
@@ -444,6 +495,11 @@ async function chooseRepository(sendDraft: boolean): Promise<void> {
     const workspace = await api().createLocalWorkspace();
     if (!workspace) return;
     createdId = workspace.id;
+    const choice = state.choices.get("");
+    if (fromWelcome && choice) {
+      state.choices.set(workspace.id, choice);
+      state.choices.delete("");
+    }
     openCreatedWorkspace(workspace, draft);
   });
   if (sendDraft && createdId && state.selectedWorkspace === createdId)
@@ -524,8 +580,13 @@ wireCommands();
 wireCandidate();
 wirePublication();
 wireComposer();
+window.argent?.onAttention?.((id) => {
+  notificationWorkspace = id;
+  void refresh();
+});
 wirePalette();
 wireCockpit();
+wireNextStep();
 
 welcomeInput().addEventListener("input", renderWelcomeActions);
 byId("welcome-form").addEventListener("submit", (event) => {

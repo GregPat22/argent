@@ -19,7 +19,13 @@ import { createLocalWorkspace } from "./local-worktree.js";
 import { commitStagedChanges, reviewStagedCommit } from "./local-commit.js";
 import { archiveLocalWorkspace } from "./local-archive.js";
 import { checkId } from "./local-checks.js";
+import { SUMMARY_LIMIT, summarizeWorkspace } from "./workspace-summary.js";
 import { inspectWorkspaceChanges } from "./workspace-changes.js";
+import {
+  chooseRoadmap,
+  listRoadmapCandidates,
+  readRoadmap,
+} from "./roadmap-file.js";
 import type {
   CandidateReviewView,
   CandidateConsentReceiptView,
@@ -397,6 +403,24 @@ export function makeServer(
         response.setHeader("Connection", "close");
         send(response, 202, { stopping: true });
         queueMicrotask(options.onStop);
+      } else if (method === "GET" && url.pathname === "/workspace-summaries") {
+        // Store reads only: no repository, no network, no check freshness.
+        const ids = url.searchParams.getAll("id");
+        if (
+          url.searchParams.size !== ids.length ||
+          ids.length > SUMMARY_LIMIT ||
+          new Set(ids).size !== ids.length
+        )
+          throw new DomainError(400, "Expected up to 100 distinct id values");
+        send(response, 200, {
+          items: ids.map((id) =>
+            summarizeWorkspace(
+              store,
+              checkId(id),
+              options.localChecks ? options.localCommandOperatorId : undefined,
+            ),
+          ),
+        });
       } else if (method === "GET" && url.pathname === "/workspaces") {
         send(
           response,
@@ -590,6 +614,59 @@ export function makeServer(
       } else if (
         parts[0] === "workspaces" &&
         parts.length === 3 &&
+        (((parts[2] === "roadmap" || parts[2] === "roadmap-candidates") &&
+          method === "GET") ||
+          (parts[2] === "roadmap-choice" && method === "POST"))
+      ) {
+        // The roadmap card's reads: Git objects at the recorded base only,
+        // and a choice the service accepts only from its own listing.
+        if (!options.worktreeRoot)
+          throw new DomainError(
+            409,
+            "Local execution is not enabled in this service",
+          );
+        if (url.searchParams.size)
+          throw new DomainError(
+            400,
+            "Roadmap reads accept no query parameters",
+          );
+        const controller = new AbortController();
+        const abort = () =>
+          controller.abort(
+            new DomainError(408, "Roadmap request disconnected"),
+          );
+        response.once("close", abort);
+        try {
+          if (parts[2] === "roadmap-choice") {
+            const body = await readBody(request);
+            if (Object.keys(body).length !== 1 || !Object.hasOwn(body, "path"))
+              throw new DomainError(400, "Expected only path");
+            send(
+              response,
+              200,
+              await chooseRoadmap(
+                store,
+                options.worktreeRoot,
+                parts[1]!,
+                body.path,
+                Date.now,
+                controller.signal,
+              ),
+            );
+          } else
+            send(
+              response,
+              200,
+              await (
+                parts[2] === "roadmap" ? readRoadmap : listRoadmapCandidates
+              )(store, options.worktreeRoot, parts[1]!, controller.signal),
+            );
+        } finally {
+          response.off("close", abort);
+        }
+      } else if (
+        parts[0] === "workspaces" &&
+        parts.length === 3 &&
         parts[2] === "changes" &&
         method === "GET"
       ) {
@@ -718,6 +795,7 @@ export function makeServer(
               key,
               body.maxRuntimeMs,
               body.permissionMode,
+              body.claudeOptions,
             );
           const { real, previous } = inspect();
           if (previous) return send(response, 202, publicRun(previous));
@@ -746,6 +824,7 @@ export function makeServer(
               body.maxRuntimeMs,
               undefined,
               body.permissionMode,
+              body.claudeOptions,
             ),
           ),
         );

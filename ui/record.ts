@@ -124,6 +124,8 @@ export function recordCard(
     { class: "record-fields" },
     ...(worktree
       ? [
+          ...(run.model ? [field("Requested model", run.model)] : []),
+          ...(run.effort ? [field("Requested effort", run.effort)] : []),
           field("Branch", evidence.branch, true),
           field("Commit", evidence.headSha.slice(0, 12), true),
           field("Changed", plural(evidence.changedFiles, "file")),

@@ -347,6 +347,22 @@ motion. The final diff preserves production code, existing assertions, timeouts
 and worker count. Hosted checks remain required before integration; local passes
 do not reproduce or explain the original Chromium context-startup failure.
 
+### Batched visibility changes for the silver atom
+
+On 3 December 2026 at `f6b7af5`, one hosted website job observed identical
+canvas pixels after the atom scrolled into view. The other job passed. The log
+did not capture the intersection observer's entries. On unchanged main
+`94d74cc`, the two ordinary atom tests passed. Delivering the canvas's actual
+offscreen and onscreen entries together reproduced the still image: the
+observer acted on the first entry and never started drawing.
+
+The atom must follow the most recent visibility entry for its canvas. The
+browser test holds the initial offscreen entry until it can deliver both,
+checks that visible pixels change, then verifies that drawing stops offscreen.
+The separate live reduced-motion test also checks visible motion before changing
+the preference. Both motion assertions compare frames inside the page so a
+failure reports the missing motion without printing a PNG.
+
 ### Reveal geometry at three viewport widths
 
 On 23 November 2026 at `31a2e8a`, the hosted pull-request run timed out

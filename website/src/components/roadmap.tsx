@@ -30,7 +30,7 @@ const MILESTONES: { title: string; body: string; state: State }[] = [
   },
   {
     title: "Links, agents and rules",
-    body: "A list showing which workspaces need you as the first update, then the checked links experiment, then Codex and a model picker and further project rules, then Cursor and OpenCode through their official tools.",
+    body: "A list showing which workspaces need you as the first update, then the checked links experiment, then Codex and its model picker and further project rules, then Cursor and OpenCode through their official tools.",
     state: "next",
   },
   {
@@ -57,14 +57,18 @@ const TODAY = [
   "A report of recognised changes to tests, check configuration, npm scripts and dependencies before consent",
   "GitHub draft pull requests containing the reviewed checks and judging-changes report",
   "Cards beside the conversation for changes, checks and the draft pull request, built from Argent’s own records",
+  "A reason line for every workspace and a card listing the ones that need you, from the same records",
+  "A one-line record of each turn, check and draft in the conversation, and the next step after the latest turn",
+  "A roadmap card that shows a Markdown or text file you choose, as written at the workspace’s base commit, never checked by Argent",
   "Simulation-history export and read-only restore, from the command line",
 ];
 
 const NOT_YET = [
   "Export of real Claude Code history and Git changes",
-  "One list showing which workspaces need you and why (the first update after release; its cards for the open workspace are in the app)",
+  "The rest of review by exception, the first update after release: diff-line comments and notifications",
   "Checked links between workspaces (an experiment after that)",
-  "Codex and the model picker, then further project rules",
+  "Claude Code model and effort controls in the composer (in development)",
+  "Codex and its model picker, then further project rules",
   "Work that continues with your laptop closed, and the iPhone companion",
   "Signed downloads: today you build from source",
 ];

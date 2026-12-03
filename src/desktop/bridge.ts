@@ -40,6 +40,12 @@ import {
 
 import { validateWorkspaceChanges } from "./changes.js";
 import {
+  RoadmapOffers,
+  validateRoadmapCandidates,
+  validateRoadmapReading,
+} from "./roadmap.js";
+import { summaryIds, validateWorkspaceSummaries } from "./summaries.js";
+import {
   CANDIDATE_IDENTITY,
   WORKSPACE_ID,
   validateCommandApprovalReceipt,
@@ -181,6 +187,8 @@ function publicationResponse(
 export class DesktopClient {
   /** The last instance seen running this build; instance IDs never change build. */
   private verifiedInstance: string | null = null;
+  /** Roadmap paths this window was offered: the only ones it may choose. */
+  private readonly roadmapOffers = new RoadmapOffers();
 
   constructor(
     private readonly directory: string,
@@ -214,7 +222,7 @@ export class DesktopClient {
     if (
       typeof method !== "string" ||
       !Array.isArray(args) ||
-      args.length > 5 ||
+      args.length > (method === "createRun" ? 6 : 5) ||
       JSON.stringify(args).length > 20000
     ) {
       throw new DomainError(400, "Invalid desktop request");
@@ -274,6 +282,19 @@ export class DesktopClient {
         return null;
       case "listWorkspaces":
         return send(connection, `/workspaces${before(0)}`);
+      case "workspaceSummaries": {
+        if (args.length !== 1)
+          throw new DomainError(400, "Expected one list of workspaces");
+        const ids = summaryIds(args[0]);
+        if (!ids.length) return [];
+        const query = ids
+          .map((value) => `id=${encodeURIComponent(value)}`)
+          .join("&");
+        return validateWorkspaceSummaries(
+          await send(connection, `/workspace-summaries?${query}`),
+          ids,
+        );
+      }
       case "createWorkspace":
         return send(connection, "/workspaces", "POST", {
           repository: str(0, "repository", 250),
@@ -314,6 +335,55 @@ export class DesktopClient {
           20000,
         );
         return validateWorkspaceChanges(value, args[0]);
+      }
+      case "roadmap":
+      case "roadmapCandidates": {
+        if (args.length !== 1 || !uuid(args[0]))
+          throw new DomainError(400, "Expected one workspace identifier");
+        // The service reads Git under its own ten-second deadline.
+        const value = await send(
+          connection,
+          `/workspaces/${id()}/${method === "roadmap" ? "roadmap" : "roadmap-candidates"}`,
+          "GET",
+          undefined,
+          undefined,
+          20000,
+        );
+        if (method === "roadmapCandidates") {
+          const listing = validateRoadmapCandidates(value, args[0]);
+          this.roadmapOffers.listed(listing);
+          return listing;
+        }
+        const reading = validateRoadmapReading(value, args[0]);
+        this.roadmapOffers.read(reading);
+        return reading;
+      }
+      case "chooseRoadmap": {
+        // Only a path this window was offered for this workspace.
+        if (
+          args.length !== 2 ||
+          !uuid(args[0]) ||
+          !this.roadmapOffers.allows(args[0], args[1])
+        )
+          throw new DomainError(
+            400,
+            "Expected a workspace and a file its listing offered",
+          );
+        const value = await send(
+          connection,
+          `/workspaces/${id()}/roadmap-choice`,
+          "POST",
+          { path: args[1] },
+          undefined,
+          20000,
+        );
+        const reading = validateRoadmapReading(value, args[0]);
+        if (reading.choice?.path !== args[1])
+          throw new DomainError(
+            502,
+            "The service returned an invalid roadmap reading. Retry to read it again.",
+          );
+        return reading;
       }
       case "commandConfiguration": {
         if (args.length !== 1 || !uuid(args[0]))
@@ -617,6 +687,7 @@ export class DesktopClient {
             workspaceId: str(0, "workspaceId", 128),
             task: str(1, "task"),
             maxRuntimeMs: requireInteger(args[2], "maxRuntimeMs", 100, 7200000),
+            claudeOptions: args[5],
             permissionMode: args[4] === undefined ? "edits" : args[4],
           },
           str(3, "idempotency key", 128),

@@ -23,6 +23,18 @@ import {
   type Step,
 } from "./model.js";
 import { recordCard } from "./record.js";
+import {
+  lineKey,
+  lineText,
+  shortCommit,
+  type Line,
+  type Part,
+} from "./cards.js";
+import { openCandidateReview } from "./candidate.js";
+import { openChecks } from "./checks.js";
+import { conversationRecords } from "./cockpit.js";
+import { recordLine, runLine, type NextAction } from "./progress.js";
+import { openPublicationStatus } from "./publication.js";
 import { state, turnRecord } from "./state.js";
 
 /** Turns shown before "Show earlier messages". */
@@ -38,6 +50,9 @@ interface Rendered {
   eventControls: HTMLButtonElement[];
   /** A working turn's step list, extended in place as events arrive. */
   live?: { list: HTMLElement; count: number; key: string } | undefined;
+  /** The check and publication lines placed after this turn. */
+  tail: HTMLElement;
+  tailKey: string;
 }
 const rendered = new Map<string, Rendered>();
 let renderedWorkspace = "";
@@ -79,21 +94,71 @@ function stepRow(step: Step): HTMLElement {
   );
 }
 
-function statusText(run: RunView, lastAt: number): string {
+/**
+ * The turn's progress line (spec 0020, "Progress lines"): its state, its
+ * time from start to end, and for a real completed run the tool requests
+ * its CLI reported. A scripted demo keeps its plain state.
+ */
+function statusText(run: RunView): string {
   if (isWorking(run.status) && !state.connected)
     return `${statusLabels[run.status]} when last seen`;
-  if (isWorking(run.status))
-    return `${statusLabels[run.status]} · ${duration(Date.now() - run.createdAt)}`;
-  const took =
-    lastAt > run.createdAt ? ` in ${duration(lastAt - run.createdAt)}` : "";
-  return `${statusLabels[run.status]}${run.status === "completed" ? took : ""}`;
+  const events = turnRecord(run.id).events;
+  if (run.simulation) {
+    if (isWorking(run.status))
+      return `${statusLabels[run.status]} · ${duration(Date.now() - run.createdAt)}`;
+    const lastAt = turnFrom(events).lastAt;
+    const took =
+      lastAt > run.createdAt ? ` in ${duration(lastAt - run.createdAt)}` : "";
+    return `${statusLabels[run.status]}${run.status === "completed" ? took : ""}`;
+  }
+  return lineText(
+    runLine(run, events, turnFrom(events).reason, Date.now()).parts,
+  );
+}
+
+/** Text with each commit short, in the mono face, its full value titled. */
+function partNodes(parts: readonly Part[]): (HTMLElement | string)[] {
+  return parts.map((part) =>
+    typeof part === "string"
+      ? part
+      : "commit" in part
+        ? h("code", {
+            class: "commit",
+            text: shortCommit(part.commit),
+            title: part.commit,
+          })
+        : "clock" in part
+          ? part.clock
+          : lineText([part]),
+  );
+}
+
+/** A progress line: a tone dot and its text. */
+function progressElement(line: Line): HTMLElement {
+  return h(
+    "p",
+    { class: "progress-line", data: { tone: line.tone } },
+    h("span", { class: "tone-dot", attrs: { "aria-hidden": "true" } }),
+    h("span", { class: "progress-text" }, ...partNodes(line.parts)),
+  );
 }
 
 function end(run: RunView, reason: string): HTMLElement | null {
   const record = turnRecord(run.id);
   if (run.status === "completed") {
-    if (record.artifact)
-      return recordCard(run, record.artifact, state.struck.has(run.id));
+    if (record.artifact) {
+      const card = recordCard(run, record.artifact, state.struck.has(run.id));
+      const evidence = record.artifact.evidence;
+      if (run.simulation || evidence.kind !== "worktree-record") return card;
+      // The record line expands into Argent's hallmark record.
+      const line = recordLine(evidence.headSha, evidence.changedFiles);
+      return h(
+        "details",
+        { class: "record-disclosure" },
+        h("summary", {}, progressElement(line)),
+        card,
+      );
+    }
     return h("p", {
       class: "end",
       text: record.artifactError
@@ -238,7 +303,7 @@ function turnElement(run: RunView): Rendered {
   if (!run.simulation && run.permissionMode === "full")
     meta.append(h("span", { class: "tag tag-attention", text: "Full access" }));
   meta.append(h("span", { text: `${limitLabel(run.maxRuntimeMs)} limit` }));
-  const label = statusText(run, summary.lastAt);
+  const label = statusText(run);
   const status = h("span", { class: "status-text", text: label });
   // While working, a light band crosses a lit copy of the status, drawn from
   // its data attribute so the text exists once for assistive technology.
@@ -382,6 +447,8 @@ function turnElement(run: RunView): Rendered {
     ),
     reply,
   );
+  const tail = h("div", { class: "turn-tail" });
+  element.append(tail);
   return {
     signature: signature(run),
     element,
@@ -389,12 +456,14 @@ function turnElement(run: RunView): Rendered {
     light,
     eventControls,
     live: liveList,
+    tail,
+    tailKey: "",
   };
 }
 
 /** The elapsed time moves on; the text and its lit copy change together. */
 function updateStatus(run: RunView, item: Rendered): void {
-  const text = statusText(run, turnFrom(turnRecord(run.id).events).lastAt);
+  const text = statusText(run);
   assign(item.status, "textContent", text);
   if (item.light && item.light.dataset.label !== text)
     item.light.dataset.label = text;
@@ -481,6 +550,7 @@ export function renderTranscript(): void {
     }
     previous = item.element;
   }
+  paintRecords(runs);
   const hidden = state.runs.length - runs.length;
   show("show-earlier", hidden > 0);
   setText("show-earlier", `Show ${plural(hidden, "earlier message")}`);
@@ -499,6 +569,91 @@ export function renderTranscript(): void {
     void column.offsetWidth;
     setClass(column, "conversation-arrive", true);
   } else if (added || nearBottom) scroller.scrollTop = scroller.scrollHeight;
+}
+
+/**
+ * The latest check and receipt follow the turn whose recorded head they
+ * name, or the last turn; the next step follows the latest turn. Each is
+ * written only when it changes.
+ */
+function paintRecords(runs: readonly RunView[]): void {
+  const records = conversationRecords();
+  const target = (sha: string): string => {
+    for (const run of [...runs].reverse()) {
+      const evidence = turnRecord(run.id).artifact?.evidence;
+      if (evidence?.kind === "worktree-record" && evidence.headSha === sha)
+        return run.id;
+    }
+    return runs.at(-1)?.id ?? "";
+  };
+  const lines = new Map<string, Line[]>();
+  for (const item of [records.check, records.publication])
+    if (item) {
+      const id = target(item.sha);
+      lines.set(id, [...(lines.get(id) ?? []), item.line]);
+    }
+  for (const run of runs) {
+    const item = rendered.get(run.id);
+    if (!item) continue;
+    const list = lines.get(run.id) ?? [];
+    const key = list
+      .map((line) => `${lineKey(line)}|${lineText(line.parts)}`)
+      .join("\n");
+    if (item.tailKey === key) continue;
+    item.tailKey = key;
+    item.tail.replaceChildren(...list.map((line) => progressElement(line)));
+  }
+  // The next step is replaced, never appended, when the records change.
+  nextAction = records.next?.action ?? null;
+  show("next-step", !!records.next && runs.length > 0);
+  const text = byId("next-step-text");
+  const key = records.next
+    ? lineKey({ parts: records.next.parts, tone: "silver" })
+    : "";
+  if (text.dataset.key !== key) {
+    text.dataset.key = key;
+    text.replaceChildren(...partNodes(records.next?.parts ?? []));
+  }
+  const label = nextAction ? NEXT_LABELS[nextAction] : "";
+  setText("next-step-action", label);
+  show("next-step-action", !!label);
+  enable("next-step-action", state.connected && !state.mutationBusy);
+}
+
+/** The existing action each next step offers, by its kind. */
+const NEXT_LABELS: Record<NonNullable<NextAction>, string> = {
+  reconcile: "Check agent process group",
+  checks: "Open Checks",
+  publication: "Draft publication status",
+  commands: "Open Commands",
+  review: "Review this commit",
+};
+let nextAction: NextAction = null;
+
+export function wireNextStep(): void {
+  byId("next-step-action").addEventListener("click", () => {
+    switch (nextAction) {
+      case "reconcile": {
+        const run = state.runs.find(
+          (item) => item.status === "needs_attention",
+        );
+        if (run) actions.reconcileAgent(run.id);
+        break;
+      }
+      case "checks":
+        openChecks();
+        break;
+      case "publication":
+        void openPublicationStatus();
+        break;
+      case "commands":
+        byId("workspace-commands").click();
+        break;
+      case "review":
+        openCandidateReview();
+        break;
+    }
+  });
 }
 
 export function resetTranscript(): void {

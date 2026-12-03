@@ -88,8 +88,8 @@ human-controlled draft pull request. Its first update is review by exception:
 one list that says which workspaces need a person and why. Checked links
 between workspaces follow, as an experiment: Argent warns
 when two linked workspaces changed the same paths and runs the approved tests
-on a trial merge of their exact commits. Codex and a per-run model picker
-follow. More kinds of project rule come after the release.
+on a trial merge of their exact commits. Claude Code model and effort choices in the composer are in development.
+Codex and its per-run model picker follow checked links. More kinds of project rule come after the release.
 
 A remote host the developer owns, and after it an optional managed cloud, then
 add disconnect and reconnect on the same engine. The personal release adds a

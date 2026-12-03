@@ -1,9 +1,7 @@
 import { createHash } from "node:crypto";
-import { lstat, realpath } from "node:fs/promises";
-import { isAbsolute, join, resolve } from "node:path";
-import { DomainError, UncertainExecutionError } from "./domain.js";
+import { DomainError } from "./domain.js";
 import { jsonObject, object as isJsonObject } from "./judging-content.js";
-import { git } from "./git.js";
+import { readAtBase, type DirectoryIdentity } from "./base-commit.js";
 import type { Store } from "./store.js";
 
 export const COMMAND_CONFIG_PATH = "argent.json";
@@ -50,12 +48,6 @@ type SuggestedDescriptor = Readonly<{
 }>;
 export type LocalCommandConfigDescriptor = FileDescriptor | SuggestedDescriptor;
 
-interface DirectoryIdentity {
-  path: string;
-  device: string;
-  inode: string;
-}
-const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const invalid = () =>
   new DomainError(409, "Invalid local command configuration");
@@ -284,18 +276,6 @@ export function sameCommandApproval(
   );
 }
 
-async function directoryIdentity(path: string): Promise<DirectoryIdentity> {
-  if (
-    !isAbsolute(path) ||
-    path.includes("\0") ||
-    (await realpath(path)) !== path
-  )
-    throw unsafe();
-  const stat = await lstat(path, { bigint: true });
-  if (!stat.isDirectory()) throw unsafe();
-  return { path, device: String(stat.dev), inode: String(stat.ino) };
-}
-
 /** Resolve the fixed config or npm markers at the stored workspace base. */
 export async function readLocalCommandConfig(
   store: Store,
@@ -303,177 +283,69 @@ export async function readLocalCommandConfig(
   workspaceId: string,
   requestedSignal?: AbortSignal,
 ): Promise<LocalCommandConfigDescriptor | null> {
-  const controller = new AbortController();
-  const signal = requestedSignal
-    ? AbortSignal.any([requestedSignal, controller.signal])
-    : controller.signal;
-  const timer = setTimeout(
-    () =>
-      controller.abort(
+  return readAtBase(
+    store,
+    worktreeRoot,
+    workspaceId,
+    {
+      textBytes: COMMAND_CONFIG_LIMITS.bytes,
+      timeoutMs: COMMAND_CONFIG_LIMITS.timeoutMs,
+      timedOut: () =>
         new DomainError(408, "Local command configuration read timed out"),
-      ),
-    COMMAND_CONFIG_LIMITS.timeoutMs,
-  );
-  try {
-    signal.throwIfAborted();
-    const workspace = store.getWorkspace(workspaceId);
-    const local = workspace.local;
-    if (
-      workspace.archiveStatus ||
-      workspace.provider !== "local-worktree" ||
-      !local ||
-      workspace.id !== workspaceId ||
-      !ID.test(workspace.id) ||
-      !SHA.test(local.baseSha) ||
-      local.branch !== `argent/${workspace.id.slice(0, 8)}`
-    )
-      throw unsafe();
-    const root = await realpath(worktreeRoot);
-    const directory = join(root, workspace.id);
-    if (local.worktreePath !== directory) throw unsafe();
-    const text = async (cwd: string, args: string[]) => {
-      signal.throwIfAborted();
-      const value = decode(
-        await git(cwd, args, COMMAND_CONFIG_LIMITS.bytes, signal),
-      );
-      if (!value.endsWith("\n")) throw unsafe();
-      return value.slice(0, -1);
-    };
-    const inspectIdentity = async () => {
-      signal.throwIfAborted();
-      if ((await realpath(worktreeRoot)) !== root) throw unsafe();
-      const directories = await Promise.all(
-        [root, directory, local.repositoryPath].map(directoryIdentity),
-      );
-      for (const cwd of [directory, local.repositoryPath]) {
-        if (
-          (await text(cwd, ["rev-parse", "--show-toplevel"])) !== cwd ||
-          (await text(cwd, ["rev-parse", "--is-bare-repository"])) !== "false"
-        )
+      unsafe,
+    },
+    async (base) => {
+      const entryAtBase = async (path: string): Promise<string | null> => {
+        const entry = await base.entry(path);
+        if (!entry) return null;
+        if (entry.type !== "blob" || !["100644", "100755"].includes(entry.mode))
           throw unsafe();
-      }
-      if (
-        (await text(directory, ["symbolic-ref", "--short", "HEAD"])) !==
-        local.branch
-      )
-        throw unsafe();
-      const common = async (cwd: string) =>
-        directoryIdentity(
-          await realpath(
-            resolve(cwd, await text(cwd, ["rev-parse", "--git-common-dir"])),
-          ),
-        );
-      const repository = await common(local.repositoryPath);
-      if (
-        JSON.stringify(await common(directory)) !== JSON.stringify(repository)
-      )
-        throw unsafe();
-      if (
-        (await text(directory, [
-          "rev-parse",
-          "--verify",
-          `${local.baseSha}^{commit}`,
-        ])) !== local.baseSha
-      )
-        throw unsafe();
-      return { directories, repository };
-    };
-    const before = await inspectIdentity();
-    const entryAtBase = async (path: string): Promise<string | null> => {
-      const entry = decode(
-        await git(
-          directory,
-          ["ls-tree", "-z", "--full-tree", local.baseSha, "--", path],
-          COMMAND_CONFIG_LIMITS.bytes,
-          signal,
-        ),
-      );
-      if (entry === "") return null;
-      const match =
-        /^(100644|100755) blob ([a-f0-9]{40}|[a-f0-9]{64})\t([^\0]+)\0$/.exec(
-          entry,
-        );
-      if (!match || match[3] !== path) throw unsafe();
-      return match[2]!;
-    };
-    const readBlob = async (blobId: string) => {
-      const sizeText = await text(directory, ["cat-file", "-s", blobId]);
-      if (!/^(?:0|[1-9][0-9]*)$/.test(sizeText)) throw unsafe();
-      const size = Number(sizeText);
-      if (!Number.isSafeInteger(size) || size > COMMAND_CONFIG_LIMITS.bytes)
-        throw limit();
-      const bytes = await git(
-        directory,
-        ["cat-file", "blob", blobId],
-        COMMAND_CONFIG_LIMITS.bytes,
-        signal,
-      );
-      if (
-        bytes.length !== size ||
-        createHash(blobId.length === 64 ? "sha256" : "sha1")
-          .update(`blob ${bytes.length}\0`)
-          .update(bytes)
-          .digest("hex") !== blobId
-      )
-        throw unsafe();
-      return bytes;
-    };
-    let result: LocalCommandConfigDescriptor | null = null;
-    const blobId = await entryAtBase(COMMAND_CONFIG_PATH);
-    if (blobId) {
-      const bytes = await readBlob(blobId);
-      const config = parseLocalCommandConfig(bytes);
-      const sha256 = createHash("sha256").update(bytes).digest("hex");
-      result = Object.freeze({
-        kind: "local-command-config",
-        config,
-        source: Object.freeze({
-          path: COMMAND_CONFIG_PATH,
-          baseSha: local.baseSha,
-          blobId,
-          sha256,
-        }),
-        approvalCandidate: Object.freeze({
-          identity: commandConfigCandidateIdentity(
-            before.repository,
+        return entry.oid;
+      };
+      const readBlob = (blobId: string) =>
+        base.blob(blobId, COMMAND_CONFIG_LIMITS.bytes, limit);
+      const blobId = await entryAtBase(COMMAND_CONFIG_PATH);
+      if (blobId) {
+        const bytes = await readBlob(blobId);
+        const config = parseLocalCommandConfig(bytes);
+        const sha256 = createHash("sha256").update(bytes).digest("hex");
+        return Object.freeze({
+          kind: "local-command-config",
+          config,
+          source: Object.freeze({
+            path: COMMAND_CONFIG_PATH,
+            baseSha: base.baseSha,
+            blobId,
             sha256,
-            COMMAND_CONFIG_POLICY,
-          ),
-          policyVersion: COMMAND_CONFIG_POLICY,
-        }),
-      });
-    } else {
+          }),
+          approvalCandidate: Object.freeze({
+            identity: commandConfigCandidateIdentity(
+              base.repository,
+              sha256,
+              COMMAND_CONFIG_POLICY,
+            ),
+            policyVersion: COMMAND_CONFIG_POLICY,
+          }),
+        }) satisfies LocalCommandConfigDescriptor;
+      }
       const lockId = await entryAtBase("package-lock.json");
       const manifestId = lockId && (await entryAtBase("package.json"));
-      if (lockId && manifestId) {
-        if ((await text(directory, ["cat-file", "-t", lockId])) !== "blob")
-          throw unsafe();
-        const bytes = await readBlob(manifestId);
-        if (hasNpmTestScript(bytes)) {
-          const commandDigest = createHash("sha256")
-            .update(JSON.stringify(["npm", 1, NPM_CONFIG.commands]))
-            .digest("hex");
-          result = npmDescriptor(
-            local.baseSha,
-            commandConfigCandidateIdentity(
-              before.repository,
-              commandDigest,
-              COMMAND_SUGGESTION_POLICY,
-            ),
-          );
-        }
-      }
-    }
-    if (JSON.stringify(await inspectIdentity()) !== JSON.stringify(before))
-      throw unsafe();
-    signal.throwIfAborted();
-    return result;
-  } catch (error) {
-    if (error instanceof UncertainExecutionError) throw error;
-    if (signal.aborted) signal.throwIfAborted();
-    if (error instanceof DomainError) throw error;
-    throw unsafe();
-  } finally {
-    clearTimeout(timer);
-  }
+      if (!lockId || !manifestId) return null;
+      if ((await base.objectType(lockId)) !== "blob") throw unsafe();
+      const bytes = await readBlob(manifestId);
+      if (!hasNpmTestScript(bytes)) return null;
+      const commandDigest = createHash("sha256")
+        .update(JSON.stringify(["npm", 1, NPM_CONFIG.commands]))
+        .digest("hex");
+      return npmDescriptor(
+        base.baseSha,
+        commandConfigCandidateIdentity(
+          base.repository,
+          commandDigest,
+          COMMAND_SUGGESTION_POLICY,
+        ),
+      );
+    },
+    requestedSignal,
+  );
 }

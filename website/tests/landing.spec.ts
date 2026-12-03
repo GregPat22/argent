@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { test as isolatedTest } from "./fixtures";
 
 type EntranceWindow = Window & {
@@ -562,27 +562,82 @@ test("agents section shows Claude Code and Codex with their models and a manual 
   await expect(section.locator(".agents-composer")).toContainText("GPT models");
 });
 
+// Keep the full pixel comparison in Chromium. A failure reports the missing
+// motion without serializing an entire PNG into the test output.
+async function expectAtomToMove(atom: Locator) {
+  const changed = await atom.evaluateHandle((el) => {
+    const canvas = el as HTMLCanvasElement;
+    const before = canvas.toDataURL();
+    return () => canvas.toDataURL() !== before;
+  });
+  try {
+    await expect
+      .poll(() => changed.evaluate((read) => read()), {
+        message: "The visible silver atom should change pixels between frames",
+      })
+      .toBe(true);
+  } finally {
+    await changed.dispose();
+  }
+}
+
 isolatedTest(
   "larger silver atom has no pause control and stops offscreen",
   async ({ page }) => {
     await page.addInitScript(() => {
       const original = CanvasRenderingContext2D.prototype.clearRect;
-      Object.assign(window, { atomFrames: 0 });
+      const probe = Object.assign(window, {
+        atomFrames: 0,
+        atomExitQueued: false,
+      });
+      // Hold the canvas's first native offscreen entry until its onscreen
+      // entry arrives, as can happen between observer deliveries.
+      let pending: IntersectionObserverEntry[] | null = [];
+      window.IntersectionObserver = class extends IntersectionObserver {
+        constructor(
+          callback: IntersectionObserverCallback,
+          options?: IntersectionObserverInit,
+        ) {
+          super((entries, observer) => {
+            if (
+              pending &&
+              entries[0]?.target.matches("[data-silver-atom] canvas")
+            ) {
+              pending.push(...entries);
+              if (!entries.at(-1)?.isIntersecting) {
+                probe.atomExitQueued = true;
+                return;
+              }
+              entries = pending;
+              pending = null;
+            }
+            callback(entries, observer);
+          }, options);
+        }
+      };
       CanvasRenderingContext2D.prototype.clearRect = function (...args) {
-        if (this.canvas.closest("[data-silver-atom]"))
-          (window as unknown as { atomFrames: number }).atomFrames++;
+        if (this.canvas.closest("[data-silver-atom]")) probe.atomFrames++;
         return original.apply(this, args);
       };
     });
     await visit(page, "/");
     const atom = page.locator("[data-silver-atom] canvas");
-    await atom.scrollIntoViewIfNeeded();
-    const image = await atom.evaluate((el) =>
-      (el as HTMLCanvasElement).toDataURL(),
+    await page.waitForFunction(
+      () => (window as unknown as { atomExitQueued: boolean }).atomExitQueued,
     );
+    const framesDrawn = () =>
+      page.evaluate(
+        () => (window as unknown as { atomFrames: number }).atomFrames,
+      );
+    const initialFrames = await framesDrawn();
+    await atom.scrollIntoViewIfNeeded();
+    await expect(atom).toBeInViewport();
     await expect
-      .poll(() => atom.evaluate((el) => (el as HTMLCanvasElement).toDataURL()))
-      .not.toBe(image);
+      .poll(framesDrawn, {
+        message: "The atom should draw frames after entering the viewport",
+      })
+      .toBeGreaterThan(initialFrames + 1);
+    await expectAtomToMove(atom);
     await expect(page.locator("[data-silver-atom] button")).toHaveCount(0);
     expect((await atom.boundingBox())!.width).toBeGreaterThanOrEqual(440);
     await expect(page.locator("[data-silver-atom] p")).toHaveCount(0);
@@ -597,23 +652,17 @@ isolatedTest(
           // Scrolling completes before intersection notifications are delivered.
           // Wait for the offscreen notification and rendering turns, rather than
           // assuming the component has stopped after a fixed wall-clock delay.
-          const observer = new IntersectionObserver(([entry]) => {
-            if (entry?.isIntersecting) return;
+          const observer = new IntersectionObserver((entries) => {
+            if (entries.at(-1)?.isIntersecting) return;
             observer.disconnect();
             requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
           });
           observer.observe(el);
         }),
     );
-    const frames = await page.evaluate(
-      () => (window as unknown as { atomFrames: number }).atomFrames,
-    );
+    const frames = await framesDrawn();
     await page.waitForTimeout(400);
-    expect(
-      await page.evaluate(
-        () => (window as unknown as { atomFrames: number }).atomFrames,
-      ),
-    ).toBe(frames);
+    expect(await framesDrawn()).toBe(frames);
   },
 );
 
@@ -623,14 +672,17 @@ isolatedTest(
     await visit(page, "/");
     const atom = page.locator("[data-silver-atom] canvas");
     await atom.scrollIntoViewIfNeeded();
-    const moving = await atom.evaluate((el) =>
-      (el as HTMLCanvasElement).toDataURL(),
-    );
-    await expect
-      .poll(() => atom.evaluate((el) => (el as HTMLCanvasElement).toDataURL()))
-      .not.toBe(moving);
+    await expect(atom).toBeInViewport();
+    await expectAtomToMove(atom);
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await page.waitForTimeout(250);
+    // Give the browser a rendering turn to deliver the media change and
+    // React a turn to replace the running effect with its static drawing.
+    await page.evaluate(
+      () =>
+        new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+        }),
+    );
     const still = await atom.evaluate((el) =>
       (el as HTMLCanvasElement).toDataURL(),
     );
