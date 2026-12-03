@@ -79,6 +79,14 @@ the same choices. Requested values remain distinct from the model Claude
 Code reports. Scripted workspaces do not offer model controls. The Codex
 adapter and its own model selection remain later work.
 
+On 3 December 2026, the native walkthrough at `2999673` selected Sonnet and
+high effort from the composer and observed both on the saved local run. A
+fake CLI recorded the separate model, effort and resume arguments on a
+follow-up. Tests covered a changed request under the same retry key, an
+invalid model or effort, and the original argument list when both are omitted.
+These checks exercised the desktop and adapter with a fixture. Model access
+under a particular subscription requires a signed-in run.
+
 ## Security model
 
 Local execution is **not a sandbox**. The agent runs as the developer, with the

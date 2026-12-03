@@ -820,6 +820,21 @@ One pull request per step, in order, each reviewed before the next.
   initial reading, ordinary completion and repeated unchanged polls are quiet.
   Selecting a notification opens the corresponding workspace.
 
+### Desktop validation
+
+On 3 December 2026, the development build at `2999673` passed the native
+welcome, workspace, commands and suggested-commands walkthroughs. A first
+run reported success inside the commands window but exceeded the harness's
+outer timeout. The commands suite passed on unchanged main `94d74cc` and
+the complete walkthrough passed on a fresh checkout of `2999673`.
+
+Renderer tests cover both sides of a rename, preserving an existing draft,
+rejecting a comment after a workspace switch, and deferring a notification
+click while a confirmation is open. The attention tests cover initial,
+repeated, working, completed and failed observations. Delivery of banners
+depends on macOS notification settings. The remaining product trial is to use
+the interactions on real parallel work and record the outcome.
+
 ## Acceptance
 
 1. **Every glance line is a table row.** Renderer tests feed each record and
