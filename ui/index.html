@@ -77,7 +77,8 @@
           title="Search workspaces and actions (⌘K)"
         >
           <span class="icon icon-search" aria-hidden="true"></span>
-          Search <kbd aria-hidden="true">⌘K</kbd>
+          <span class="search-nav-label">Search</span
+          ><kbd aria-hidden="true">⌘K</kbd>
         </button>
         <nav class="sidebar-scroll" aria-label="Workspaces">
           <h2 class="sidebar-heading">Workspaces</h2>
@@ -88,7 +89,11 @@
           <p id="sidebar-empty" class="sidebar-empty">No repositories yet.</p>
         </nav>
         <div class="sidebar-foot">
-          <button id="new-workspace" class="add-repository">
+          <button
+            id="new-workspace"
+            class="add-repository"
+            title="Add repository (⌘O)"
+          >
             <span class="icon icon-folder-plus" aria-hidden="true"></span>
             <span>Add repository</span><kbd>⌘O</kbd>
           </button>
@@ -98,6 +103,7 @@
               class="service-button"
               popovertarget="service-popover"
               aria-labelledby="service-status"
+              title="Local service"
             >
               <span
                 id="service-indicator"
@@ -364,6 +370,9 @@
               <div class="run-choices" id="welcome-choices">
                 <label class="chip select-chip" title="Claude Code model">
                   <select aria-label="Claude Code model" id="welcome-model">
+                    <button type="button">
+                      <selectedcontent></selectedcontent>
+                    </button>
                     <option value="">Claude default</option>
                     <option value="haiku">Haiku</option>
                     <option value="sonnet">Sonnet</option>
@@ -495,6 +504,9 @@
                     <div class="run-choices" id="chat-choices">
                       <label class="chip select-chip" title="Claude Code model">
                         <select aria-label="Claude Code model" id="chat-model">
+                          <button type="button">
+                            <selectedcontent></selectedcontent>
+                          </button>
                           <option value="">Claude default</option>
                           <option value="haiku">Haiku</option>
                           <option value="sonnet">Sonnet</option>

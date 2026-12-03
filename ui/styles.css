@@ -613,8 +613,8 @@ kbd {
   width: 36px;
   margin: 0 auto 12px;
   padding: 0;
-  font-size: 0;
 }
+.rail .search-nav-label,
 .rail .sidebar-search kbd,
 .rail .sidebar-heading,
 .rail .repo-head,
@@ -1254,6 +1254,11 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
       transparent 85%
     ),
     linear-gradient(0deg, rgb(8 9 12 / 0.68), transparent 66%);
+}
+@media (max-width: 1099px) {
+  .welcome {
+    padding-inline: 24px;
+  }
 }
 .welcome .welcome-composer {
   width: min(100%, 680px);
@@ -2153,7 +2158,7 @@ details[open]::details-content {
     0 14px 40px -24px #000;
   transition: border-color 160ms var(--ease);
 }
-.composer:focus-within {
+.composer:has(textarea:focus) {
   border-color: rgb(238 241 245 / 0.54);
 }
 .composer::before {
@@ -2171,7 +2176,7 @@ details[open]::details-content {
     transform 220ms var(--ease),
     opacity 160ms var(--ease);
 }
-.composer:focus-within::before {
+.composer:has(textarea:focus)::before {
   opacity: 0.8;
   transform: scaleX(1);
 }
@@ -2250,8 +2255,7 @@ details[open]::details-content {
     background-color 120ms var(--ease),
     color 120ms var(--ease);
 }
-.chip:not(:disabled):hover,
-.select-chip:hover {
+.chip:enabled:hover {
   border-color: var(--line-strong);
   color: var(--polished);
 }
@@ -2278,35 +2282,108 @@ details[open]::details-content {
 }
 .select-chip {
   padding: 0;
+  border-color: transparent;
+}
+.select-chip select,
+.select-chip select::picker(select) {
+  appearance: base-select;
 }
 .select-chip select {
+  align-items: center;
   height: 100%;
-  padding: 0 26px 0 10px;
+  padding: 0 24px 0 8px;
   border: 0;
   outline: none;
-  appearance: none;
   background: transparent;
   cursor: pointer;
 }
-.select-chip select:disabled {
-  cursor: default;
-  opacity: 0.5;
+.select-chip selectedcontent {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.select-chip:focus-within {
-  outline: 2px solid var(--polished);
+.select-chip select::picker-icon {
+  display: none;
+}
+.select-chip:has(select:enabled:hover),
+.select-chip:has(select:open) {
+  background: var(--wash-strong);
+  color: var(--polished);
+}
+.select-chip:has(select:focus-visible) {
+  outline: 2px solid var(--sterling);
   outline-offset: 2px;
 }
+.select-chip:has(select:disabled) {
+  opacity: 0.5;
+}
+.select-chip select:disabled {
+  cursor: default;
+}
+.select-chip select::picker(select) {
+  position-area: block-start span-inline-end;
+  position-try-fallbacks:
+    flip-block,
+    flip-inline,
+    flip-block flip-inline;
+  margin-block: 5px;
+  min-width: 170px;
+  max-width: min(320px, 90vw);
+  max-height: min(320px, 46vh);
+  overflow: auto;
+  padding: 5px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--pewter-2);
+  color: var(--sterling);
+  box-shadow:
+    inset 0 1px 0 var(--wash),
+    0 10px 24px rgb(0 0 0 / 0.32);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .select-chip select:open::picker(select) {
+    animation: fade-in 100ms var(--ease);
+  }
+}
 .select-chip option {
-  background: var(--pewter);
+  min-height: 32px;
+  padding: 5px 9px;
+  border-radius: 6px;
+  font: 500 12px/1.5 var(--sans);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.select-chip option:checked {
   color: var(--polished);
+  font-weight: 650;
+}
+.select-chip option::checkmark {
+  order: 1;
+  margin-inline-start: auto;
+  color: var(--polished);
+}
+.select-chip option:hover,
+.select-chip option:focus-visible {
+  background: var(--wash-strong);
+  color: var(--polished);
+}
+.select-chip option:focus-visible {
+  outline: none;
+  box-shadow: inset 2px 0 var(--sterling);
 }
 .select-chip .icon {
   position: absolute;
-  right: 7px;
+  right: 6px;
   width: 13px;
   height: 13px;
   pointer-events: none;
   color: var(--faint);
+  transition: transform 120ms var(--ease);
+}
+.select-chip:has(select:open) .icon {
+  transform: rotate(180deg);
 }
 .composer-status {
   flex: 1;
@@ -2410,7 +2487,8 @@ dialog {
  * click on a drag region to the page. While a menu or dialog is open they
  * stop dragging, so a click there dismisses it like a click anywhere else.
  */
-:root:has(dialog[open], :popover-open) :is(.main-header, .sidebar-top) {
+:root:has(dialog[open], :popover-open, select:open)
+  :is(.main-header, .sidebar-top) {
   -webkit-app-region: no-drag;
 }
 /* A backdrop that closes on click says so. */
@@ -3555,8 +3633,12 @@ dialog[open]::backdrop {
   border-radius: 12px;
   text-align: left;
 }
+.card-head:hover,
 .card-head:focus-visible {
-  outline: 2px solid var(--line-strong);
+  background: var(--wash);
+}
+.card-head:focus-visible {
+  outline: 2px solid var(--sterling);
   outline-offset: -2px;
 }
 .card-title {

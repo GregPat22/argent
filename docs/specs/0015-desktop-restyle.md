@@ -390,3 +390,24 @@ following a workspace switch, clearing on disconnect and reading on
 reconnect, closing with Escape, and one reading after an agent turn ends that
 keeps the selected file. The native smoke checks the panel stays within the
 window at 900 and 1,380 px and sits beside the conversation when wide.
+
+### Composer and rail interaction acceptance (in development)
+
+- In the welcome and workspace composers, the selected value fits the trigger.
+  Long model identifiers show an ellipsis in the trigger and wrap in the menu.
+  The menu uses the desktop palette. A check identifies the saved choice while
+  hover or arrow navigation can highlight another row. Escape and a click
+  outside dismiss the menu. Choosing with the pointer leaves the trigger quiet.
+- Tab shows focus on each enabled control. Focusing the message field lights the
+  composer edge. Opening a menu respects reduced motion.
+- At the compact desktop size the default welcome actions fit on one row.
+  In the collapsed sidebar the search glyph is centered on both axes inside its
+  button. Icon-only repository and service controls have hover labels.
+- The native walkthrough uses a fixture CLI. It selects a model by pointer,
+  dismisses an effort choice by keyboard and checks the saved run's model.
+  It also checks the runtime picker and a 64-character custom model identifier.
+
+At `6879bf0` on 3 December 2026, the search glyph sat 4.5 CSS pixels left of
+its button center. At 900 × 620 the welcome send button sat 44 CSS pixels
+below the model control. Both native layout checks require the centers to
+match within one CSS pixel on their respective axes.

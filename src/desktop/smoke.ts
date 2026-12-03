@@ -70,6 +70,23 @@ export async function runDesktopSmoke(
       (await window.webContents.capturePage()).toPNG(),
     );
   };
+  const clickAtCenter = async (selector: string) => {
+    const point = await js<{ x: number; y: number }>(`(() => {
+      const r = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+    })()`);
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      window.webContents.sendInputEvent({
+        type,
+        ...point,
+        button: "left",
+        clickCount: 1,
+      });
+  };
+  const press = (keyCode: string) => {
+    window.webContents.sendInputEvent({ type: "keyDown", keyCode });
+    window.webContents.sendInputEvent({ type: "keyUp", keyCode });
+  };
   const ready = () =>
     until(
       () =>
@@ -840,6 +857,61 @@ export async function runDesktopSmoke(
   // Each suite starts in a fresh app and service with its own outer deadline.
   if (suite === "welcome") {
     await ready();
+    const openPicker = async (selector: string) => {
+      await clickAtCenter(selector);
+      await until(
+        () =>
+          js(`!!document.querySelector(${JSON.stringify(selector + ":open")})`),
+        `open ${selector} choices`,
+      );
+    };
+    await openPicker("#welcome-model");
+    await clickAtCenter('#welcome-model option[value="sonnet"]');
+    await until(
+      () =>
+        js(
+          `document.querySelector('#welcome-model').value === 'sonnet' && !document.querySelector('#welcome-model').matches(':open')`,
+        ),
+      "choose Sonnet by pointer",
+    );
+    assert.equal(
+      await js(
+        `getComputedStyle(document.querySelector('#welcome-model').parentElement).outlineStyle`,
+      ),
+      "none",
+      "a pointer choice leaves the chip at rest",
+    );
+    press("Tab");
+    await until(
+      () =>
+        js(
+          `document.querySelector('#welcome-effort').matches(':focus-visible')`,
+        ),
+      "keyboard focus reaches effort",
+    );
+    assert.equal(
+      await js(
+        `getComputedStyle(document.querySelector('#welcome-effort').parentElement).outlineStyle`,
+      ),
+      "solid",
+    );
+    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Space" });
+    window.webContents.sendInputEvent({ type: "char", keyCode: " " });
+    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Space" });
+    await until(
+      () => js(`document.querySelector('#welcome-effort').matches(':open')`),
+      "open effort choices from keyboard",
+    );
+    press("Down");
+    press("Escape");
+    await until(
+      () => js(`!document.querySelector('#welcome-effort').matches(':open')`),
+      "dismiss without choosing",
+    );
+    assert.equal(
+      await js(`document.querySelector('#welcome-effort').value`),
+      "",
+    );
     const firstMessage = "Inspect this repository";
     await js(`document.querySelector('#welcome-input').value = ${JSON.stringify(firstMessage)};
       document.querySelector('#welcome-input').dispatchEvent(new Event('input'));
@@ -859,6 +931,44 @@ export async function runDesktopSmoke(
     assert.deepEqual(
       runs.map((run) => [run.task, run.permissionMode, run.status]),
       [[firstMessage, "edits", "completed"]],
+    );
+    assert.equal(runs[0]!.model, "sonnet");
+    await clickAtCenter("#sidebar-toggle");
+    await until(
+      () => js(`!!document.querySelector('.rail #chat-model:enabled')`),
+      "rail and follow-up controls ready",
+    );
+    await openPicker("#chat-model");
+    await capture("model-picker");
+    await clickAtCenter("#composer-input");
+    await until(
+      () => js(`!document.querySelector('#chat-model').matches(':open')`),
+      "clicking the draft dismisses model choices",
+    );
+    await openPicker("#limit-select");
+    await clickAtCenter('#limit-select option[value="300000"]');
+    await until(
+      () => js(`document.querySelector('#limit-select').value === '300000'`),
+      "choose a five minute limit",
+    );
+    await openPicker("#chat-model");
+    await clickAtCenter('#chat-model option[value="@custom"]');
+    await until(
+      () => js(`document.querySelector('#model-dialog').open`),
+      "custom model dialog",
+    );
+    const identifier = "model-" + "x".repeat(58);
+    await js(
+      `document.querySelector('#model-name').value = ${JSON.stringify(identifier)}; document.querySelector('#model-form').requestSubmit()`,
+    );
+    assert.deepEqual(
+      await js(`(() => {
+      const model = document.querySelector('#chat-model');
+      const label = model.querySelector('selectedcontent');
+      return [model.value, label.textContent, label.scrollWidth > label.clientWidth, model.scrollWidth <= model.clientWidth];
+    })()`),
+      [identifier, identifier, true, true],
+      "a long identifier stays available in full and fits the trigger with an ellipsis",
     );
     const signedOut = join(
       process.env.ARGENT_DESKTOP_DATA_DIR!,
@@ -1025,6 +1135,14 @@ export async function runDesktopSmoke(
   await capture("welcome");
   window.setSize(900, 620);
   await capture("welcome-compact");
+  assert.ok(
+    await js(`(() => {
+    const first = document.querySelector('#welcome-model').getBoundingClientRect();
+    const last = document.querySelector('#welcome-send').getBoundingClientRect();
+    return Math.abs(first.top + first.bottom - last.top - last.bottom) < 2;
+  })()`),
+    "default welcome actions share a row at compact width",
+  );
   assert.equal(
     await js(`['#welcome-input', '#welcome-create', '#welcome-demo', '#welcome-send'].every(selector => {
       const rect = document.querySelector(selector).getBoundingClientRect();
@@ -1441,6 +1559,16 @@ export async function runDesktopSmoke(
     );
   await js(`document.querySelector('#sidebar-toggle').click()`);
   assert.equal(await sidebarWidth(), 56);
+  assert.ok(
+    await js(`(() => {
+    const button = document.querySelector('#search-nav');
+    const box = button.getBoundingClientRect();
+    const glyph = button.querySelector('.icon').getBoundingClientRect();
+    return Math.abs((box.left + box.right - glyph.left - glyph.right) / 2) < 1 &&
+      Math.abs((box.top + box.bottom - glyph.top - glyph.bottom) / 2) < 1;
+  })()`),
+    "the search glyph is centered on both axes in the rail",
+  );
   // The header island clears the window buttons above the rail.
   const buttons = window.getWindowButtonPosition();
   assert.deepEqual(buttons, { x: WINDOW_BUTTONS.x, y: WINDOW_BUTTONS.y });
