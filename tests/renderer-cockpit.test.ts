@@ -3,9 +3,16 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import type { RunView, Workspace, WorkspaceChanges } from "../src/domain.js";
+import type {
+  RunEvent,
+  RunView,
+  Workspace,
+  WorkspaceChanges,
+} from "../src/domain.js";
 import type { LocalCheckView } from "../src/local-checks.js";
 import type { PublicationStatus } from "../src/publication-record.js";
+import type { RoadmapCandidates, RoadmapReading } from "../src/roadmap-file.js";
+import type { WorkspaceSummary } from "../src/workspace-summary.js";
 import {
   type FakeElement,
   fakeDocument,
@@ -143,9 +150,42 @@ interface Deferred<T> {
   reject(error: Error): void;
 }
 
-async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
+const emptySummary = (id: string): WorkspaceSummary => ({
+  kind: "workspace-summary",
+  workspaceId: id,
+  agent: null,
+  check: null,
+  publication: null,
+});
+/** Another workspace whose latest agent run failed: it needs the person. */
+const failedSummary = (id: string, endedAt = 50): WorkspaceSummary => ({
+  ...emptySummary(id),
+  agent: {
+    id: "f",
+    status: "failed",
+    createdAt: 40,
+    endedAt,
+    headSha: null,
+  },
+});
+
+async function launch(
+  options: {
+    narrow?: boolean;
+    runs?: RunView[];
+    summaries?: Record<string, WorkspaceSummary>;
+    /** Each run's events, by run id; the agent's own words otherwise. */
+    events?: Record<string, RunEvent[]>;
+    /** Whether the base commands are approved, when a turn end reads it. */
+    approved?: boolean;
+  } = {},
+) {
   const { element, document } = fakeDocument();
   let online = true;
+  let summaries: Record<string, WorkspaceSummary> = options.summaries ?? {};
+  const summaryReads: string[][] = [];
+  const reconciles: string[] = [];
+  const configurationReads: string[] = [];
   let narrow = options.narrow ?? false;
   let runs: RunView[] = options.runs ?? [];
   let timer: (() => void) | undefined;
@@ -153,6 +193,9 @@ async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
   const checkReads: Deferred<LocalCheckView | null>[] = [];
   const receiptReads: Deferred<PublicationStatus | null>[] = [];
   const changeReads: Deferred<WorkspaceChanges>[] = [];
+  const roadmapReads: Deferred<RoadmapReading>[] = [];
+  const candidateReads: Deferred<RoadmapCandidates>[] = [];
+  const choices: string[] = [];
   const pending = <T>(list: Deferred<T>[], id: string) =>
     new Promise<T>((resolve, reject) => list.push({ id, resolve, reject }));
   const media = (query: string) => ({
@@ -185,15 +228,19 @@ async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
           ],
           nextCursor: null,
         }),
+        workspaceSummaries: async (ids: string[]) => {
+          summaryReads.push(ids);
+          return ids.map((id) => summaries[id] ?? emptySummary(id));
+        },
         listRuns: async () => ({
           items: runs.map((item) => ({ ...item })),
           nextCursor: null,
         }),
-        events: async (_id: string, after: number) => ({
+        events: async (id: string, after: number) => ({
           // The agent's own words, in the conversation only.
           events:
             after === 0
-              ? [
+              ? (options.events?.[id] ?? [
                   {
                     cursor: 1,
                     runId: "r1",
@@ -201,10 +248,27 @@ async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
                     data: { text: AGENT },
                     createdAt: 1,
                   },
-                ]
+                ])
               : [],
-          nextCursor: Math.max(after, 1),
+          nextCursor: Math.max(
+            after,
+            options.events?.[id]?.at(-1)?.cursor ?? 1,
+          ),
         }),
+        commandConfiguration: async (id: string) => {
+          configurationReads.push(id);
+          return {
+            kind: "local-command-configuration",
+            workspaceId: id,
+            configuration: options.approved === undefined ? null : {},
+            approval: options.approved ? {} : null,
+            executionAllowed: false,
+          };
+        },
+        reconcileAgent: async (id: string) => {
+          reconciles.push(id);
+          return { ...run(id, "failed") };
+        },
         artifact: async () => ({
           simulation: false,
           content: { summary: AGENT },
@@ -223,6 +287,12 @@ async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
         latestCheck: (id: string) => pending(checkReads, id),
         publicationStatus: (id: string) => pending(receiptReads, id),
         workspaceChanges: (id: string) => pending(changeReads, id),
+        roadmap: (id: string) => pending(roadmapReads, id),
+        roadmapCandidates: (id: string) => pending(candidateReads, id),
+        chooseRoadmap: (id: string, path: string) => {
+          choices.push(`${id}:${path}`);
+          return pending(roadmapReads, id);
+        },
       },
     },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
@@ -244,9 +314,18 @@ async function launch(options: { narrow?: boolean; runs?: RunView[] } = {}) {
     checkReads,
     receiptReads,
     changeReads,
+    roadmapReads,
+    candidateReads,
+    choices,
     glance,
+    summaryReads,
+    reconciles,
+    configurationReads,
     setRuns(value: RunView[]) {
       runs = value;
+    },
+    setSummaries(value: Record<string, WorkspaceSummary>) {
+      summaries = value;
     },
     setNarrow(value: boolean) {
       narrow = value;
@@ -296,14 +375,16 @@ function cardText(app: App): string {
     "cockpit-chip-text",
     "strip-evidence-text",
     "strip-publication-text",
-    ...["changes", "evidence", "publication"].flatMap((key) => [
-      `card-${key}-glance`,
-      `card-${key}-body`,
-    ]),
+    "strip-needs-text",
+    "cockpit-chip-needs",
+    "needs-announcer",
+    ...["roadmap", "changes", "evidence", "publication", "needs"].flatMap(
+      (key) => [`card-${key}-glance`, `card-${key}-body`],
+    ),
   ];
   return [
     ...ids.map((id) => content(app.element(id))),
-    ...["changes", "evidence", "publication"].map(
+    ...["roadmap", "changes", "evidence", "publication", "needs"].map(
       (key) => app.element(`card-${key}-head`).getAttribute("aria-label") ?? "",
     ),
     app.element("cockpit-chip").getAttribute("aria-label") ?? "",
@@ -652,7 +733,7 @@ test("below 1,100 px the cards fold into the header chip, which opens them as a 
   chip.click();
   assert.ok(classes(app.element("cockpit")).includes("is-popped"));
   assert.equal(chip.getAttribute("aria-expanded"), "true");
-  assert.ok(app.element("card-changes-head").focused);
+  assert.ok(app.element("card-roadmap-head").focused);
   assert.equal(
     app.changeReads.length,
     1,
@@ -700,9 +781,10 @@ const html = readFileSync(resolve(root, "ui/index.html"), "utf8");
 test("cards keep a fixed order, each header a named button in reading order", () => {
   const stack = html.slice(html.indexOf('id="card-stack"'));
   const order = [
-    ...stack.matchAll(/id="card-(changes|evidence|publication)"/g),
+    ...stack.matchAll(/id="card-(changes|evidence|publication|needs)"/g),
   ].map((match) => match[1]);
-  assert.deepEqual(order, ["changes", "evidence", "publication"]);
+  // Needs you is last, so its arrival moves nothing above it.
+  assert.deepEqual(order, ["changes", "evidence", "publication", "needs"]);
   for (const key of order) {
     const head = new RegExp(
       `<h3 class="card-heading">\\s*<button\\s+id="card-${key}-head"[^>]*aria-expanded="false"[^>]*aria-controls="card-${key}-body"`,
@@ -718,10 +800,15 @@ test("cards keep a fixed order, each header a named button in reading order", ()
     html.indexOf('id="card-stack"'),
   );
   assert.deepEqual(
-    [...strip.matchAll(/id="strip-(evidence|publication)"/g)].map(
+    [...strip.matchAll(/id="strip-(evidence|publication|needs)"/g)].map(
       (match) => match[1],
     ),
-    ["evidence", "publication"],
+    ["evidence", "publication", "needs"],
+  );
+  // Only the arrival of Needs you is announced, politely.
+  assert.match(
+    html,
+    /id="needs-announcer"\s+class="sr-only"\s+role="status"\s+aria-live="polite"/,
   );
   // Keyboard order is the reading order: nothing jumps ahead.
   assert.doesNotMatch(html, /tabindex="[1-9]/);
@@ -805,4 +892,605 @@ test("nothing animates where it cannot be seen", async () => {
   const mark = app.element("card-evidence-mark");
   assert.ok(!classes(mark).includes("striking"));
   assert.ok(!classes(app.element("card-evidence")).includes("edge"));
+});
+
+/* ---------- Needs you and the sidebar's reasons (step 4) ---------- */
+
+test("Needs you appears last, only for another workspace that needs the person", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  // Only local workspaces are summarised, each poll, by id.
+  assert.deepEqual([...app.summaryReads.at(-1)!].sort(), ["one", "two"]);
+  assert.equal(app.element("card-needs").hidden, true);
+  assert.equal(app.element("needs-announcer").textContent, "");
+  assert.equal(app.element("cockpit-chip-needs").hidden, true);
+
+  // The workspace in view is never listed.
+  app.setSummaries({ one: failedSummary("one") });
+  await app.poll();
+  assert.equal(app.element("card-needs").hidden, true);
+
+  app.setSummaries({ two: failedSummary("two") });
+  await app.poll();
+  assert.equal(app.element("card-needs").hidden, false);
+  assert.equal(
+    app.glance("needs"),
+    "Needs you: 1 workspace needs you, argent/two",
+  );
+  assert.equal(app.element("card-needs").dataset.tone, "attention");
+  // Its arrival is announced, politely, once.
+  assert.equal(
+    app.element("needs-announcer").textContent,
+    "1 workspace needs you",
+  );
+
+  // The narrow chip carries " · 1"; its name keeps the full wording.
+  assert.equal(app.element("cockpit-chip-needs").textContent, " · 1");
+  assert.equal(app.element("cockpit-chip-needs").hidden, false);
+  assert.match(
+    app.element("cockpit-chip").getAttribute("aria-label") ?? "",
+    /\. 1 workspace needs you\. Show the cards\.$/,
+  );
+  // The docked strip folds it into a chip like the other cards.
+  assert.equal(app.element("strip-needs").hidden, false);
+  assert.equal(
+    app.element("strip-needs").getAttribute("aria-label"),
+    "Needs you: 1 workspace needs you, argent/two. Opens the card.",
+  );
+
+  // Expanded: the workspace and its reason; selecting it switches to it.
+  app.element("card-needs-head").click();
+  await settle();
+  const body = app.element("card-needs-body");
+  assert.equal(body.hidden, false);
+  const row = body.find((node) => node.className === "needs-row");
+  assert.ok(row);
+  assert.equal(
+    row.getAttribute("aria-label"),
+    "argent/two: Claude Code failed",
+  );
+  row.click();
+  await settle();
+  await settle();
+  assert.equal(app.element("details-branch").textContent, "argent/two");
+
+  // When none needs the person, the card leaves and nothing is announced.
+  app.setSummaries({});
+  await app.poll();
+  assert.equal(app.element("card-needs").hidden, true);
+  assert.equal(app.element("needs-announcer").textContent, "");
+});
+
+test("Needs you orders by reason, then most recent first, and is not announced on opening", async () => {
+  const third: Record<string, WorkspaceSummary> = {
+    two: failedSummary("two", 60),
+  };
+  const app = await launch({
+    runs: [run("r1", "completed")],
+    summaries: third,
+  });
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  // Present from the first render: not an arrival.
+  assert.equal(app.element("card-needs").hidden, false);
+  assert.equal(app.element("needs-announcer").textContent, "");
+  assert.equal(
+    app.glance("needs"),
+    "Needs you: 1 workspace needs you, argent/two",
+  );
+});
+
+test("each sidebar row gains its reason line and state glyph from the summary", async () => {
+  const app = await launch({
+    runs: [run("r1", "completed")],
+    summaries: {
+      two: {
+        ...emptySummary("two"),
+        check: {
+          id: "c",
+          status: "completed",
+          outcome: "failed",
+          headSha: D,
+          endedAt: 70,
+        },
+      },
+    },
+  });
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  const list = app.element("workspace-list");
+  const rowFor = (id: string) =>
+    list.find((node) => node.dataset.workspaceId === id)!;
+  const reason = (id: string) =>
+    rowFor(id).find((node) => node.className === "row-reason")!;
+  const glyphLabel = (id: string) =>
+    rowFor(id)
+      .find((node) => node.className.startsWith("row-glyph"))!
+      .getAttribute("aria-label");
+  assert.equal(reason("two").textContent, "Checks failed on def5678");
+  assert.equal(reason("two").hidden, false);
+  assert.equal(glyphLabel("two"), "Needs you");
+  assert.equal(reason("one").textContent, "No task yet");
+  assert.equal(glyphLabel("one"), "Ready");
+  // A scripted demo has no reason line.
+  assert.equal(reason("demo").hidden, true);
+
+  // A poll that finds nothing new leaves the rows as they were.
+  const before = reason("two");
+  await app.poll();
+  assert.equal(reason("two"), before);
+
+  // Working: the glyph spins and the reason counts whole minutes.
+  app.setSummaries({
+    two: {
+      ...emptySummary("two"),
+      agent: {
+        id: "w",
+        status: "running",
+        createdAt: Date.now() - 125_000,
+        endedAt: null,
+        headSha: null,
+      },
+    },
+  });
+  await app.poll();
+  assert.equal(reason("two").textContent, "Claude Code working · 2m");
+  assert.equal(glyphLabel("two"), "Working");
+  assert.doesNotMatch(content(list), /All tests pass|fedcba9|agent-only/);
+});
+
+/* ---------- Spec 0020, "Progress lines" and "The next step" ---------- */
+
+const words = (node: FakeElement): string =>
+  node.text.replace(/\s+/g, " ").trim();
+function all(
+  node: FakeElement,
+  predicate: (element: FakeElement) => boolean,
+): FakeElement[] {
+  return node.children.flatMap((child) => [
+    ...(predicate(child) ? [child] : []),
+    ...all(child, predicate),
+  ]);
+}
+const progressLines = (node: FakeElement): string[] =>
+  all(node, (item) => classes(item).includes("progress-line")).map(words);
+let eventCursor = 10;
+const runEvent = (
+  runId: string,
+  type: string,
+  createdAt: number,
+  data: Record<string, unknown> = {},
+): RunEvent => ({ cursor: ++eventCursor, runId, type, data, createdAt });
+/** A finished turn: 2m 14s, three tool requests (one a command), one error. */
+const workedEvents = (runId: string): RunEvent[] => [
+  runEvent(runId, "run.started", 2_000),
+  runEvent(runId, "agent.message", 3_000, { text: AGENT }),
+  runEvent(runId, "agent.log", 4_000, {
+    kind: "tool",
+    message: AGENT,
+    request: "command",
+    simulation: false,
+  }),
+  runEvent(runId, "agent.log", 4_100, {
+    kind: "tool",
+    message: AGENT,
+    request: "edit",
+    simulation: false,
+  }),
+  runEvent(runId, "agent.log", 4_200, {
+    kind: "tool",
+    message: AGENT,
+    request: "read",
+    simulation: false,
+  }),
+  runEvent(runId, "agent.log", 4_300, {
+    kind: "tool_error",
+    message: AGENT,
+    request: "edit",
+    simulation: false,
+  }),
+  runEvent(runId, "run.completed", 136_000),
+];
+
+test("a turn ends in progress lines from records, and one next step follows the latest", async () => {
+  const app = await launch({
+    runs: [run("r1", "completed")],
+    events: { r1: workedEvents("r1") },
+  });
+  const transcript = app.element("transcript");
+  assert.ok(
+    all(transcript, (item) => classes(item).includes("status-text")).some(
+      (item) =>
+        item.textContent ===
+        "Worked 2m 14s · 3 tool calls · 1 tool error · 1 command",
+    ),
+  );
+  // The worktree record is one line, which expands into the hallmark record.
+  const record = all(transcript, (item) =>
+    classes(item).includes("record-disclosure"),
+  );
+  assert.equal(record.length, 1);
+  assert.equal(record[0]!.tagName.toLowerCase(), "details");
+  assert.equal(
+    (record[0] as unknown as { open?: boolean }).open ?? false,
+    false,
+  );
+  assert.deepEqual(progressLines(record[0]!), [
+    "Argent recorded abc1234 · 5 files · not tested",
+  ]);
+
+  // Until the check and receipt are read, the next step says nothing.
+  assert.equal(app.element("next-step").hidden, true);
+  await app.answer(app.checkReads, check("c1"));
+  await app.answer(app.receiptReads, null);
+  const tail = all(transcript, (item) => classes(item).includes("turn-tail"));
+  assert.equal(tail.length, 1);
+  assert.deepEqual(progressLines(tail[0]!), [
+    "Checks passed for abc1234 · 0 judging changes · 0s",
+  ]);
+  assert.equal(app.element("next-step").hidden, false);
+  assert.equal(
+    words(app.element("next-step-text")),
+    "Open a draft pull request for abc1234",
+  );
+  assert.equal(
+    app.element("next-step-action").textContent,
+    "Review this commit",
+  );
+  assert.equal(app.element("next-step-action").hidden, false);
+
+  // A new turn: no next step while it works; the line is replaced when it
+  // ends, never appended. The approval is read once, when the turn ends.
+  assert.deepEqual(app.configurationReads, []);
+  app.setRuns([run("r2", "running", 20), run("r1", "completed")]);
+  await app.poll();
+  assert.equal(app.element("next-step").hidden, true);
+  app.setRuns([run("r2", "completed", 20), run("r1", "completed")]);
+  await app.poll();
+  assert.deepEqual(app.configurationReads, ["one"]);
+  await app.answer(app.receiptReads, receipt());
+  assert.deepEqual(
+    progressLines(transcript).filter((line) => line.startsWith("Draft")),
+    ["Draft #123 opened for abc1234"],
+  );
+  assert.equal(
+    words(app.element("next-step-text")),
+    "Review the draft on GitHub; merging is yours",
+  );
+  assert.equal(
+    app.element("next-step-action").textContent,
+    "Draft publication status",
+  );
+
+  // No agent text in any progress line or the next step.
+  const shown = [
+    ...progressLines(transcript),
+    ...all(transcript, (item) => classes(item).includes("status-text")).map(
+      words,
+    ),
+    words(app.element("next-step")),
+  ].join("\n");
+  for (const agent of [
+    "All tests pass",
+    "fedcba9",
+    "agent-only",
+    "Ready to merge",
+    "<img",
+  ])
+    assert.ok(!shown.includes(agent), agent);
+});
+
+test("the check line follows the turn whose head it names, or the last turn", async () => {
+  const app = await launch({
+    runs: [run("r2", "completed", 20), run("r1", "completed")],
+  });
+  await app.answer(app.checkReads, check("c1", "failed", "stale", D));
+  await app.answer(app.receiptReads, null);
+  const tails = all(app.element("transcript"), (item) =>
+    classes(item).includes("turn-tail"),
+  );
+  // Both turns recorded abc1234; none names def5678: the last turn has it.
+  assert.equal(tails.length, 2);
+  assert.deepEqual(progressLines(tails[0]!), []);
+  assert.deepEqual(progressLines(tails[1]!), [
+    "Checks failed for def5678 · test exited 1 · 0s",
+  ]);
+  assert.equal(
+    words(app.element("next-step-text")),
+    "Review abc1234 for checks",
+  );
+});
+
+test("unapproved commands come before checks, and an uncertain run offers its existing action", async () => {
+  const app = await launch({
+    runs: [run("r1", "running")],
+    approved: false,
+  });
+  // Nothing is read while the turn runs; its end reads the approval.
+  app.setRuns([run("r1", "completed")]);
+  await app.poll();
+  await app.answer(app.receiptReads, null);
+  assert.equal(
+    words(app.element("next-step-text")),
+    "Approve the commands in Commands",
+  );
+  assert.equal(app.element("next-step-action").textContent, "Open Commands");
+
+  const uncertain = await launch({ runs: [run("r1", "needs_attention")] });
+  assert.equal(
+    words(uncertain.element("next-step-text")),
+    "Check what happened before continuing",
+  );
+  const action = uncertain.element("next-step-action");
+  assert.equal(action.textContent, "Check agent process group");
+  action.click();
+  await settle();
+  assert.deepEqual(uncertain.reconciles, ["r1"]);
+});
+
+/* ---------- Roadmap (step 5) ---------- */
+
+const roadmapReading = (
+  text: string | null,
+  overrides: Partial<RoadmapReading> = {},
+  id = "one",
+): RoadmapReading => ({
+  kind: "workspace-roadmap",
+  workspaceId: id,
+  baseSha: BASE,
+  choice: { path: "ROADMAP.md", chosenAt: 1 },
+  suggestion: null,
+  file:
+    text === null
+      ? { path: "ROADMAP.md", state: "absent" }
+      : { path: "ROADMAP.md", state: "read", text },
+  checked: false,
+  ...overrides,
+});
+const suggested = (id = "one") =>
+  roadmapReading(
+    null,
+    { choice: null, file: null, suggestion: "ROADMAP.md" },
+    id,
+  );
+/** Every element below a node, depth first. */
+const below = (node: FakeElement): FakeElement[] =>
+  node.children.flatMap((child) => [child, ...below(child)]);
+const button = (node: FakeElement, text: string) =>
+  below(node).find(
+    (child) => child.tagName === "BUTTON" && content(child).includes(text),
+  );
+
+test("the roadmap is read at the base once per workspace and window, and again only on a choice or Retry", async () => {
+  const app = await launch();
+  assert.equal(app.roadmapReads.length, 1);
+  assert.equal(app.roadmapReads[0]!.id, "one");
+  assert.equal(app.glance("roadmap"), "Roadmap: Reading the roadmap…");
+  await app.answer(app.roadmapReads, suggested());
+  assert.equal(app.glance("roadmap"), "Roadmap: Follow ROADMAP.md?");
+  // Polling, a turn and expanding read nothing new.
+  await app.poll();
+  await app.poll();
+  app.element("card-roadmap-head").click();
+  await settle();
+  assert.equal(app.roadmapReads.length, 1);
+  // Another workspace is read once when it opens; coming back reads nothing.
+  await app.select("two");
+  assert.equal(app.roadmapReads.length, 2);
+  assert.equal(app.roadmapReads[1]!.id, "two");
+  app.roadmapReads[1]!.reject(
+    new Error("Request rejected (408): Reading the roadmap file timed out"),
+  );
+  await settle();
+  await settle();
+  assert.equal(
+    app.glance("roadmap"),
+    "Roadmap: Reading the roadmap file timed out",
+  );
+  const retry = button(app.element("card-roadmap-body"), "Retry");
+  assert.ok(retry, "a refused reading offers Retry");
+  retry.click();
+  await settle();
+  assert.equal(app.roadmapReads.length, 3);
+  await app.answer(app.roadmapReads, roadmapReading("- [ ] two\n", {}, "two"));
+  assert.equal(app.glance("roadmap"), "Roadmap: 0 of 1 checked, Now, two");
+  await app.select("one");
+  assert.equal(app.roadmapReads.length, 3);
+  assert.equal(app.glance("roadmap"), "Roadmap: Follow ROADMAP.md?");
+  // Demos have no repository and no roadmap.
+  await app.select("demo");
+  assert.equal(app.element("cockpit").hidden, true);
+  assert.equal(app.roadmapReads.length, 3);
+});
+
+test("following the suggestion takes one click; Choose… lists the base's files and sends back only one of them", async () => {
+  const app = await launch();
+  await app.answer(app.roadmapReads, suggested());
+  app.element("card-roadmap-head").click();
+  await settle();
+  const body = app.element("card-roadmap-body");
+  assert.match(content(body), /ROADMAP\.md is at the root of base 9f3c2e1/);
+  button(body, "Follow ROADMAP.md")!.click();
+  await settle();
+  assert.deepEqual(app.choices, ["one:ROADMAP.md"]);
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading("# Plan\n- [x] one\n- [ ] two\n- [ ] three\n"),
+  );
+  assert.equal(app.glance("roadmap"), "Roadmap: 1 of 3 checked, Now, two");
+  const glance = app.element("card-roadmap-glance");
+  assert.deepEqual(
+    below(glance)
+      .filter((node) => node.className.startsWith("notch"))
+      .map((node) => node.className),
+    ["notch notch-done", "notch notch-now", "notch notch-open"],
+  );
+  assert.match(
+    content(body),
+    /As written in ROADMAP\.md at 9f3c2e1, not checked by Argent/,
+  );
+  assert.match(content(body), /twonow/);
+  assert.match(content(body), /threenext/);
+  // Change file… lists the files at the base, read only now.
+  assert.equal(app.candidateReads.length, 0);
+  button(body, "Change file…")!.click();
+  await settle();
+  assert.equal(app.element("roadmap-dialog").open, true);
+  assert.equal(app.candidateReads.length, 1);
+  await app.answer(app.candidateReads, {
+    kind: "roadmap-candidates",
+    workspaceId: "one",
+    baseSha: BASE,
+    entries: [
+      { path: "ROADMAP.md", size: 40 },
+      { path: "docs/plan \u{202e}dm.md", size: 4096 },
+    ],
+    truncated: true,
+  });
+  const list = app.element("roadmap-list");
+  assert.match(
+    content(app.element("roadmap-dialog-note")),
+    /Only the first 500 are listed, root first/,
+  );
+  assert.match(content(list), /docs\/plan \\u202edm\.md4 KiB/);
+  assert.equal(
+    below(list)
+      .find((node) => node.className.includes("is-chosen"))
+      ?.getAttribute("aria-current"),
+    "true",
+  );
+  button(list, "docs/plan")!.click();
+  await settle();
+  assert.deepEqual(app.choices, [
+    "one:ROADMAP.md",
+    "one:docs/plan \u{202e}dm.md",
+  ]);
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading(null, {
+      choice: { path: "docs/plan \u{202e}dm.md", chosenAt: 2 },
+      file: { path: "docs/plan \u{202e}dm.md", state: "absent" },
+    }),
+  );
+  assert.equal(app.element("roadmap-dialog").open, false);
+  assert.equal(
+    app.glance("roadmap"),
+    "Roadmap: docs/plan \\u202edm.md is not in base 9f3c2e1",
+  );
+});
+
+test("a box checked on this branch is marked from the changes reading and links to the diff", async () => {
+  const app = await launch();
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading("- [x] one\n- [ ] two\n- [ ] three\n"),
+  );
+  app.element("card-roadmap-head").click();
+  app.element("card-changes-head").click();
+  await settle();
+  await app.answer(app.changeReads, {
+    ...changes(),
+    files: [
+      {
+        path: "ROADMAP.md",
+        previousPath: null,
+        status: "modified",
+        oldMode: "100644",
+        newMode: "100644",
+        binary: false,
+        diff: "@@ -1,3 +1,3 @@\n-- [x] one\n-- [ ] two\n-- [ ] three\n+- [x] one\n+- [x] two\n+- [ ] three\n",
+      },
+    ],
+  });
+  // "Now" stays at the base's first unchecked item; its notch is underlined.
+  assert.equal(app.glance("roadmap"), "Roadmap: 1 of 3 checked, Now, two");
+  assert.deepEqual(
+    below(app.element("card-roadmap-glance"))
+      .filter((node) => node.className.startsWith("notch"))
+      .map((node) => node.className),
+    ["notch notch-done", "notch notch-now notch-changed", "notch notch-open"],
+  );
+  const body = app.element("card-roadmap-body");
+  assert.match(content(body), /Checked on this branch, not at base 9f3c2e1/);
+  button(body, "See the change")!.click();
+  await settle();
+  assert.equal(app.element("changes-panel").hidden, false);
+});
+
+test("roadmap text is literal: no element from the file, no link, no image, no agent text", async () => {
+  const app = await launch({ runs: [run("r1", "completed")] });
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading(
+      "# <h1>Title</h1>\n- [ ] <img src=x onerror=alert(1)> [go](https://example.invalid) ![p](https://example.invalid/p.png) `code`\n",
+    ),
+  );
+  app.element("card-roadmap-head").click();
+  await settle();
+  const body = app.element("card-roadmap-body");
+  const tags = new Set(
+    below(body)
+      .map((node) => node.tagName)
+      .filter(Boolean),
+  );
+  for (const tag of ["IMG", "A", "SCRIPT", "H1", "IFRAME"])
+    assert.equal(tags.has(tag), false, tag);
+  assert.match(content(body), /<h1>Title<\/h1>/);
+  assert.match(content(body), /<img src=x onerror=alert\(1\)> go p code/);
+  assert.ok(
+    below(body).some(
+      (node) => node.className === "inline-code" && node.textContent === "code",
+    ),
+  );
+  assert.doesNotMatch(
+    cardText(app),
+    /All tests pass|fedcba9|agent-only|Ready to merge/,
+  );
+});
+
+test("a workspace's roadmap reply still lands after switching away during its read", async () => {
+  const app = await launch();
+  await app.select("two");
+  assert.deepEqual(
+    app.roadmapReads.map((read) => read.id),
+    ["one", "two"],
+  );
+  app.roadmapReads[0]!.resolve(roadmapReading("- [ ] mine\n"));
+  await settle();
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading(null, { choice: null, file: null }, "two"),
+  );
+  assert.equal(app.glance("roadmap"), "Roadmap: Choose a file to follow");
+  await app.select("one");
+  assert.equal(app.roadmapReads.length, 2);
+  assert.equal(app.glance("roadmap"), "Roadmap: 0 of 1 checked, Now, mine");
+});
+
+test("an unchanged poll writes nothing to the roadmap card", async () => {
+  const app = await launch();
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading("# Plan\n" + "- [ ] item\n".repeat(400)),
+  );
+  app.element("card-roadmap-head").click();
+  await settle();
+  const glance = app.element("card-roadmap-glance").children.slice();
+  const body = app.element("card-roadmap-body").children.slice();
+  assert.ok(body.length > 0);
+  await app.poll();
+  await app.poll();
+  assert.deepEqual(
+    app
+      .element("card-roadmap-glance")
+      .children.map((child, index) => child === glance[index]),
+    glance.map(() => true),
+  );
+  assert.deepEqual(
+    app
+      .element("card-roadmap-body")
+      .children.map((child, index) => child === body[index]),
+    body.map(() => true),
+  );
 });

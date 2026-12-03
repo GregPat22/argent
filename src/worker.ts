@@ -2,6 +2,7 @@ import type {
   AgentAdapter,
   AgentMessage,
   ExecutionAdapters,
+  ToolRequest,
   WorkspaceAdapter,
 } from "./adapters.js";
 import { DomainError, UncertainExecutionError } from "./domain.js";
@@ -74,7 +75,14 @@ export class Worker {
           )
             reportedModel = next.value.cliModel;
           const line = normalize(next.value);
-          this.store.appendLog(run.id, token, line.text, undefined, line.kind);
+          this.store.appendLog(
+            run.id,
+            token,
+            line.text,
+            undefined,
+            line.kind,
+            line.request,
+          );
         }
       } finally {
         // Explicitly await cleanup: for-await preserves a consumer error over
@@ -147,6 +155,7 @@ const MAX_LINE = 2048;
 function normalize(message: AgentMessage): {
   kind: "text" | "tool" | "tool_error" | "status";
   text: string;
+  request?: ToolRequest;
 } {
   const line =
     typeof message === "string"
@@ -156,5 +165,9 @@ function normalize(message: AgentMessage): {
   const clean = line.text.replaceAll("\0", "");
   const text =
     clean.length > MAX_LINE ? `${clean.slice(0, MAX_LINE - 1)}…` : clean;
-  return { kind: line.kind, text: text.trim() ? text : "(empty)" };
+  return {
+    kind: line.kind,
+    text: text.trim() ? text : "(empty)",
+    ...(line.request ? { request: line.request } : {}),
+  };
 }

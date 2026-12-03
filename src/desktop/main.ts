@@ -4,6 +4,7 @@ import {
   dialog,
   ipcMain,
   Menu,
+  Notification,
   nativeTheme,
   protocol,
   session,
@@ -11,6 +12,9 @@ import {
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Workspace, Page } from "../domain.js";
+import type { WorkspaceSummary } from "../workspace-summary.js";
+import { AttentionNotifications } from "./attention-notifications.js";
 import { APP_URL, DesktopClient, trustedSender } from "./bridge.js";
 import { ensureService } from "./service-client.js";
 import { WINDOW_BUTTONS } from "./window-chrome.js";
@@ -118,6 +122,34 @@ else {
       (_contents, _permission, callback) => callback(false),
     );
     session.defaultSession.setPermissionCheckHandler(() => false);
+    const notifications = new AttentionNotifications();
+    const listed = new Map<string, Workspace>();
+    const banners = new Map<string, Notification>();
+    function notify(workspace: Workspace, reason: string) {
+      if (!Notification.isSupported()) return;
+      const id = workspace.id;
+      banners.get(id)?.close();
+      const banner = new Notification({
+        title: "Argent needs you",
+        body: workspace.local!.branch + " · " + reason,
+      });
+      banners.set(id, banner);
+      banner.once("close", () => {
+        if (banners.get(id) === banner) banners.delete(id);
+      });
+      banner.once("click", () => {
+        const needsWindow = !window;
+        const target = window ?? createWindow();
+        if (target.isMinimized()) target.restore();
+        target.show();
+        target.focus();
+        const open = () => target.webContents.send("argent:attention", id);
+        if (needsWindow || target.webContents.isLoadingMainFrame())
+          target.webContents.once("did-finish-load", open);
+        else open();
+      });
+      banner.show();
+    }
     ipcMain.handle(
       "argent:call",
       async (event, method: unknown, args: unknown) => {
@@ -131,7 +163,21 @@ else {
         ) {
           return { ok: false, error: "Untrusted desktop caller" };
         }
-        return client.call(method, args);
+        const reply = await client.call(method, args);
+        if (reply.ok && method === "listWorkspaces") {
+          for (const workspace of (reply.value as Page<Workspace>).items)
+            listed.set(workspace.id, workspace);
+        } else if (reply.ok && method === "getWorkspace") {
+          const workspace = reply.value as Workspace;
+          listed.set(workspace.id, workspace);
+        } else if (reply.ok && method === "workspaceSummaries") {
+          notifications.observe(
+            listed,
+            reply.value as WorkspaceSummary[],
+            notify,
+          );
+        }
+        return reply;
       },
     );
 

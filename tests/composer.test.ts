@@ -8,7 +8,14 @@ import {
   openWorkspace,
 } from "./renderer-loader.js";
 
-type Created = [string, string, number, string, string | undefined];
+type Created = [
+  string,
+  string,
+  number,
+  string,
+  string | undefined,
+  import("../src/domain.js").ClaudeOptions?,
+];
 
 // The composer sends straight to the service; these tests drive the compiled
 // renderer with a fake bridge and record every createRun request.
@@ -309,4 +316,47 @@ test("a local composer says plainly that work runs as you, in either mode", asyn
     demo.element("composer-agent-note").textContent,
     "Scripted demo. No model, cloud resource or pull request.",
   );
+});
+
+test("welcome choices follow a cancelled picker and pin the requested model and effort on retry", async () => {
+  const ui = await launch({ firstLaunch: true });
+  ui.element("welcome-model").value = "opus";
+  ui.element("welcome-model").fire("change");
+  ui.element("welcome-effort").value = "xhigh";
+  ui.element("welcome-effort").fire("change");
+  ui.element("welcome-input").value = "Check the change";
+  ui.cancelPicker(true);
+  ui.element("welcome-form").fire("submit");
+  await settle();
+  assert.equal(ui.created.length, 0);
+  ui.cancelPicker(false);
+  ui.failWith(new Error("Disconnected"));
+  ui.element("welcome-form").fire("submit");
+  await settle();
+  assert.equal(ui.created[0]?.[5]?.model, "opus");
+  assert.equal(ui.created[0]?.[5]?.effort, "xhigh");
+  assert.equal(ui.element("chat-model").disabled, true);
+  ui.failWith(null);
+  ui.element("pending-retry").click();
+  await settle();
+  assert.deepEqual(ui.created[1], ui.created[0]);
+});
+
+test("a typed model and effort reach the workspace submission; a demo hides the controls", async () => {
+  const ui = await launch();
+  ui.element("chat-model").value = "@custom";
+  ui.element("chat-model").fire("change");
+  ui.element("model-name").value = "--bad";
+  ui.element("model-form").fire("submit");
+  assert.ok(ui.element("model-error").textContent);
+  ui.element("model-name").value = "example.family-v1";
+  ui.element("model-form").fire("submit");
+  ui.element("chat-effort").value = "low";
+  ui.element("chat-effort").fire("change");
+  await ui.type("Review");
+  await ui.enter();
+  assert.equal(ui.created[0]?.[5]?.model, "example.family-v1");
+  assert.equal(ui.created[0]?.[5]?.effort, "low");
+  const demo = await launch({ local: false });
+  assert.equal(demo.element("chat-choices").hidden, true);
 });

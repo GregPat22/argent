@@ -104,6 +104,12 @@ require("node:test")("reads the checked README", () => {
 });\n`,
     );
   } else {
+    // The roadmap card follows this file at the base (spec 0020, step 5). Its
+    // text is untrusted: markup in it must stay literal in the window.
+    writeFileSync(
+      join(repository, "ROADMAP.md"),
+      "# Plan\n\n- [x] Set up\n- [ ] Ship <img src=x onerror=window.untrustedRoadmap=true>\n- [ ] Review\n",
+    );
     // Harmless commands reviewed and executed through the desktop in fresh checkouts.
     writeFileSync(
       join(repository, "argent.json"),
@@ -155,6 +161,11 @@ process.stdin.on("end", () => {
       out({ type: "result", subtype: "success", is_error: false, num_turns: 1, duration_ms: 40, result: "done" });
     }, 100);
     return;
+  }
+  // A failed turn: the CLI reports an error result and exits non-zero.
+  if (input.includes("Fail this turn")) {
+    out({ type: "result", subtype: "error_during_execution", is_error: true, num_turns: 1, duration_ms: 10, result: "fixture failure" });
+    process.exit(1);
   }
   out({ type: "assistant", message: { content: [{ type: "tool_use", name: "Write", input: { file_path: process.cwd() + "/notes.txt" } }] } });
   fs.writeFileSync("notes.txt", input + "\\n");

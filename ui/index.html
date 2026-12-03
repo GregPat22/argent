@@ -161,6 +161,12 @@
               class="hallmark hallmark-small"
               aria-hidden="true"
               hidden
+            ></span
+            ><span
+              id="cockpit-chip-needs"
+              class="chip-needs"
+              aria-hidden="true"
+              hidden
             ></span>
           </button>
           <div
@@ -355,6 +361,36 @@
               placeholder="What would you like to work on?"
             ></textarea>
             <div class="welcome-actions">
+              <div class="run-choices" id="welcome-choices">
+                <label class="chip select-chip" title="Claude Code model">
+                  <select aria-label="Claude Code model" id="welcome-model">
+                    <option value="">Claude default</option>
+                    <option value="haiku">Haiku</option>
+                    <option value="sonnet">Sonnet</option>
+                    <option value="opus">Opus</option>
+                    <option value="fable">Fable</option>
+                    <option id="welcome-named" hidden></option>
+                    <option value="@custom">Other model…</option>
+                  </select>
+                  <span class="icon icon-chevron-down" aria-hidden="true"></span
+                ></label>
+                <label
+                  class="chip select-chip"
+                  title="Requested reasoning effort"
+                >
+                  <select aria-label="Reasoning effort" id="welcome-effort">
+                    <option value="">Auto effort</option>
+                    <option value="low">Low effort</option>
+                    <option value="medium">Medium effort</option>
+                    <option value="high">High effort</option>
+                    <option value="xhigh">Extra high effort</option>
+                    <option value="max">Max effort</option></select
+                  ><span
+                    class="icon icon-chevron-down"
+                    aria-hidden="true"
+                  ></span
+                ></label>
+              </div>
               <button type="button" id="welcome-create" class="button small">
                 <span class="icon icon-folder-plus" aria-hidden="true"></span>
                 Add repository
@@ -403,6 +439,16 @@
                   class="transcript"
                   aria-live="polite"
                 ></div>
+                <p id="next-step" class="next-step" hidden>
+                  <span class="next-label">Next</span>
+                  <span id="next-step-text" class="next-text"></span>
+                  <button
+                    id="next-step-action"
+                    class="button small"
+                    type="button"
+                    hidden
+                  ></button>
+                </p>
               </div>
             </div>
 
@@ -436,6 +482,7 @@
                   ></textarea>
                   <div class="composer-bar">
                     <span
+                      id="agent-chip"
                       class="agent-chip"
                       title="The agent for this workspace"
                     >
@@ -445,6 +492,39 @@
                       ></span>
                       <span id="agent-label">Claude Code</span>
                     </span>
+                    <div class="run-choices" id="chat-choices">
+                      <label class="chip select-chip" title="Claude Code model">
+                        <select aria-label="Claude Code model" id="chat-model">
+                          <option value="">Claude default</option>
+                          <option value="haiku">Haiku</option>
+                          <option value="sonnet">Sonnet</option>
+                          <option value="opus">Opus</option>
+                          <option value="fable">Fable</option>
+                          <option id="chat-named" hidden></option>
+                          <option value="@custom">Other model…</option>
+                        </select>
+                        <span
+                          class="icon icon-chevron-down"
+                          aria-hidden="true"
+                        ></span
+                      ></label>
+                      <label
+                        class="chip select-chip"
+                        title="Requested reasoning effort"
+                      >
+                        <select aria-label="Reasoning effort" id="chat-effort">
+                          <option value="">Auto effort</option>
+                          <option value="low">Low effort</option>
+                          <option value="medium">Medium effort</option>
+                          <option value="high">High effort</option>
+                          <option value="xhigh">Extra high effort</option>
+                          <option value="max">Max effort</option></select
+                        ><span
+                          class="icon icon-chevron-down"
+                          aria-hidden="true"
+                        ></span
+                      ></label>
+                    </div>
                     <button
                       id="permission-toggle"
                       type="button"
@@ -573,8 +653,53 @@
                 <span class="tone-dot" aria-hidden="true"></span
                 ><span id="strip-publication-text" class="glance-text"></span>
               </button>
+              <button
+                id="strip-needs"
+                class="strip-chip"
+                data-card="needs"
+                data-tone="attention"
+                aria-haspopup="true"
+                aria-expanded="false"
+                hidden
+              >
+                <span class="tone-dot" aria-hidden="true"></span
+                ><span id="strip-needs-text" class="glance-text"></span>
+              </button>
             </div>
+            <!-- Only the arrival of Needs you is announced, politely. -->
+            <p
+              id="needs-announcer"
+              class="sr-only"
+              role="status"
+              aria-live="polite"
+            ></p>
             <div id="card-stack" class="card-stack">
+              <section
+                id="card-roadmap"
+                class="card"
+                data-card="roadmap"
+                data-tone="silver"
+              >
+                <h3 class="card-heading">
+                  <button
+                    id="card-roadmap-head"
+                    class="card-head"
+                    aria-expanded="false"
+                    aria-controls="card-roadmap-body"
+                  >
+                    <span class="card-title">Roadmap</span
+                    ><span class="card-glance"
+                      ><span class="tone-dot" aria-hidden="true"></span
+                      ><span id="card-roadmap-glance" class="glance-text"></span
+                    ></span>
+                    <span
+                      class="icon icon-chevron-right card-chevron"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                </h3>
+                <div id="card-roadmap-body" class="card-body" hidden></div>
+              </section>
               <section
                 id="card-changes"
                 class="card"
@@ -664,6 +789,34 @@
                   </button>
                 </h3>
                 <div id="card-publication-body" class="card-body" hidden></div>
+              </section>
+              <!-- Present only while another workspace needs the person. -->
+              <section
+                id="card-needs"
+                class="card"
+                data-card="needs"
+                data-tone="attention"
+                hidden
+              >
+                <h3 class="card-heading">
+                  <button
+                    id="card-needs-head"
+                    class="card-head"
+                    aria-expanded="false"
+                    aria-controls="card-needs-body"
+                  >
+                    <span class="card-title">Needs you</span
+                    ><span class="card-glance"
+                      ><span class="tone-dot" aria-hidden="true"></span
+                      ><span id="card-needs-glance" class="glance-text"></span
+                    ></span>
+                    <span
+                      class="icon icon-chevron-right card-chevron"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                </h3>
+                <div id="card-needs-body" class="card-body" hidden></div>
               </section>
             </div>
           </aside>
@@ -980,6 +1133,21 @@
       </div>
     </dialog>
 
+    <dialog id="roadmap-dialog" aria-labelledby="roadmap-dialog-title">
+      <div class="dialog-form">
+        <h2 id="roadmap-dialog-title">Choose a file to follow</h2>
+        <p id="roadmap-dialog-note" role="status"></p>
+        <ul
+          id="roadmap-list"
+          class="roadmap-entries"
+          aria-labelledby="roadmap-dialog-title"
+        ></ul>
+        <div class="dialog-actions">
+          <button type="button" class="button" data-close-dialog>Cancel</button>
+        </div>
+      </div>
+    </dialog>
+
     <dialog
       id="navigation-dialog"
       class="palette"
@@ -1231,6 +1399,47 @@
           </button>
         </div>
       </div>
+    </dialog>
+    <dialog
+      data-keep-open
+      id="model-dialog"
+      aria-labelledby="model-dialog-title"
+    >
+      <form class="dialog-form" id="model-form">
+        <h2 id="model-dialog-title">Choose a Claude model</h2>
+        <label for="model-name">Model identifier</label>
+        <input
+          id="model-name"
+          maxlength="64"
+          required
+          autocomplete="off"
+          placeholder="e.g. claude-sonnet-4-6"
+        />
+        <p id="model-error" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" class="button" id="model-cancel">Cancel</button
+          ><button type="submit" class="button primary">Use model</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog data-keep-open id="comment-dialog" aria-labelledby="comment-title">
+      <form class="dialog-form" id="comment-form">
+        <h2 id="comment-title">Comment on this line</h2>
+        <p id="comment-location" class="mono"></p>
+        <label for="comment-text">Instruction to add to your draft</label>
+        <textarea
+          id="comment-text"
+          rows="3"
+          maxlength="4000"
+          required
+        ></textarea>
+        <p id="comment-error" class="form-error" role="status"></p>
+        <div class="dialog-actions">
+          <button type="button" class="button" id="comment-cancel">
+            Cancel</button
+          ><button type="submit" class="button primary">Add to draft</button>
+        </div>
+      </form>
     </dialog>
   </body>
 </html>

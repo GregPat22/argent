@@ -172,3 +172,53 @@ test("validation rejects credential URLs, invalid limits and path inputs", (t) =
   assert.throws(() => store.events(run.id, -1));
   assert.throws(() => store.events(run.id, 0, 101));
 });
+
+test("a log line's request kind is one of the recorded kinds, on tool lines only", (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "platform-store-"));
+  const store = new Store(join(directory, "db.sqlite"));
+  t.after(() => {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  });
+  const workspace = store.createLocalWorkspace(
+    "one",
+    {
+      repositoryPath: "/repo",
+      worktreePath: "/worktrees/one",
+      branch: "argent/one",
+      baseSha: "a".repeat(40),
+    },
+    "00000000-0000-4000-8000-000000000001",
+    1000,
+  );
+  const run = store.createRun(workspace.id, "Task", "key", 1000, 1000);
+  const token = store.claim(100, 1000)!.leaseToken!;
+  store.appendLog(run.id, token, "Bash: npm test", 1001, "tool", "command");
+  store.appendLog(run.id, token, "Tool error: no", 1002, "tool_error", "edit");
+  store.appendLog(run.id, token, "The CLI failed", 1003, "tool_error");
+  assert.throws(
+    () =>
+      store.appendLog(
+        run.id,
+        token,
+        "x",
+        1004,
+        "tool",
+        "shell" as unknown as "command",
+      ),
+    /Invalid tool request kind/,
+  );
+  assert.throws(
+    () => store.appendLog(run.id, token, "x", 1004, "text", "command"),
+    /Invalid tool request kind/,
+  );
+  const logs = store
+    .events(run.id)
+    .filter((event) => event.type === "agent.log")
+    .map((event) => [event.data.kind, event.data.request]);
+  assert.deepEqual(logs, [
+    ["tool", "command"],
+    ["tool_error", "edit"],
+    ["tool_error", undefined],
+  ]);
+});

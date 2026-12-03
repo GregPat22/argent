@@ -15,6 +15,7 @@ import { LocalCheckStore } from "./local-checks.js";
 import { LocalCommandConsentStore } from "./local-command-consent.js";
 import { sameCommandApproval } from "./local-command-config.js";
 import { LocalCommandApprovalStore } from "./local-command-approvals.js";
+import { RoadmapChoiceStore } from "./roadmap-file.js";
 import {
   commandRequest,
   commandFingerprint,
@@ -29,13 +30,17 @@ import {
   type Evidence,
   type LocalWorktree,
   type ObservedAgentContext,
+  claudeOptions,
   isReportedModel,
   type PermissionMode,
   type Run,
   type RunEvent,
+  type RunStatus,
   type Workspace,
   type Page,
 } from "./domain.js";
+import type { SummaryAgentRun } from "./workspace-summary.js";
+import { TOOL_REQUESTS, type ToolRequest } from "./adapters.js";
 
 type Row = Record<string, unknown>;
 const ACTIVE = "('queued', 'running', 'cancelling')";
@@ -83,6 +88,10 @@ function readRun(row: Row): Run {
     status: row.status as Run["status"],
     simulation: row.simulation === 1,
     permissionMode: row.permission_mode as PermissionMode,
+    ...claudeOptions({
+      model: row.requested_model ?? undefined,
+      effort: row.requested_effort ?? undefined,
+    }),
     maxRuntimeMs: row.max_runtime_ms as number,
     createdAt: row.created_at as number,
     deadlineAt: row.deadline_at as number | null,
@@ -138,6 +147,7 @@ export class Store {
   readonly localCommandApprovals: LocalCommandApprovalStore;
   readonly localCommandConsents: LocalCommandConsentStore;
   readonly localChecks: LocalCheckStore;
+  readonly roadmapChoices: RoadmapChoiceStore;
 
   constructor(path: string) {
     this.db = new DatabaseSync(path);
@@ -188,6 +198,8 @@ export class Store {
         "runs",
         "permission_mode TEXT NOT NULL DEFAULT 'edits' CHECK(permission_mode IN ('edits','full'))",
       );
+      addColumn(this.db, "runs", "requested_model TEXT");
+      addColumn(this.db, "runs", "requested_effort TEXT");
       this.db.exec(`
       CREATE TABLE IF NOT EXISTS local_worktrees (
         workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
@@ -241,6 +253,7 @@ export class Store {
       this.repositories = new RepositoryStore(this.db);
       this.localCommandApprovals = new LocalCommandApprovalStore(this.db, this);
       this.localCommandConsents = new LocalCommandConsentStore(this.db, this);
+      this.roadmapChoices = new RoadmapChoiceStore(this.db);
       this.transaction(() => {
         const version = this.db
           .prepare(
@@ -709,12 +722,16 @@ export class Store {
     key: unknown,
     maxRuntimeMs?: unknown,
     mode?: unknown,
+    options?: unknown,
   ) {
     const text = requireString(task, "task");
     const requestKey = requireString(key, "Idempotency-Key", 128);
     const permission = permissionMode(mode);
     const workspace = this.getWorkspace(workspaceId);
     const real = workspace.provider === "local-worktree";
+    const choice = claudeOptions(options);
+    if (!real && (choice.model || choice.effort))
+      throw new DomainError(400, "Simulated runs have no model or effort");
     const bounds = real ? LOCAL_RUNTIME : SIMULATION_RUNTIME;
     const runtime = requireInteger(
       maxRuntimeMs ?? bounds.fallback,
@@ -734,14 +751,24 @@ export class Store {
         run.workspaceId !== workspaceId ||
         run.task !== text ||
         run.maxRuntimeMs !== runtime ||
-        run.permissionMode !== permission
+        run.permissionMode !== permission ||
+        run.model !== choice.model ||
+        run.effort !== choice.effort
       ) {
         throw new DomainError(
           409,
           "Idempotency key already used with a different payload",
         );
       }
-      return { previous: run, real, text, requestKey, permission, runtime };
+      return {
+        previous: run,
+        real,
+        text,
+        requestKey,
+        permission,
+        runtime,
+        choice,
+      };
     }
     if (workspace.state !== "running")
       throw new DomainError(409, "Workspace is stopped");
@@ -756,7 +783,15 @@ export class Store {
     ) {
       throw new DomainError(409, "Workspace has active or uncertain work");
     }
-    return { previous: null, real, text, requestKey, permission, runtime };
+    return {
+      previous: null,
+      real,
+      text,
+      requestKey,
+      permission,
+      runtime,
+      choice,
+    };
   }
 
   createRun(
@@ -766,19 +801,27 @@ export class Store {
     maxRuntimeMs?: unknown,
     at?: number,
     mode?: unknown,
+    options?: unknown,
   ): Run {
     return this.transaction(() => {
       const now = at ?? Date.now();
-      const { previous, real, text, requestKey, permission, runtime } =
-        this.inspectRunSubmission(workspaceId, task, key, maxRuntimeMs, mode);
+      const { previous, real, text, requestKey, permission, runtime, choice } =
+        this.inspectRunSubmission(
+          workspaceId,
+          task,
+          key,
+          maxRuntimeMs,
+          mode,
+          options,
+        );
       if (previous) return previous;
       const id = randomUUID();
       this.db
         .prepare(
           `INSERT INTO runs
         (id, workspace_id, task, request_key, status, max_runtime_ms, created_at,
-        simulation, permission_mode)
-        VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
+        simulation, permission_mode, requested_model, requested_effort)
+        VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -789,12 +832,19 @@ export class Store {
           now,
           real ? 0 : 1,
           permission,
+          choice.model ?? null,
+          choice.effort ?? null,
         );
       this.event(
         id,
         "run.queued",
         real
-          ? { simulation: false, permissionMode: permission }
+          ? {
+              simulation: false,
+              permissionMode: permission,
+              agent: "claude-code",
+              ...choice,
+            }
           : { simulation: true },
         now,
       );
@@ -1055,6 +1105,42 @@ export class Store {
     return JSON.parse(row.data as string) as Evidence;
   }
 
+  /**
+   * The newest agent run of a workspace for its summary: status, times and
+   * the head its worktree record names. Store reads only.
+   */
+  latestAgentRun(workspaceId: string): SummaryAgentRun | null {
+    const row = this.db
+      .prepare(
+        "SELECT id,status,created_at FROM runs WHERE workspace_id = ? AND kind = 'agent' ORDER BY created_at DESC,id DESC LIMIT 1",
+      )
+      .get(workspaceId);
+    if (!row) return null;
+    const id = row.id as string;
+    const status = row.status as RunStatus;
+    let headSha: string | null = null;
+    if (status === "completed") {
+      const evidence = this.evidence(id);
+      if (evidence.kind === "worktree-record") headSha = evidence.headSha;
+    }
+    return {
+      id,
+      status,
+      createdAt: row.created_at as number,
+      endedAt: this.runEndedAt(id, status),
+      headSha,
+    };
+  }
+
+  /** The time of a terminal run's last event; null while it may still change. */
+  runEndedAt(id: string, status: RunStatus): number | null {
+    if (["queued", "running", "cancelling"].includes(status)) return null;
+    const row = this.db
+      .prepare("SELECT MAX(created_at) AS at FROM events WHERE run_id = ?")
+      .get(id);
+    return (row?.at as number | null) ?? null;
+  }
+
   latestAgentContext(
     workspaceId: string,
     branch: string,
@@ -1308,10 +1394,18 @@ export class Store {
     message: string,
     at?: number,
     kind: LogKind = "text",
+    request?: ToolRequest,
   ): void {
     this.requireAgentRun(id);
     requireString(message, "message", 2048);
     if (!LOG_KINDS.has(kind)) throw new DomainError(400, "Invalid log kind");
+    // Only a tool request or a tool's error result carries its kind.
+    if (
+      request !== undefined &&
+      (!TOOL_REQUESTS.includes(request) ||
+        (kind !== "tool" && kind !== "tool_error"))
+    )
+      throw new DomainError(400, "Invalid tool request kind");
     this.transaction(() => {
       const now = at ?? Date.now();
       const run = this.owned(id, token, now);
@@ -1333,7 +1427,12 @@ export class Store {
         "agent.log",
         run.simulation
           ? { message, simulation: true }
-          : { message, kind, simulation: false },
+          : {
+              message,
+              kind,
+              ...(request ? { request } : {}),
+              simulation: false,
+            },
         now,
       );
     });

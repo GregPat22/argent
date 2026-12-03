@@ -32,21 +32,30 @@ interface Bitmap {
 function fakeTools(tone = 200) {
   let made = 0;
   const released: Bitmap[] = [];
-  const outlines: { moves: number }[] = [];
+  const outlines: { moves: number; curves: number }[] = [];
+  const maskAlphas: number[] = [];
+  const maskedDrawings: unknown[] = [];
   const pen = (): Pen => ({
     filter: "",
     fillStyle: "",
-    globalAlpha: 1,
+    lineWidth: 1,
+    strokeStyle: "",
+    globalCompositeOperation: "source-over",
     setTransform() {},
-    drawImage() {},
+    drawImage(image) {
+      if (this.globalCompositeOperation === "destination-in")
+        maskedDrawings.push(image);
+    },
     getImageData: (_x, _y, w, h) => ({
       data: new Uint8ClampedArray(w * h * 4).fill(tone),
     }),
     createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
-    putImageData() {},
+    putImageData(image) {
+      maskAlphas.push(image.data[3]!);
+    },
     createPattern: () => "grain",
     fillRect() {},
-    fill() {},
+    stroke() {},
   });
   const tools: Tools<Bitmap> = {
     surface: (width, height): Surface => {
@@ -54,12 +63,11 @@ function fakeTools(tone = 200) {
       return { width, height, getContext: () => context };
     },
     outline: (): Outline => {
-      const record = { moves: 0 };
+      const record = { moves: 0, curves: 0 };
       outlines.push(record);
       return {
         moveTo: () => void record.moves++,
-        lineTo() {},
-        closePath() {},
+        bezierCurveTo: () => void record.curves++,
       };
     },
     snapshot: (surface) => ({
@@ -76,7 +84,7 @@ function fakeTools(tone = 200) {
     },
     now: () => 0,
   };
-  return { tools, released, outlines };
+  return { tools, released, outlines, maskAlphas, maskedDrawings };
 }
 
 const source: TextureRequest = {
@@ -167,10 +175,20 @@ test("lines follow the photograph's tone; its dark side stays dark", async () =>
     const baker = createBaker(fake.tools);
     await baker.handle(source);
     await baker.handle(bake(200, 120));
-    return fake.outlines.reduce((total, outline) => total + outline.moves, 0);
+    assert.ok(
+      fake.outlines.some(
+        (outline) => outline.moves > 20 && outline.curves >= outline.moves,
+      ),
+    );
+    assert.equal(fake.maskedDrawings.length, 2);
+    assert.ok(fake.maskedDrawings[0]);
+    assert.equal(fake.maskedDrawings[0], fake.maskedDrawings[1]);
+    return fake.maskAlphas[0]!;
   };
   assert.equal(await engraved(4), 0);
-  assert.ok((await engraved(220)) > 20);
+  const midtone = await engraved(120);
+  assert.ok(midtone > 0 && midtone < 255);
+  assert.equal(await engraved(245), 255);
 });
 
 // ------------------------------------------------------------- the window

@@ -431,6 +431,22 @@ workspace changes, the publication receipt and the turn's artifact), at the
 moments the spec lists, and never read while an agent turn runs. No bridge
 method, route or record is added.
 
+The Roadmap card (step 5) adds three read-only routes and one stored
+preference. `base-commit.ts` is the bounded reader of a workspace's recorded
+base that the command configuration already used, now shared: it checks the
+worktree, repository and base identity before and after, and reads only Git
+objects named by the base tree, with literal pathspecs, through the hook-free
+Git wrapper. `roadmap-file.ts` lists regular Markdown and text files at the
+base (at most 500, 256 KiB each, names without control or bidirectional
+characters), stores one chosen path per repository, keyed like the command
+approval by the Git common directory, and reads that path's blob at the base.
+A choice is accepted only when it exactly matches the service's own listing,
+and the desktop bridge forwards only a path it was offered for that workspace.
+The renderer's `roadmap.ts` parses the text, shown through `textContent`; the
+branch side comes from the existing changes reading, never from a new read of
+the worktree. Nothing in the file is executed, sent to an agent or used to
+decide anything.
+
 The existing `/service/stop` response explicitly closes its keep-alive socket so
 an interrupted desktop service can finish draining and release ownership. It
 preserves the existing worker-shutdown `needs_attention` state and does not replay

@@ -98,6 +98,9 @@ export async function git(
     if (error instanceof UncertainExecutionError) throw error;
     if (signal?.aborted) signal.throwIfAborted();
     if (error instanceof DomainError) throw error;
-    throw new DomainError(409, `Git ${args[0]} failed`);
+    // Named after the command, after any leading option such as
+    // --literal-pathspecs.
+    const command = args.find((arg) => !arg.startsWith("-")) ?? "command";
+    throw new DomainError(409, `Git ${command} failed`);
   }
 }

@@ -1,7 +1,11 @@
 // Renderer state. The local service stays authoritative; this only mirrors what
 // it returned, plus per-window preferences and the one uncertain submission.
-import type { ArtifactView } from "../src/desktop/contracts.js";
 import type {
+  ArtifactView,
+  WorkspaceSummary,
+} from "../src/desktop/contracts.js";
+import type {
+  ClaudeOptions,
   PermissionMode,
   RunEvent,
   RunStatus,
@@ -15,6 +19,7 @@ export interface Pending {
   maxRuntimeMs: number;
   key: string;
   permissionMode?: PermissionMode;
+  options?: ClaudeOptions;
 }
 
 export interface TurnRecord {
@@ -53,8 +58,20 @@ export const state = {
   drafts: new Map<string, string>(),
   permission: new Map<string, PermissionMode>(),
   confirmedFull: new Set<string>(),
+  choices: new Map<string, ClaudeOptions>(),
   limits: new Map<string, number>(),
   syncedAt: 0,
+  /**
+   * Each local workspace's summary from the store, read with the poll. A
+   * workspace without one shows no reason line until it is read.
+   */
+  summaries: new Map<string, WorkspaceSummary>(),
+  /**
+   * Whether each workspace's base commands are approved, from the last
+   * configuration reading: the one taken when a turn ends, or the Commands
+   * dialog's own. Absent while unknown or when there is no configuration.
+   */
+  approvals: new Map<string, boolean>(),
   /** The sidebar is collapsed to its rail: a display preference. */
   rail: false,
 };
@@ -103,6 +120,9 @@ export function restore(): void {
           task: row.task,
           maxRuntimeMs: row.maxRuntimeMs,
           key: row.key,
+          ...(row.options && typeof row.options === "object"
+            ? { options: row.options as ClaudeOptions }
+            : {}),
           ...(row.permissionMode === "edits" || row.permissionMode === "full"
             ? { permissionMode: row.permissionMode }
             : {}),

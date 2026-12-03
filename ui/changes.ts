@@ -3,7 +3,14 @@ import { actions, api } from "./actions.js";
 import type { ChangesSummary } from "./cards.js";
 import { byId, enable, h, setClass, setText, show } from "./dom.js";
 import { renderDiff } from "./diff-view.js";
-import { diffStats, isLocal, isWorking, readableError } from "./model.js";
+import {
+  diffStats,
+  displayText,
+  isLocal,
+  isWorking,
+  readableError,
+} from "./model.js";
+export { displayText } from "./model.js";
 import { currentWorkspace, state } from "./state.js";
 
 /*
@@ -20,6 +27,8 @@ let wantKey = "";
 /** A reading is owed: `fresh` clears the panel first, `auto` keeps it. */
 let need: "" | "fresh" | "auto" = "";
 let result: WorkspaceChanges | null = null;
+/** The latest successful reading, kept for the roadmap card's branch side. */
+let latest: { changes: WorkspaceChanges; at: number } | null = null;
 let selected = "";
 /** The panel is docked beside the conversation and stays open while you work. */
 let open = false;
@@ -31,14 +40,6 @@ let seenTurns = "";
 const summaries = new Map<string, ChangesSummary>();
 const refusals = new Map<string, { reason: string; at: number }>();
 
-/** Preserve line structure but make invisible controls and bidi overrides visible. */
-export function displayText(text: string): string {
-  return text.replace(
-    /[\u0000-\u0008\u000b-\u001f\u007f-\u009f؜‎‏‪-‮⁦-⁩]/g,
-    (character) =>
-      `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`,
-  );
-}
 const fileName = (path: string) => displayText(JSON.stringify(path));
 
 function lineCounts(counted: { added: number; removed: number }): string {
@@ -103,6 +104,29 @@ export function changesView(workspaceId: string): ChangesView {
   };
 }
 
+/**
+ * What the latest changes reading of a workspace says about one file: the
+ * change, null when the file is unchanged, or undefined with no reading. A
+ * file renamed away counts as deleted.
+ */
+export function changedFile(
+  workspaceId: string,
+  path: string,
+): { change: WorkspaceChange; at: number } | null | undefined {
+  if (!latest || latest.changes.workspaceId !== workspaceId) return undefined;
+  const change =
+    latest.changes.files.find((file) => file.path === path) ??
+    latest.changes.files.find((file) => file.previousPath === path);
+  if (!change) return null;
+  return {
+    change:
+      change.path === path
+        ? change
+        : { ...change, status: "deleted", binary: false, diff: "" },
+    at: latest.at,
+  };
+}
+
 /** The cockpit says whether the Changes card is expanded and in view. */
 export function setChangesCardOpen(value: boolean): void {
   cardOpen = value;
@@ -137,6 +161,57 @@ function status(text: string): void {
     state.connected && isLocal(currentWorkspace()) && !pending,
   );
 }
+const commentDialog = () => byId<HTMLDialogElement>("comment-dialog");
+let commentTarget: { reading: WorkspaceChanges; reference: string } | null =
+  null;
+
+function startComment(reading: WorkspaceChanges, reference: string) {
+  if (result !== reading || state.selectedWorkspace !== reading.workspaceId)
+    return;
+  commentTarget = { reading, reference };
+  setText("comment-location", reference);
+  setText("comment-error", "");
+  byId<HTMLTextAreaElement>("comment-text").value = "";
+  commentDialog().showModal();
+  byId("comment-text").focus();
+}
+
+function addComment(event: Event) {
+  event.preventDefault();
+  const draft = byId<HTMLTextAreaElement>("composer-input");
+  if (
+    !commentTarget ||
+    result !== commentTarget.reading ||
+    !open ||
+    state.selectedWorkspace !== commentTarget.reading.workspaceId ||
+    draft.disabled ||
+    draft.readOnly
+  ) {
+    setText(
+      "comment-error",
+      "The reading or workspace changed, or its draft is unavailable. Reopen the line to comment.",
+    );
+    return;
+  }
+  const note = byId<HTMLTextAreaElement>("comment-text").value.trim();
+  if (!note) return;
+  const text = [draft.value, commentTarget.reference + "\n" + note]
+    .filter(Boolean)
+    .join("\n\n");
+  if (text.length > 4000) {
+    setText(
+      "comment-error",
+      "The combined message exceeds 4,000 characters. Shorten the comment or the existing draft.",
+    );
+    return;
+  }
+  draft.value = text;
+  state.drafts.set(state.selectedWorkspace, text);
+  commentDialog().close();
+  closeChanges(false);
+  draft.focus();
+}
+
 function selectFile(file: WorkspaceChange): void {
   selected = file.path;
   for (const button of byId(
@@ -161,7 +236,20 @@ function selectFile(file: WorkspaceChange): void {
     pre.textContent = "Binary or non-UTF-8 content. Text preview unavailable.";
   else if (!file.diff)
     pre.textContent = "No text difference; file metadata changed.";
-  else renderDiff(pre, file.diff, displayText, true);
+  else {
+    const reading = result!;
+    renderDiff(pre, file.diff, displayText, true, (line) => {
+      const base = line.new === null;
+      const path = base ? (file.previousPath ?? file.path) : file.path;
+      const source = base
+        ? "base " + reading.baseSha
+        : "worktree at HEAD " + reading.headSha;
+      startComment(
+        reading,
+        `${fileName(path)}, line ${line.new ?? line.old} (${source})`,
+      );
+    });
+  }
   pre.scrollTop = 0;
   byId("changes-diff").scrollLeft = 0;
 }
@@ -242,6 +330,7 @@ async function readChanges(auto = false): Promise<void> {
       );
     pending = false;
     result = changes;
+    latest = { changes, at: requestedAt };
     const total = { added: 0, removed: 0 };
     for (const file of changes.files) {
       const counted = diffStats(file.binary ? "" : file.diff);
@@ -262,6 +351,7 @@ async function readChanges(auto = false): Promise<void> {
     if (!current()) return;
     pending = false;
     result = null;
+    if (latest?.changes.workspaceId === id) latest = null;
     empty();
     refusals.set(id, { reason: readableError(error), at: requestedAt });
     status(readableError(error));
@@ -427,6 +517,10 @@ function closeChanges(focus = true): void {
   actions.render();
 }
 export function wireChanges(): void {
+  byId("comment-form").addEventListener("submit", addComment);
+  byId("comment-cancel").addEventListener("click", () =>
+    commentDialog().close(),
+  );
   byId("workspace-changes").addEventListener("click", () => {
     if (open) {
       closeChanges();

@@ -18,68 +18,100 @@ import {
   rowLabel,
   workspaceDetail,
 } from "./model.js";
+import type { Workspace } from "../src/domain.js";
+import { attention, type Attention } from "./attention.js";
+import { lineText } from "./cards.js";
 import { state } from "./state.js";
 
 let signature = "";
-let selection = "";
-/** Rows of the current build, so a new selection can update them in place. */
-const rows = new Map<string, { row: HTMLElement; glyph: HTMLElement }>();
+/** Rows of the current build, updated in place between rebuilds. */
+interface Row {
+  row: HTMLElement;
+  glyph: HTMLElement;
+  kind: GlyphKind;
+  reason: HTMLElement;
+}
+const rows = new Map<string, Row>();
 
-/** The selected workspace's activity glyph; other workspaces show their state. */
-function glyph(workspaceId: string, stopped: boolean): HTMLElement {
-  if (workspaceId === state.selectedWorkspace) {
+type GlyphKind = "attention" | "working" | "stopped" | "ready";
+const GLYPH_LABELS: Record<GlyphKind, string> = {
+  attention: "Needs you",
+  working: "Working",
+  stopped: "Stopped",
+  ready: "Ready",
+};
+
+/**
+ * The workspace in view shows its own runs, read every second; every other
+ * workspace shows the state its summary gives under the attention rule.
+ */
+function glyphKind(workspace: Workspace, found: Attention | null): GlyphKind {
+  if (workspace.id === state.selectedWorkspace) {
     if (state.runs.some((run) => run.status === "needs_attention"))
-      return h("span", {
-        class: "row-glyph attention",
-        attrs: { "aria-label": "Needs review", role: "img" },
-      });
+      return "attention";
     if (state.connected && state.runs.some((run) => isWorking(run.status)))
-      return h(
-        "span",
-        {
-          class: "row-glyph working",
-          attrs: { "aria-label": "Working", role: "img" },
-        },
-        icon("loader-circle"),
-      );
+      return "working";
   }
-  return h("span", {
-    class: `row-glyph${stopped ? " stopped" : ""}`,
-    attrs: { "aria-label": stopped ? "Stopped" : "Ready", role: "img" },
-  });
+  if (found?.state === "needs") return "attention";
+  if (state.connected && found?.state === "working") return "working";
+  return workspace.state === "stopped" ? "stopped" : "ready";
+}
+
+function glyph(kind: GlyphKind): HTMLElement {
+  return h(
+    "span",
+    {
+      class: `row-glyph${kind === "ready" ? "" : ` ${kind}`}`,
+      attrs: { "aria-label": GLYPH_LABELS[kind], role: "img" },
+    },
+    kind === "working" && icon("loader-circle"),
+  );
+}
+
+/** Glyph, reason line and tooltip, written only when they change. */
+function updateRow(workspace: Workspace, entry: Row, now: number): void {
+  const selected = workspace.id === state.selectedWorkspace;
+  setClass(entry.row, "selected", selected);
+  setAttr(entry.row, "aria-current", String(selected));
+  const found = attention(workspace, state.summaries.get(workspace.id), now);
+  const kind = glyphKind(workspace, found);
+  if (kind !== entry.kind) {
+    const fresh = glyph(kind);
+    entry.glyph.replaceWith(fresh);
+    entry.glyph = fresh;
+    entry.kind = kind;
+  }
+  const reason = found ? lineText(found.reason) : "";
+  if (entry.reason.textContent !== reason) entry.reason.textContent = reason;
+  assign(entry.reason, "hidden", !reason);
+  // The rail shows only the glyph, so its tooltip names the row and reason.
+  assign(
+    entry.row,
+    "title",
+    state.rail
+      ? [
+          rowLabel(workspace),
+          reason ||
+            (workspace.state === "stopped"
+              ? archiveLabel(workspace) || "Stopped"
+              : ""),
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : workspace.archiveStatus
+        ? workspace.repository
+        : (workspace.local?.worktreePath ?? workspace.repository),
+  );
 }
 
 export function renderSidebar(): void {
   const list = byId("workspace-list");
-  const activity = state.runs
-    .filter((run) => isWorking(run.status) || run.status === "needs_attention")
-    .map((run) => run.status)
-    .join(",");
-  // Selection is kept out of the structure: choosing another workspace moves
-  // the highlight on the existing rows, so it can transition.
-  const next = JSON.stringify([
-    state.workspaces,
-    activity,
-    state.connected,
-    state.rail,
-  ]);
-  if (next === signature && selection !== state.selectedWorkspace) {
-    selection = state.selectedWorkspace;
-    for (const [id, entry] of rows) {
-      const selected = id === selection;
-      setClass(entry.row, "selected", selected);
-      entry.row.setAttribute("aria-current", String(selected));
-      const stopped =
-        state.workspaces.find((workspace) => workspace.id === id)?.state ===
-        "stopped";
-      const fresh = glyph(id, stopped);
-      entry.glyph.replaceWith(fresh);
-      entry.glyph = fresh;
-    }
-  }
+  // Selection, glyphs and reasons are kept out of the structure: they change
+  // on the existing rows, so the highlight can transition and a poll that
+  // finds nothing new writes nothing.
+  const next = JSON.stringify([state.workspaces, state.rail]);
   if (next !== signature) {
     signature = next;
-    selection = state.selectedWorkspace;
     rows.clear();
     const focused = (
       document as Document | undefined
@@ -90,34 +122,24 @@ export function renderSidebar(): void {
         class: "repo-rows",
       });
       for (const workspace of group.items) {
-        const selected = workspace.id === state.selectedWorkspace;
-        const mark = glyph(workspace.id, workspace.state === "stopped");
+        const mark = glyph("ready");
+        const reason = h("span", { class: "row-reason" });
+        reason.hidden = true;
         const row = h(
           "button",
           {
-            class: `workspace-row${selected ? " selected" : ""}${workspace.state === "stopped" ? " is-stopped" : ""}`,
-            // The rail shows only the glyph, so its tooltip names the row.
-            title: state.rail
-              ? [
-                  rowLabel(workspace),
-                  workspace.state === "stopped"
-                    ? archiveLabel(workspace) || "Stopped"
-                    : "",
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              : workspace.archiveStatus
-                ? workspace.repository
-                : (workspace.local?.worktreePath ?? workspace.repository),
+            class: `workspace-row${workspace.state === "stopped" ? " is-stopped" : ""}`,
             data: { workspaceId: workspace.id },
-            attrs: {
-              type: "button",
-              "aria-current": String(selected),
-            },
+            attrs: { type: "button" },
             on: { click: () => actions.selectWorkspace(workspace.id) },
           },
           mark,
-          h("span", { class: "row-label", text: rowLabel(workspace) }),
+          h(
+            "span",
+            { class: "row-text" },
+            h("span", { class: "row-label", text: rowLabel(workspace) }),
+            reason,
+          ),
         );
         if (workspace.state === "stopped")
           row.append(
@@ -126,7 +148,7 @@ export function renderSidebar(): void {
               text: archiveLabel(workspace) || "Stopped",
             }),
           );
-        rows.set(workspace.id, { row, glyph: mark });
+        rows.set(workspace.id, { row, glyph: mark, kind: "ready", reason });
         items.append(h("li", {}, row));
       }
       const first = group.items[0]!;
@@ -178,6 +200,11 @@ export function renderSidebar(): void {
           group as HTMLElement
         ).querySelectorAll?.<HTMLElement>("[data-workspace-id]") ?? [])
           if (row.dataset.workspaceId === focused) row.focus();
+  }
+  const now = Date.now();
+  for (const workspace of state.workspaces) {
+    const entry = rows.get(workspace.id);
+    if (entry) updateRow(workspace, entry, now);
   }
   // The mutation lock can change while the repository rows stay identical.
   for (const add of list.querySelectorAll<HTMLButtonElement>(".repo-add"))

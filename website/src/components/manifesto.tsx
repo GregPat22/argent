@@ -32,7 +32,7 @@ const PROMISES: {
   },
   {
     title: "Your agents, your sign-in.",
-    body: "Claude Code uses its official sign-in. Argent does not copy that sign-in, pass provider API-key environment variables or automatically fall back to API billing. Local agents still have your filesystem and credential access.",
+    body: "Claude Code uses its official sign-in. Model and effort controls in development use the same CLI. Argent does not copy that sign-in, pass provider API-key environment variables or automatically fall back to API billing. Local agents still have your filesystem and credential access.",
     status: "live",
     subject: "Claude Code",
   },

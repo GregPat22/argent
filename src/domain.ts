@@ -45,7 +45,42 @@ export interface ObservedAgentContext {
   reportedModel: string | null;
 }
 
-export interface Run {
+export const effortLevels = ["low", "medium", "high", "xhigh", "max"] as const;
+export type Effort = (typeof effortLevels)[number];
+export interface ClaudeOptions {
+  model?: string;
+  effort?: Effort;
+}
+
+export function claudeOptions(value: unknown): ClaudeOptions {
+  if (value === undefined) return {};
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    Object.keys(value).some((key) => key !== "model" && key !== "effort")
+  )
+    throw new DomainError(400, "Invalid Claude Code options");
+  const { model, effort } = value as Record<string, unknown>;
+  if (
+    model !== undefined &&
+    (typeof model !== "string" ||
+      !/^[a-zA-Z0-9._:][a-zA-Z0-9._:-]{0,63}$/.test(model) ||
+      /\s/.test(model))
+  )
+    throw new DomainError(
+      400,
+      "Use a model name of up to 64 letters, numbers, dots, underscores, colons or hyphens, starting without a hyphen.",
+    );
+  if (effort !== undefined && !effortLevels.includes(effort as Effort))
+    throw new DomainError(400, "Unknown Claude Code effort level");
+  return {
+    ...(model === undefined ? {} : { model }),
+    ...(effort === undefined ? {} : { effort: effort as Effort }),
+  };
+}
+
+export interface Run extends ClaudeOptions {
   id: string;
   workspaceId: string;
   task: string;

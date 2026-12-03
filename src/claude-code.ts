@@ -7,7 +7,12 @@ import {
   captureProcessResult,
   launchProcess,
 } from "./process-group.js";
-import type { AgentAdapter, AgentMessage } from "./adapters.js";
+import {
+  toolRequest,
+  type AgentAdapter,
+  type AgentMessage,
+  type ToolRequest,
+} from "./adapters.js";
 import {
   DomainError,
   UncertainExecutionError,
@@ -197,6 +202,8 @@ export class ClaudeCodeAgent implements AgentAdapter {
       run.permissionMode === "full" ? "bypassPermissions" : "acceptEdits",
       "--permission-prompts",
       "none",
+      ...(run.model ? ["--model", run.model] : []),
+      ...(run.effort ? ["--effort", run.effort] : []),
       ...(session.started
         ? ["--resume", session.id]
         : ["--session-id", session.id]),
@@ -236,6 +243,7 @@ export class ClaudeCodeAgent implements AgentAdapter {
             : "Claude Code started: file edits allowed, other actions needing approval are denied.",
       };
       let result: StreamEvent | null = null;
+      const requests = new Map<string, ToolRequest>();
       for await (const event of readAgentEvents(child.stdout)) {
         if (event.type === "system" && event.subtype === "init") {
           if (event.session_id === session.id)
@@ -250,7 +258,7 @@ export class ClaudeCodeAgent implements AgentAdapter {
         } else if (event.type === "result") {
           result = event;
         } else {
-          yield* describe(event, directory);
+          yield* describe(event, directory, requests);
         }
       }
       const outcome = await exited;
@@ -291,6 +299,8 @@ export class ClaudeCodeAgent implements AgentAdapter {
 function* describe(
   event: StreamEvent,
   directory: string,
+  /** Each tool use's kind of request, by its id, for its result. */
+  requests: Map<string, ToolRequest>,
 ): Generator<AgentMessage> {
   const content = event.message?.content;
   if (!Array.isArray(content)) return;
@@ -299,7 +309,10 @@ function* describe(
       if (typeof block.text === "string" && block.text.trim())
         yield { kind: "text", text: block.text };
     } else if (event.type === "assistant" && block.type === "tool_use") {
-      yield { kind: "tool", text: toolSummary(block, directory) };
+      const request = toolRequest(block.name);
+      if (typeof block.id === "string" && requests.size < 10_000)
+        requests.set(block.id, request);
+      yield { kind: "tool", text: toolSummary(block, directory), request };
     } else if (
       event.type === "user" &&
       block.type === "tool_result" &&
@@ -308,6 +321,10 @@ function* describe(
       yield {
         kind: "tool_error",
         text: `Tool error: ${flatten(block.content)}`,
+        request:
+          (typeof block.tool_use_id === "string" &&
+            requests.get(block.tool_use_id)) ||
+          "other",
       };
     }
   }

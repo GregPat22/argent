@@ -417,3 +417,58 @@ test("unchanged runs fold to three lines of context and unfold in place", async 
   ]);
   assert.ok(pre.focused, "focus stays in the diff after unfolding");
 });
+
+test("comments on either side of a rename append to the draft with the reading's path, commit and line", async () => {
+  for (const base of [false, true]) {
+    const app = await launch();
+    app.element("composer-input").value = "Existing draft";
+    app.open();
+    const reading = changes();
+    reading.files[0] = {
+      ...reading.files[0]!,
+      path: "new.txt",
+      previousPath: "old.txt",
+      status: "renamed",
+      diff: "@@ -1 +1 @@\n-old\n+new\n",
+    };
+    app.requests[0]!.resolve(reading);
+    await settle();
+    const control = app
+      .element("changes-diff")
+      .find(
+        (el) =>
+          el.title === "Comment on " + (base ? "base" : "worktree") + " line 1",
+      );
+    assert.ok(control);
+    control.click();
+    app.element("comment-text").value = "Use clearer wording.";
+    app.element("comment-form").fire("submit");
+    assert.equal(
+      app.element("composer-input").value,
+      "Existing draft\n\n" +
+        (base
+          ? '"old.txt", line 1 (base ' + reading.baseSha
+          : '"new.txt", line 1 (worktree at HEAD ' + reading.headSha) +
+        ")\nUse clearer wording.",
+    );
+    assert.equal(app.element("comment-dialog").open, false);
+  }
+});
+
+test("changing workspaces while a line comment is open cannot attach it to the other draft", async () => {
+  const app = await launch();
+  app.open();
+  const reading = changes();
+  reading.files[0]!.diff = "@@ -0,0 +1 @@\n+new\n";
+  app.requests[0]!.resolve(reading);
+  await settle();
+  app
+    .element("changes-diff")
+    .find((el) => el.title === "Comment on worktree line 1")!
+    .click();
+  app.element("comment-text").value = "Review";
+  app.select("two");
+  app.element("comment-form").fire("submit");
+  assert.match(app.element("comment-error").textContent, /workspace changed/);
+  assert.equal(app.element("composer-input").value, "");
+});
