@@ -62,8 +62,8 @@ activities; research does not authorize provisioning.
   session history distinct.
 - Preserve independent verification. A successful agent response does not prove
   a check ran, passed or tested the commit being proposed.
-- Keep credentials outside agent/renderer access and never log secrets. Real
-  agent execution requires isolation and scoped credentials.
+- Keep credentials outside agent/renderer access and never log secrets. Hosted
+  agent execution requires isolation and scoped credentials. Local agents run as the developer.
 - Make simulation visible in user-facing behavior, examples and reports.
 
 These are summaries. [AGENTS.md](AGENTS.md) and the relevant acceptance spec are

@@ -73,12 +73,12 @@ the illustrated combined verification record remain planned.
 3. Compact navigation has one button and one link. The pill links to `#run`, is
    at least 44 px tall, is absent over the hero, `#run` and `#join` and while
    the menu is open, and never overlaps the logo at 360 px.
-4. Proof shows two labelled columns (works today, planned) and four plates with
+4. Proof labels the commit record and the separate check result as working today and four plates with
    states struck, blank, blank, struck; plates are decorative and their meaning
    is in headings.
 5. The conductor statement retains its copy and silver atom. The three-card
    problem row and its introductory line are removed in the follow-up.
-6. How-it-works plates read works today, works today, in development.
+6. All three how-it-works plates read works today. A person decides whether to merge.
 7. At 390 px the journey stage stays pinned under the header while each step in
    turn becomes current, and nothing overflows horizontally.
 8. A `data-light` plate receives the pointer position; the highlight never
@@ -103,10 +103,12 @@ headline and milestone order; they describe the implemented limits more precisel
 1. A branch and worktree belong to a workspace. Follow-up tasks reuse that
    workspace; copy never promises a new branch for each run or filesystem
    isolation between agents.
-2. Current local results are recorded, not tested. Independent test checks and
-   draft pull requests remain planned. The comparison card labels planned
-   verification inside the illustration and contains no invented test totals or
-   repair findings.
+2. A local agent run records changes. Separately approved checks run against
+   the exact commit, and a confirmed draft can carry that evidence. The
+   comparison labels its example inside the illustration. The roadmap lists
+   per-turn Claude controls, diff-line drafts and attention notifications in
+   “Works today”. Signed downloads and checked links remain planned. These
+   statuses follow the local implementation at `485bec8` (3 December 2026).
 3. Every current history-export claim identifies the simulation-only CLI scope.
    Real-agent transcript and Git-history export remain planned, consistently
    with [spec 0012](0012-portable-history.md#limits-and-subsequent-slices).

@@ -5,28 +5,10 @@ recommendation that still needs a practical check. Neither label proves that a
 capability is implemented: see the [README](../README.md#what-works-today) for
 what works today and the [roadmap](../ROADMAP.md) for sequencing.
 
-Each desktop launch opening on the welcome screen is in development against main
-`35ce8fb`, 18 November 2026. It replaces restoring the last selected workspace;
-see [the launch criteria](specs/0015-desktop-restyle.md#launch-opens-on-the-welcome-screen-in-development).
-
-Desktop refinements in development against main `9be273e`, 18 November 2026,
-apply the accepted silver visual language to first launch and workspace controls.
-The [desktop usability criteria](specs/0015-desktop-restyle.md#desktop-usability-refinements-in-development)
-cover drafting a first message before choosing a repository, picker cancellation,
-service recovery, focus, motion and the
-distinction between service availability and verification.
-
-Website consistency corrections are in development against main `c05fbf7`,
-14 November 2026. They apply the accepted rules and checked-links decisions to
-the existing website and preserve the headline, positioning and milestone order.
-The [acceptance contract](specs/0016-website-restyle.md#website-consistency-and-motion-corrections-in-development)
-also covers untested-record color, reduced-motion input, clipboard fallback and
-bounded animation costs. The
-[rendering cost follow-up](specs/0016-website-restyle.md#browser-rendering-cost-in-development)
-uses the existing artwork, motion and fallbacks as its baseline. A subsequent
-[statement simplification](specs/0016-website-restyle.md#statement-simplification-in-development)
-removes the three-card problem list between the atom and proof. No execution,
-security or product decision changes.
+Dated entries record the decision and evidence available at that revision.
+The November 2026 interface decisions cover [launching on the welcome screen](specs/0015-desktop-restyle.md#launch-opens-on-the-welcome-screen-in-development),
+[first-message drafting and recovery](specs/0015-desktop-restyle.md#desktop-usability-refinements-in-development)
+and [website copy and motion](specs/0016-website-restyle.md#website-consistency-and-motion-corrections-in-development).
 
 | Decision                                                                | Status                                                                                                                                        | Rationale and consequence                                                                                                                                                                                                                         | Revisit or completion evidence                                                                                                             |
 | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -84,7 +66,10 @@ notifications. The first message and each follow-up can request a model and
 effort through the official CLI. The stored request and the CLI's observed
 model are separate records. This brings forward the Claude-only part of model
 choice. Codex and its model picker still follow checked links. See the
-[acceptance criteria](specs/0013-local-mvp.md#claude-code-chat-controls-in-development).
+[acceptance criteria](specs/0013-local-mvp.md#claude-code-chat-controls).
+The source build at `485bec8` (3 December 2026) includes these controls and
+the cockpit interactions. Desktop and adapter fixtures exercise the request path.
+The [real parallel-work trial](specs/0020-cockpit.md#desktop-validation) is pending.
 
 ### Review by exception built alongside the first release — 29 November 2026
 

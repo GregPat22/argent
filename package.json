@@ -2,7 +2,7 @@
   "name": "argent",
   "version": "0.0.1",
   "private": true,
-  "description": "Open-source desktop prototype for Claude Code in local Git worktrees. Review diffs, run exact-commit checks and open a GitHub draft pull request with the evidence. Claude model and effort controls are in development. Cloud workspaces are planned.",
+  "description": "Open-source desktop prototype for Claude Code in local Git worktrees. Review diffs, run exact-commit checks and open a GitHub draft pull request with the evidence. Cloud workspaces are planned.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -40,11 +40,5 @@
     "electron": "45.2.3",
     "prettier": "3.9.10",
     "typescript": "5.8.3"
-  },
-  "overrides": {
-    "@electron/asar": {
-      "glob": "14.0.4",
-      "minimatch": "11.0.5"
-    }
   }
 }
