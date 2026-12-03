@@ -1544,7 +1544,7 @@ for (const javaScriptEnabled of [true, false]) {
       await page.getByRole("slider").focus();
       if (javaScriptEnabled) await page.keyboard.press("Home");
       await expect(record).toContainText(
-        "Planned verification · illustrative example",
+        "Exact-commit check · illustrative example",
       );
       await expect(record).toContainText("Verified (example)");
       await expect(record).not.toContainText(/\d+ of \d+|repaired once/);

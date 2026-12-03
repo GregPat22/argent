@@ -61,6 +61,11 @@ test("roadmap preserves the approved post-release sequence and recovery limit", 
   await expect(today).toContainText(
     "After a service restart on the same boot, check whether the recorded agent process group is gone",
   );
+  await expect(today).toContainText(/per-turn Claude model and effort/i);
+  await expect(today).toContainText(/diff-line comments/i);
+  await expect(today).toContainText(
+    /notify you when a workspace needs attention/i,
+  );
   const localMvp = roadmap.getByRole("listitem").filter({
     has: page.getByRole("heading", { name: "Local MVP", exact: true }),
   });

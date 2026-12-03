@@ -156,7 +156,7 @@ function Comparison() {
       >
         <div className="ml-auto max-w-[25rem]">
           <p className="text-right text-[0.875rem] text-sterling-dim">
-            Planned verification · illustrative example
+            Exact-commit check · illustrative example
           </p>
           <dl className="proof-sheet mt-5 divide-y divide-hairline rounded-xl">
             {RECORD.map(([label, value]) => (

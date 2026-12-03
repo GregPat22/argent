@@ -20,10 +20,11 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
         app explains how to fix it and keeps your draft editable. It is early
         and not a sandbox. Its changes panel shows current files and a bounded
         diff. Argent runs approved checks against the exact commit. With your
-        confirmation, it opens a GitHub draft containing the evidence. Today it
-        runs on Macs with Apple silicon; Windows, Linux and Intel Mac builds
-        have not been made or tested. Star and watch the repository to hear when
-        signed downloads land.
+        confirmation, it opens a GitHub draft containing the evidence. You can
+        draft feedback from a diff line and let the open desktop notify you when
+        a workspace needs attention. Today it runs on Macs with Apple silicon;
+        Windows, Linux and Intel Mac builds have not been made or tested. Star
+        and watch the repository to hear when signed downloads land.
       </>
     ),
   },
@@ -32,8 +33,8 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     answer: (
       <>
         Claude Code works in the desktop app today, and the first release ships
-        with it. Chat controls for the Claude model and reasoning effort are in
-        development. Codex follows in a later update, together with its own
+        with it. Choose a model and reasoning effort for each turn or keep the
+        CLI defaults. Codex follows the checked-links experiment with its own
         model picker, so you can use Claude models and GPT models and choose the
         agent for each workspace and the model for each task. Cursor and
         OpenCode follow. Each agent runs with its own official sign-in, so you
@@ -77,8 +78,8 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
     question: "What happens to my work if Argent goes away?",
     answer: (
       <>
-        It stays where it already is: on your computer. Every workspace is an
-        ordinary Git branch and worktree of your own repository, so your code
+        It stays where it already is: on your computer. Each local workspace is
+        an ordinary Git branch and worktree of your own repository, so your code
         never lives inside Argent. The app and engine are MIT licensed and run
         without our servers, and your agents keep their own sign-in. The CLI
         exports and restores simulation history only. Export of real Claude Code
