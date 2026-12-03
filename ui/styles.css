@@ -4147,12 +4147,17 @@ dialog[open]::backdrop {
 
 /* Narrow windows: the cards fold into the header chip and open as a popover. */
 @media (max-width: 1099px) {
-  /* Where the chip leaves too little room, the branch keeps it: the sidebar
-     already names the repository. */
+  .main-header:has(> .cockpit-chip:not([hidden])) {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 52px;
+    padding-block: 6px;
+    align-content: center;
+    row-gap: 3px;
+  }
   @container header (max-width: 760px) {
-    .main-header:has(> .cockpit-chip:not([hidden])) .crumbs h1,
-    .main-header:has(> .cockpit-chip:not([hidden])) .crumb-separator {
-      display: none;
+    .main-header:has(> .cockpit-chip:not([hidden])) .crumbs {
+      flex-basis: 100%;
     }
   }
   .main:has(> .workspace.with-cards:not([hidden])) {

@@ -132,7 +132,11 @@ gap after the buttons so that neither covers the other.
 
 - **1,100 px and wider:** sidebar (or rail), conversation, card column.
 - **Narrower than 1,100 px:** the card column becomes the header chip
-  described below; the conversation takes its width.
+  described below; the conversation takes its width. The compact layout in
+  development gives the workspace name and branch their own row when the
+  chip and review actions would crowd them. The 900 × 620 native check
+  requires the generated branch name to remain fully readable with a passed
+  check in the chip.
 - **900 × 620 and 1,380 × 900** show every surface without horizontal scroll,
   with the composer in view, as spec 0015 requires.
 

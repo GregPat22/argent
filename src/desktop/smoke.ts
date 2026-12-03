@@ -365,6 +365,13 @@ export async function runDesktopSmoke(
       true,
       "the chip fits the narrow header",
     );
+    assert.ok(
+      await js(`(() => {
+      const branch = document.querySelector('#workspace-branch');
+      return branch.clientWidth > 0 && branch.clientWidth >= branch.scrollWidth;
+    })()`),
+      "the workspace branch stays readable beside the compact review controls",
+    );
     await capture("cockpit-narrow");
     await js(`document.querySelector('#cockpit-chip').click()`);
     await until(() => displayed("#cockpit"), "the chip opens the cards");
