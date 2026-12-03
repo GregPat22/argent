@@ -585,9 +585,12 @@ change**. Two items with the same text are matched in order.
 
 ### The texture
 
-- An engraved-line rendering of `ui/turned-silver.webp`: parallel lines about
-  5 px apart, rising gently to the right with a slow wave, whose thickness
-  follows the tone of the photograph. A 128 px grain tile prevents banding.
+- Engraving refinement in development: parallel silver curves follow the
+  fold of `ui/turned-silver.webp`. Its highlights reveal the lines, with a
+  brighter cut at the rim and fine grain in the shadows. The engraving dims
+  behind a populated conversation, including its running sheen. At 900×620 and
+  1380×900, the workspace message and check state must stay legible with
+  the artwork visible. Resting and lit lines follow the same fold after a resize.
 - It is drawn once per window size, off the main thread: a dedicated Worker
   draws into an OffscreenCanvas from a bitmap of the packaged image that the
   page passes in, and returns the result for display. The Worker loads nothing
@@ -603,6 +606,13 @@ change**. Two items with the same text are matched in order.
   lines: light falls only on the engraving, never on the surfaces above it.
   No image URL is created, so the renderer's content security policy stays as
   it is.
+
+Desktop review on 3 December 2026 against `2999673` used a temporary
+repository with one changed file and a fixture CLI reply. At 1380×900 the
+changed file opened from its card and the Evidence card still read “No check
+recorded”. At 900×620 the same state was visible in the header. Reduced motion
+kept the engraving still during the fixture turn. This was a local Electron
+walkthrough with visual inspection.
 
 ### Light that reports state
 

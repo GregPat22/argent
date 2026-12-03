@@ -677,6 +677,10 @@ kbd {
   pointer-events: none;
   contain: strict;
 }
+/* Keep the fold visible in the margins while reading a populated thread. */
+body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
+  opacity: 0.6;
+}
 .texture canvas {
   position: absolute;
   top: 0;
