@@ -28,9 +28,25 @@ export function renderDiff(
   diff: string,
   escape: (text: string) => string,
   fold: boolean,
+  comment?: (line: DiffLine) => void,
 ): void {
   const { lines, exact } = readableDiff(diff);
-  const span = (line: DiffLine) => lineSpan(line, escape);
+  const span = (line: DiffLine) => {
+    const row = lineSpan(line, escape);
+    const number = line.new ?? line.old;
+    if (comment && number !== null) {
+      const label = `Comment on ${line.new === null ? "base" : "worktree"} line ${number}`;
+      row.append(
+        h("button", {
+          class: "diff-comment",
+          title: label,
+          attrs: { type: "button", "aria-label": label },
+          on: { click: () => comment(line) },
+        }),
+      );
+    }
+    return row;
+  };
   if (!exact)
     pre.append(
       span({

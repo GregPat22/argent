@@ -222,7 +222,7 @@ export class DesktopClient {
     if (
       typeof method !== "string" ||
       !Array.isArray(args) ||
-      args.length > 5 ||
+      args.length > (method === "createRun" ? 6 : 5) ||
       JSON.stringify(args).length > 20000
     ) {
       throw new DomainError(400, "Invalid desktop request");
@@ -687,6 +687,7 @@ export class DesktopClient {
             workspaceId: str(0, "workspaceId", 128),
             task: str(1, "task"),
             maxRuntimeMs: requireInteger(args[2], "maxRuntimeMs", 100, 7200000),
+            claudeOptions: args[5],
             permissionMode: args[4] === undefined ? "edits" : args[4],
           },
           str(3, "idempotency key", 128),

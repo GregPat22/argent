@@ -202,6 +202,8 @@ export class ClaudeCodeAgent implements AgentAdapter {
       run.permissionMode === "full" ? "bypassPermissions" : "acceptEdits",
       "--permission-prompts",
       "none",
+      ...(run.model ? ["--model", run.model] : []),
+      ...(run.effort ? ["--effort", run.effort] : []),
       ...(session.started
         ? ["--resume", session.id]
         : ["--session-id", session.id]),

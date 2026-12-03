@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../src/domain.js";
 import type { WorkspaceSummary } from "../src/workspace-summary.js";
+import { AttentionNotifications } from "../src/desktop/attention-notifications.js";
 import { attention, needingYou } from "../ui/attention.js";
 import { lineText } from "../ui/cards.js";
 
@@ -282,4 +283,23 @@ test("Needs you lists other workspaces by reason, then most recent first", () =>
     ),
     ["unknown", "failed-new", "failed-old"],
   );
+});
+
+test("native notifications follow new attention reasons and stay quiet at launch and across repeated polls", () => {
+  const seen: string[] = [];
+  const notifications = new AttentionNotifications();
+  const workspaces = new Map([["one", workspace()]]);
+  const observe = (item: WorkspaceSummary) =>
+    notifications.observe(workspaces, [item], (ws, reason) =>
+      seen.push(ws.id + " " + reason),
+    );
+  observe(summary({ agent: agent("failed") }));
+  observe(summary({ agent: agent("completed") }));
+  observe(summary({ agent: agent("running") }));
+  assert.deepEqual(seen, []);
+  observe(summary({ agent: agent("failed") }));
+  observe(summary({ agent: agent("failed") }));
+  assert.deepEqual(seen, ["one Claude Code failed"]);
+  observe(summary({ agent: agent("needs_attention") }));
+  assert.equal(seen.at(-1), "one Outcome unknown · needs inspection");
 });

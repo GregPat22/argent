@@ -583,12 +583,45 @@ test("follow-up runs resume the conversation; full access is explicit", async (t
     undefined,
     undefined,
     "full",
+    { model: "sonnet", effort: "high" },
+  );
+  const retry = (options: unknown) =>
+    f.store.createRun(
+      workspace.id,
+      "Second",
+      "key-2",
+      undefined,
+      undefined,
+      "full",
+      options,
+    );
+  assert.equal(retry({ model: "sonnet", effort: "high" }).id, second.id);
+  assert.throws(
+    () => retry({ model: "opus", effort: "high" }),
+    /different payload/,
+  );
+  assert.throws(
+    () => retry({ model: "sonnet", effort: "low" }),
+    /different payload/,
+  );
+  assert.throws(() => retry({ model: "--version" }), /model name/);
+  assert.throws(
+    () => retry({ effort: "automatic" }),
+    /Unknown Claude Code effort/,
   );
   await f.worker.tick();
   assert.equal(f.store.getRun(second.id).status, "completed");
   const calls = records(f.root, "success");
   const session = f.store.agentSession(workspace.id).id;
   assert.deepEqual(calls[1]!.args.slice(-2), ["--resume", session]);
+  assert.deepEqual(calls[1]!.args.slice(8, -2), [
+    "--model",
+    "sonnet",
+    "--effort",
+    "high",
+  ]);
+  assert.equal(f.store.getRun(second.id).model, "sonnet");
+  assert.equal(f.store.getRun(second.id).effort, "high");
   assert.equal(calls[1]!.args[5], "bypassPermissions");
   assert.equal(
     f.store.events(second.id).find((event) => event.type === "run.queued")!.data

@@ -44,7 +44,8 @@ named by what enforces them follow in a later library of optional cards. See
 [spec 0020](docs/specs/0020-cockpit.md). The cards Roadmap, Changes, Evidence
 and Pull request for the workspace in view, Needs you, the sidebar's reason
 line for every workspace, the progress lines and the next step are on `main`
-ahead of the release; diff-line comments and notifications remain.
+ahead of the release. Diff-line comments, attention notifications and the local
+Claude Code model and effort controls are in development.
 
 **Checked links, the next experiment.** Separate worktrees keep changes apart; they
 do not make them fit together. The planned experiment L2 lets a developer link
@@ -93,7 +94,7 @@ offers under the developer's sign-in: Claude models through Claude Code, GPT
 models through Codex. Argent never routes or proxies models itself.
 The first public release ships with Claude Code through its official CLI.
 Review by exception is the first update after it, then checked links; Codex and
-the per-run model picker follow, then Cursor and OpenCode, all through official interfaces. Subscriptions are validated
+its per-run model picker follow, then Cursor and OpenCode, all through official interfaces. Subscriptions are validated
 per provider and deployment: there is no universal "link every subscription"
 promise. In local mode the agent uses its own official sign-in on the developer's
 computer; Argent never reads or copies it, and removes provider API-key variables

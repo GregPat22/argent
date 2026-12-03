@@ -32,6 +32,7 @@ export type {
 } from "../workspace-summary.js";
 export type { LocalCheckView } from "../local-checks.js";
 import type {
+  ClaudeOptions,
   Evidence,
   Page,
   PermissionMode,
@@ -95,6 +96,7 @@ export interface CommandApprovalReceiptView {
 }
 
 export interface DesktopBridge {
+  onAttention(listener: (workspaceId: string) => void): void;
   status(): Promise<ServiceStatus>;
   startService(): Promise<ServiceStatus>;
   stopService(): Promise<void>;
@@ -184,6 +186,7 @@ export interface DesktopBridge {
     maxRuntimeMs: number,
     key: string,
     permissionMode?: PermissionMode,
+    options?: ClaudeOptions,
   ): Promise<RunView>;
   getRun(id: string): Promise<RunView>;
   events(
@@ -197,7 +200,7 @@ export interface DesktopBridge {
   resolveRun(id: string, note: string): Promise<RunView>;
 }
 
-export type BridgeMethod = keyof DesktopBridge;
+export type BridgeMethod = Exclude<keyof DesktopBridge, "onAttention">;
 
 export type BridgeReply =
   { ok: true; value: unknown } | { ok: false; error: string };

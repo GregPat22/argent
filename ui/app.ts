@@ -64,6 +64,7 @@ let epoch = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let resolving = "";
 let archiving = "";
+let notificationWorkspace = "";
 
 restore();
 const texture = startTexture();
@@ -249,6 +250,7 @@ function render(): void {
 }
 
 function selectWorkspace(id: string): void {
+  notificationWorkspace = "";
   if (state.selectedWorkspace === id) return;
   epoch++;
   rememberScroll();
@@ -260,6 +262,15 @@ function selectWorkspace(id: string): void {
   resetTranscript();
   render();
   void refresh();
+}
+
+// Do not retarget a confirmation or a request that is still in flight.
+function canOpenNotification(): boolean {
+  return (
+    !state.mutationBusy &&
+    !state.sending &&
+    !document.querySelector("dialog[open], :popover-open")
+  );
 }
 
 async function refresh(): Promise<void> {
@@ -287,6 +298,24 @@ async function refresh(): Promise<void> {
     if (!state.workspacePaging) state.workspaceCursor = page.nextCursor;
     await readSummaries(version);
     if (version !== epoch) return;
+    if (notificationWorkspace && canOpenNotification()) {
+      const id = notificationWorkspace;
+      if (!state.workspaces.some((workspace) => workspace.id === id)) {
+        try {
+          const workspace = await api().getWorkspace(id);
+          if (version !== epoch || notificationWorkspace !== id) return;
+          state.workspaces = merge(state.workspaces, [workspace]);
+        } catch (error) {
+          if (version !== epoch || notificationWorkspace !== id) return;
+          notificationWorkspace = "";
+          showError(error);
+        }
+      }
+      if (notificationWorkspace === id && canOpenNotification()) {
+        selectWorkspace(id);
+        if (version !== epoch) return;
+      }
+    }
     const workspaceId = state.selectedWorkspace || state.pending?.workspaceId;
     if (workspaceId && !page.items.some((item) => item.id === workspaceId)) {
       try {
@@ -466,6 +495,11 @@ async function chooseRepository(sendDraft: boolean): Promise<void> {
     const workspace = await api().createLocalWorkspace();
     if (!workspace) return;
     createdId = workspace.id;
+    const choice = state.choices.get("");
+    if (fromWelcome && choice) {
+      state.choices.set(workspace.id, choice);
+      state.choices.delete("");
+    }
     openCreatedWorkspace(workspace, draft);
   });
   if (sendDraft && createdId && state.selectedWorkspace === createdId)
@@ -546,6 +580,10 @@ wireCommands();
 wireCandidate();
 wirePublication();
 wireComposer();
+window.argent?.onAttention?.((id) => {
+  notificationWorkspace = id;
+  void refresh();
+});
 wirePalette();
 wireCockpit();
 wireNextStep();

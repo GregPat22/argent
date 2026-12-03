@@ -26,7 +26,7 @@ check and pull-request contracts that [M1](0002-cloud-mvp.md) reuses later. The
 cloud lifecycle, custody and GitHub pilot work stays as implemented.
 
 The first public release of the local MVP runs Claude Code through its official
-CLI. Codex and the per-run model picker (L1.6) are an update after that
+CLI. Codex and its per-run model picker (L1.6) are an update after that
 release, decided on 10 November 2026 and placed after checked links (L2) on
 14 November 2026: each workspace then chooses its agent, and
 each run can choose a model that the agent offers under the developer's own
@@ -35,8 +35,8 @@ models through Codex. Cursor and OpenCode remain later targets.
 
 ## User journey
 
-Choosing the agent (step 2) and the model (step 3) arrives with L1.6; until
-then every workspace runs Claude Code with its default model.
+Agent choice arrives with L1.6. Claude Code model and effort selection in the
+composer is in development ahead of that milestone.
 
 1. Add a local repository by choosing its folder.
 2. Create a workspace and choose its agent: Argent creates branch
@@ -61,12 +61,23 @@ then every workspace runs Claude Code with its default model.
    argument, never through a shell. Omitting it keeps the agent's default.
 3. **No stale catalogue, no routing.** Argent offers the models each agent
    documents as a suggestion list and accepts a typed identifier matching
-   `^[A-Za-z0-9._:-]{1,64}$`. Whether a model is available is decided by the
+   `^[A-Za-z0-9._:][A-Za-z0-9._:-]{0,63}$`. Whether a model is available is decided by the
    agent and the developer's plan; a refusal fails the run visibly. Argent never
    calls models itself, never proxies them and never switches to another agent,
    provider or paid API usage on failure.
 4. **Recorded.** Each run's events record the requested agent and model and,
    separately, the model the agent reports having used.
+
+### Claude Code chat controls (in development)
+
+The welcome composer and each local workspace composer offer a model and
+effort for the next turn. Default leaves the corresponding CLI argument
+absent. Model aliases and a typed model identifier are supported. Effort is
+one of the levels accepted by Claude Code. The service validates and stores
+the requested pair before dispatch. Retrying an uncertain submission keeps
+the same choices. Requested values remain distinct from the model Claude
+Code reports. Scripted workspaces do not offer model controls. The Codex
+adapter and its own model selection remain later work.
 
 ## Security model
 

@@ -62,7 +62,7 @@ a local desktop package exists; Next.js neither serves nor overwrites those file
 
 The [consistency and motion correction contract](../docs/specs/0016-website-restyle.md#website-consistency-and-motion-corrections-in-development)
 is in development. The post-release sequence includes checked links as an
-experiment, Codex/model choice, further project rules, then Cursor/OpenCode.
+experiment, Codex and its model picker, further project rules, then Cursor/OpenCode.
 Links grant no access and carry no messages. Rules distinguish guidance, checks,
 gates and prevention; Argent offers no prevention control. After a same-boot service restart, the developer can check whether the
 recorded agent process group is gone before starting a new task. Untested local records use silver. The comparison

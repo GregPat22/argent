@@ -30,6 +30,7 @@ import {
   type Evidence,
   type LocalWorktree,
   type ObservedAgentContext,
+  claudeOptions,
   isReportedModel,
   type PermissionMode,
   type Run,
@@ -87,6 +88,10 @@ function readRun(row: Row): Run {
     status: row.status as Run["status"],
     simulation: row.simulation === 1,
     permissionMode: row.permission_mode as PermissionMode,
+    ...claudeOptions({
+      model: row.requested_model ?? undefined,
+      effort: row.requested_effort ?? undefined,
+    }),
     maxRuntimeMs: row.max_runtime_ms as number,
     createdAt: row.created_at as number,
     deadlineAt: row.deadline_at as number | null,
@@ -193,6 +198,8 @@ export class Store {
         "runs",
         "permission_mode TEXT NOT NULL DEFAULT 'edits' CHECK(permission_mode IN ('edits','full'))",
       );
+      addColumn(this.db, "runs", "requested_model TEXT");
+      addColumn(this.db, "runs", "requested_effort TEXT");
       this.db.exec(`
       CREATE TABLE IF NOT EXISTS local_worktrees (
         workspace_id TEXT PRIMARY KEY REFERENCES workspaces(id),
@@ -715,12 +722,16 @@ export class Store {
     key: unknown,
     maxRuntimeMs?: unknown,
     mode?: unknown,
+    options?: unknown,
   ) {
     const text = requireString(task, "task");
     const requestKey = requireString(key, "Idempotency-Key", 128);
     const permission = permissionMode(mode);
     const workspace = this.getWorkspace(workspaceId);
     const real = workspace.provider === "local-worktree";
+    const choice = claudeOptions(options);
+    if (!real && (choice.model || choice.effort))
+      throw new DomainError(400, "Simulated runs have no model or effort");
     const bounds = real ? LOCAL_RUNTIME : SIMULATION_RUNTIME;
     const runtime = requireInteger(
       maxRuntimeMs ?? bounds.fallback,
@@ -740,14 +751,24 @@ export class Store {
         run.workspaceId !== workspaceId ||
         run.task !== text ||
         run.maxRuntimeMs !== runtime ||
-        run.permissionMode !== permission
+        run.permissionMode !== permission ||
+        run.model !== choice.model ||
+        run.effort !== choice.effort
       ) {
         throw new DomainError(
           409,
           "Idempotency key already used with a different payload",
         );
       }
-      return { previous: run, real, text, requestKey, permission, runtime };
+      return {
+        previous: run,
+        real,
+        text,
+        requestKey,
+        permission,
+        runtime,
+        choice,
+      };
     }
     if (workspace.state !== "running")
       throw new DomainError(409, "Workspace is stopped");
@@ -762,7 +783,15 @@ export class Store {
     ) {
       throw new DomainError(409, "Workspace has active or uncertain work");
     }
-    return { previous: null, real, text, requestKey, permission, runtime };
+    return {
+      previous: null,
+      real,
+      text,
+      requestKey,
+      permission,
+      runtime,
+      choice,
+    };
   }
 
   createRun(
@@ -772,19 +801,27 @@ export class Store {
     maxRuntimeMs?: unknown,
     at?: number,
     mode?: unknown,
+    options?: unknown,
   ): Run {
     return this.transaction(() => {
       const now = at ?? Date.now();
-      const { previous, real, text, requestKey, permission, runtime } =
-        this.inspectRunSubmission(workspaceId, task, key, maxRuntimeMs, mode);
+      const { previous, real, text, requestKey, permission, runtime, choice } =
+        this.inspectRunSubmission(
+          workspaceId,
+          task,
+          key,
+          maxRuntimeMs,
+          mode,
+          options,
+        );
       if (previous) return previous;
       const id = randomUUID();
       this.db
         .prepare(
           `INSERT INTO runs
         (id, workspace_id, task, request_key, status, max_runtime_ms, created_at,
-        simulation, permission_mode)
-        VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?)`,
+        simulation, permission_mode, requested_model, requested_effort)
+        VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -795,12 +832,19 @@ export class Store {
           now,
           real ? 0 : 1,
           permission,
+          choice.model ?? null,
+          choice.effort ?? null,
         );
       this.event(
         id,
         "run.queued",
         real
-          ? { simulation: false, permissionMode: permission }
+          ? {
+              simulation: false,
+              permissionMode: permission,
+              agent: "claude-code",
+              ...choice,
+            }
           : { simulation: true },
         now,
       );

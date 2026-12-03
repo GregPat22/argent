@@ -5,6 +5,7 @@ import type {
   WorkspaceSummary,
 } from "../src/desktop/contracts.js";
 import type {
+  ClaudeOptions,
   PermissionMode,
   RunEvent,
   RunStatus,
@@ -18,6 +19,7 @@ export interface Pending {
   maxRuntimeMs: number;
   key: string;
   permissionMode?: PermissionMode;
+  options?: ClaudeOptions;
 }
 
 export interface TurnRecord {
@@ -56,6 +58,7 @@ export const state = {
   drafts: new Map<string, string>(),
   permission: new Map<string, PermissionMode>(),
   confirmedFull: new Set<string>(),
+  choices: new Map<string, ClaudeOptions>(),
   limits: new Map<string, number>(),
   syncedAt: 0,
   /**
@@ -117,6 +120,9 @@ export function restore(): void {
           task: row.task,
           maxRuntimeMs: row.maxRuntimeMs,
           key: row.key,
+          ...(row.options && typeof row.options === "object"
+            ? { options: row.options as ClaudeOptions }
+            : {}),
           ...(row.permissionMode === "edits" || row.permissionMode === "full"
             ? { permissionMode: row.permissionMode }
             : {}),

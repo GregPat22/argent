@@ -323,7 +323,8 @@ export function Journey() {
         desktop app runs Claude Code in local worktrees (early, and not a
         sandbox). It checks your CLI version and sign-in when you submit a task.
         After consent it runs exact-commit checks. You can publish the evidence
-        in a GitHub draft from the desktop. Codex, remote workspaces and the
+        in a GitHub draft from the desktop. Diff-line drafts and attention
+        notifications are in development. Codex, remote workspaces and the
         iPhone companion are still ahead.
       </p>
     </section>

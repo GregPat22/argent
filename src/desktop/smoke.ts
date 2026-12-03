@@ -1428,7 +1428,7 @@ export async function runDesktopSmoke(
     assert.deepEqual(
       await js(`(() => {
         const inside = (selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return box.width > 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; };
-        return [document.documentElement.scrollWidth <= innerWidth, inside('#composer-submit'), inside('#composer-agent-note'), document.querySelector('#composer-agent-note').textContent, inside('.sidebar'), inside('.main-header'), document.querySelector('#composer-form').getBoundingClientRect().width <= 620];
+        return [document.documentElement.scrollWidth <= innerWidth, inside('#composer-submit') && inside('#chat-model') && inside('#chat-effort'), inside('#composer-agent-note'), document.querySelector('#composer-agent-note').textContent, inside('.sidebar'), inside('.main-header'), document.querySelector('#composer-form').getBoundingClientRect().width <= 620];
       })()`),
       [true, true, true, "Runs as you · not a sandbox", true, true, true],
       `local workspace at ${width} × ${height}`,
@@ -1468,6 +1468,11 @@ export async function runDesktopSmoke(
   await js(`document.querySelector('#full-access-allow').click()`);
   assert.equal(await text("#permission-toggle"), "Full access");
   const localTask = "Write a short note about this repository";
+  await js(`for (const [id, value] of [["chat-model", "sonnet"], ["chat-effort", "high"]]) {
+    const field = document.getElementById(id);
+    field.value = value;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+  }`);
   const localRun = await send(localTask, local.id);
   assert.equal(
     await text("#permission-toggle"),
@@ -1484,6 +1489,8 @@ export async function runDesktopSmoke(
   const finished = await call<RunView>("getRun", [localRun.id]);
   assert.equal(finished.simulation, false);
   assert.equal(finished.permissionMode, "full");
+  assert.equal(finished.model, "sonnet");
+  assert.equal(finished.effort, "high");
   assert.equal(finished.maxRuntimeMs, 1800000);
   assert.deepEqual(
     await js(

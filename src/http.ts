@@ -795,6 +795,7 @@ export function makeServer(
               key,
               body.maxRuntimeMs,
               body.permissionMode,
+              body.claudeOptions,
             );
           const { real, previous } = inspect();
           if (previous) return send(response, 202, publicRun(previous));
@@ -823,6 +824,7 @@ export function makeServer(
               body.maxRuntimeMs,
               undefined,
               body.permissionMode,
+              body.claudeOptions,
             ),
           ),
         );

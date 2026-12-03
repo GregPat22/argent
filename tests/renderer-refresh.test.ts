@@ -30,6 +30,8 @@ async function launch(
   const { element, document } = fakeDocument();
   let timer: (() => void) | undefined;
   let connected = true;
+  let dialogOpen = false;
+  let openNotification: ((id: string) => void) | undefined;
   let readError: boolean | string = false;
   let pendingRead: Promise<Workspace> | undefined;
   const reads: string[] = [];
@@ -39,6 +41,9 @@ async function launch(
     Error,
     window: {
       argent: {
+        onAttention: (callback: (id: string) => void) => {
+          openNotification = callback;
+        },
         status: async () => ({ connected }),
         listWorkspaces: async (cursor?: string) => ({
           items: cursor ? [{ ...older }] : recent.map((item) => ({ ...item })),
@@ -61,7 +66,13 @@ async function launch(
       },
       addEventListener: () => {},
     },
-    document,
+    document: {
+      ...document,
+      querySelector: (selector: string) =>
+        dialogOpen && selector.includes("dialog[open]")
+          ? element("open-dialog")
+          : null,
+    },
     localStorage: {
       getItem: (key: string) => preferences.get(key) ?? null,
       setItem: (key: string, value: string) => preferences.set(key, value),
@@ -84,6 +95,12 @@ async function launch(
   return {
     element,
     preferences,
+    setDialogOpen(value: boolean) {
+      dialogOpen = value;
+    },
+    notify(id: string) {
+      openNotification!(id);
+    },
     recent,
     reads,
     runReads,
@@ -285,4 +302,17 @@ test("composer drafts remain attached to their selected workspace", async () => 
   app.select("recent-0");
   await settle();
   assert.equal(composer.value, "recent workspace draft");
+});
+
+test("clicking a native notification opens the named workspace after an open confirmation closes", async () => {
+  const app = await launch("first");
+  app.setDialogOpen(true);
+  app.notify("older");
+  await settle();
+  assert.ok(!app.reads.includes("older"));
+  app.setDialogOpen(false);
+  await app.poll();
+  await app.poll();
+  assert.equal(app.runReads.at(-1), "older");
+  assert.ok(app.reads.includes("older"));
 });

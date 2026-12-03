@@ -161,6 +161,57 @@ function status(text: string): void {
     state.connected && isLocal(currentWorkspace()) && !pending,
   );
 }
+const commentDialog = () => byId<HTMLDialogElement>("comment-dialog");
+let commentTarget: { reading: WorkspaceChanges; reference: string } | null =
+  null;
+
+function startComment(reading: WorkspaceChanges, reference: string) {
+  if (result !== reading || state.selectedWorkspace !== reading.workspaceId)
+    return;
+  commentTarget = { reading, reference };
+  setText("comment-location", reference);
+  setText("comment-error", "");
+  byId<HTMLTextAreaElement>("comment-text").value = "";
+  commentDialog().showModal();
+  byId("comment-text").focus();
+}
+
+function addComment(event: Event) {
+  event.preventDefault();
+  const draft = byId<HTMLTextAreaElement>("composer-input");
+  if (
+    !commentTarget ||
+    result !== commentTarget.reading ||
+    !open ||
+    state.selectedWorkspace !== commentTarget.reading.workspaceId ||
+    draft.disabled ||
+    draft.readOnly
+  ) {
+    setText(
+      "comment-error",
+      "The reading or workspace changed, or its draft is unavailable. Reopen the line to comment.",
+    );
+    return;
+  }
+  const note = byId<HTMLTextAreaElement>("comment-text").value.trim();
+  if (!note) return;
+  const text = [draft.value, commentTarget.reference + "\n" + note]
+    .filter(Boolean)
+    .join("\n\n");
+  if (text.length > 4000) {
+    setText(
+      "comment-error",
+      "The combined message exceeds 4,000 characters. Shorten the comment or the existing draft.",
+    );
+    return;
+  }
+  draft.value = text;
+  state.drafts.set(state.selectedWorkspace, text);
+  commentDialog().close();
+  closeChanges(false);
+  draft.focus();
+}
+
 function selectFile(file: WorkspaceChange): void {
   selected = file.path;
   for (const button of byId(
@@ -185,7 +236,20 @@ function selectFile(file: WorkspaceChange): void {
     pre.textContent = "Binary or non-UTF-8 content. Text preview unavailable.";
   else if (!file.diff)
     pre.textContent = "No text difference; file metadata changed.";
-  else renderDiff(pre, file.diff, displayText, true);
+  else {
+    const reading = result!;
+    renderDiff(pre, file.diff, displayText, true, (line) => {
+      const base = line.new === null;
+      const path = base ? (file.previousPath ?? file.path) : file.path;
+      const source = base
+        ? "base " + reading.baseSha
+        : "worktree at HEAD " + reading.headSha;
+      startComment(
+        reading,
+        `${fileName(path)}, line ${line.new ?? line.old} (${source})`,
+      );
+    });
+  }
   pre.scrollTop = 0;
   byId("changes-diff").scrollLeft = 0;
 }
@@ -453,6 +517,10 @@ function closeChanges(focus = true): void {
   actions.render();
 }
 export function wireChanges(): void {
+  byId("comment-form").addEventListener("submit", addComment);
+  byId("comment-cancel").addEventListener("click", () =>
+    commentDialog().close(),
+  );
   byId("workspace-changes").addEventListener("click", () => {
     if (open) {
       closeChanges();

@@ -122,8 +122,9 @@ The planned first update is review by exception: one list that says which
 workspaces need a person and why, from the evidence Argent collected. It is
 built alongside the release, one reviewed step at a time; its card column and
 the list of every workspace with its reason are already in the app. Checked
-links between workspaces follow as an experiment. A link grants no access and carries no messages between agents. Codex and
-per-run model choice follow, then Cursor and OpenCode. Each agent offers its
+links between workspaces follow as an experiment. A link grants no access and carries no messages between agents. Claude Code model and reasoning-effort controls for each
+message are in development alongside diff-line comments and attention
+notifications. Codex and its model choices follow checked links, then Cursor and OpenCode. Each agent offers its
 own models. Work that continues with the laptop closed comes first on a host
 you own, then in an optional managed cloud. The [roadmap](ROADMAP.md) lists
 the milestones and their exit evidence.

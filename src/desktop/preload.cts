@@ -12,6 +12,9 @@ async function invoke<T>(method: BridgeMethod, args: unknown[]): Promise<T> {
 }
 
 const bridge: DesktopBridge = {
+  onAttention: (listener) => {
+    ipcRenderer.on("argent:attention", (_event, id: string) => listener(id));
+  },
   status: () => invoke("status", []),
   startService: () => invoke("startService", []),
   stopService: () => invoke("stopService", []),
@@ -52,8 +55,15 @@ const bridge: DesktopBridge = {
   archiveWorkspace: (id, discardChanges) =>
     invoke("archiveWorkspace", [id, discardChanges]),
   listRuns: (workspace, before) => invoke("listRuns", [workspace, before]),
-  createRun: (workspace, task, maxRuntimeMs, key, permissionMode) =>
-    invoke("createRun", [workspace, task, maxRuntimeMs, key, permissionMode]),
+  createRun: (workspace, task, maxRuntimeMs, key, permissionMode, options) =>
+    invoke("createRun", [
+      workspace,
+      task,
+      maxRuntimeMs,
+      key,
+      permissionMode,
+      options,
+    ]),
   getRun: (id) => invoke("getRun", [id]),
   events: (id, after) => invoke("events", [id, after]),
   artifact: (id) => invoke("artifact", [id]),

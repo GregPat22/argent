@@ -77,6 +77,15 @@ Record the reason and evidence here when a choice is resolved.
 
 ## Engineering decisions
 
+### Claude Code model and effort in the composer — 3 December 2026
+
+Develop the Claude Code controls alongside diff-line drafts and attention
+notifications. The first message and each follow-up can request a model and
+effort through the official CLI. The stored request and the CLI's observed
+model are separate records. This brings forward the Claude-only part of model
+choice. Codex and its model picker still follow checked links. See the
+[acceptance criteria](specs/0013-local-mvp.md#claude-code-chat-controls-in-development).
+
 ### Review by exception built alongside the first release — 29 November 2026
 
 Accepted. Work-queue item 10, review by exception, is built now, alongside the

@@ -5,6 +5,9 @@ Start with the [README](../README.md) for what works today, then the
 the [roadmap](../ROADMAP.md). The desktop app
 runs Claude Code in local worktrees. The [local MVP](specs/0013-local-mvp.md)
 is available from source. A signed macOS release is planned.
+The [chat controls](specs/0013-local-mvp.md#claude-code-chat-controls-in-development)
+and [diff comments and notifications](specs/0020-cockpit.md#diff-feedback-and-desktop-notifications-in-development)
+are in development.
 
 The offline [history CLI](specs/0012-portable-history.md) exports and restores
 simulation history only. Export of real Claude Code transcripts and Git changes

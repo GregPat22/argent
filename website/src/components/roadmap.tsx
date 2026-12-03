@@ -30,7 +30,7 @@ const MILESTONES: { title: string; body: string; state: State }[] = [
   },
   {
     title: "Links, agents and rules",
-    body: "A list showing which workspaces need you as the first update, then the checked links experiment, then Codex and a model picker and further project rules, then Cursor and OpenCode through their official tools.",
+    body: "A list showing which workspaces need you as the first update, then the checked links experiment, then Codex and its model picker and further project rules, then Cursor and OpenCode through their official tools.",
     state: "next",
   },
   {
@@ -67,7 +67,8 @@ const NOT_YET = [
   "Export of real Claude Code history and Git changes",
   "The rest of review by exception, the first update after release: diff-line comments and notifications",
   "Checked links between workspaces (an experiment after that)",
-  "Codex and the model picker, then further project rules",
+  "Claude Code model and effort controls in the composer (in development)",
+  "Codex and its model picker, then further project rules",
   "Work that continues with your laptop closed, and the iPhone companion",
   "Signed downloads: today you build from source",
 ];

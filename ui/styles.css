@@ -4224,3 +4224,42 @@ dialog[open]::backdrop {
     pointer-events: auto;
   }
 }
+
+.run-choices {
+  display: inline-flex;
+  gap: 5px;
+  min-width: 0;
+}
+.run-choices select {
+  max-width: 135px;
+  text-overflow: ellipsis;
+}
+.composer-bar,
+.welcome-actions {
+  flex-wrap: wrap;
+}
+
+.diff-line:has(.diff-comment) {
+  position: relative;
+}
+.diff-comment {
+  position: absolute;
+  inset: 0 auto 0 2px;
+  width: 2ch;
+  color: var(--sterling-dim);
+}
+.diff-comment::before {
+  content: "+";
+}
+.diff-comment:hover,
+.diff-comment:focus-visible {
+  color: var(--polished);
+  background: var(--wash);
+}
+#comment-location {
+  overflow-wrap: anywhere;
+}
+#model-error:empty,
+#comment-error:empty {
+  display: none;
+}

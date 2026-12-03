@@ -17,8 +17,9 @@ each tool request, the progress lines and the next step (see
 implemented after the security review of its repository reads (see
 [step 5 evidence](#step-5-evidence)). The hallmark's
 drawing and the other questions that step left open were settled on
-1 December 2026 (see [Decided in review](#decided-in-review)). Every other
-section is planned. The spec
+1 December 2026 (see [Decided in review](#decided-in-review)). Step 6 is in development. The
+[diff feedback and notification criteria](#diff-feedback-and-desktop-notifications-in-development)
+cover the remaining interactions. The spec
 was written against the desktop at main `dd53c7b`; the renderer and the local
 service were unchanged since `cfceae8`. It amends the layout of
 [spec 0015](0015-desktop-restyle.md) and keeps every execution, consent,
@@ -802,8 +803,22 @@ One pull request per step, in order, each reviewed before the next.
 6. **Diff-line comments and notifications:** a comment on a diff line becomes
    a drafted next instruction carrying the commit, file and line, which only
    the person sends; system notifications only for work that needs a person,
-   following the attention rule. Their acceptance criteria are added to this
-   spec, after step 4, before any code.
+   following the attention rule. See the [acceptance criteria](#diff-feedback-and-desktop-notifications-in-development).
+
+## Diff feedback and desktop notifications (in development)
+
+- In the Changes dock, choose a numbered text line to draft a comment. Keep
+  the workspace, full commit, quoted path, side and line of that reading.
+  Removed lines refer to the base and its previous path on rename. Added and
+  context lines refer to the observed worktree at its HEAD, including local
+  edits. Metadata and binary content have no line action.
+- Adding the comment appends it to the existing composer draft. Cancellation,
+  an oversized combined draft, a changed reading or a workspace switch must
+  never submit or misdirect a message. Only Send submits the edited draft.
+- While the desktop window is open, a newly observed need for a decision
+  produces a native notification. Use the same reason as the sidebar. The
+  initial reading, ordinary completion and repeated unchanged polls are quiet.
+  Selecting a notification opens the corresponding workspace.
 
 ## Acceptance
 
