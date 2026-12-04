@@ -69,6 +69,9 @@ choice. Codex and its model picker still follow checked links. See the
 [acceptance criteria](specs/0013-local-mvp.md#claude-code-chat-controls).
 The source build at `485bec8` (3 December 2026) includes these controls and
 the cockpit interactions. Desktop and adapter fixtures exercise the request path.
+The composer interaction refinement in development keeps HTML select controls
+for keyboard and accessibility behavior and styles their menus in the renderer.
+See the [interaction criteria](specs/0015-desktop-restyle.md#composer-and-rail-interaction-acceptance-in-development).
 The [real parallel-work trial](specs/0020-cockpit.md#desktop-validation) is pending.
 
 ### Review by exception built alongside the first release — 29 November 2026

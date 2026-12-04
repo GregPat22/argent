@@ -269,7 +269,7 @@ function canOpenNotification(): boolean {
   return (
     !state.mutationBusy &&
     !state.sending &&
-    !document.querySelector("dialog[open], :popover-open")
+    !document.querySelector("dialog[open], :popover-open, select:open")
   );
 }
 
@@ -857,7 +857,7 @@ byId("more-runs").addEventListener("click", () => {
 document.addEventListener("keydown", (event) => {
   const key = event as KeyboardEvent;
   if (!(key.metaKey || key.ctrlKey) || key.altKey) return;
-  if (document.querySelector("dialog[open]")) return;
+  if (document.querySelector("dialog[open], select:open")) return;
   const name = key.key.toLowerCase();
   const shortcuts: Record<string, () => void> = {
     k: openPalette,
