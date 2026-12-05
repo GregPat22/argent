@@ -2,7 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { RoadmapReading } from "../src/roadmap-file.js";
 import { lineText, spoken } from "../ui/cards.js";
+import type { WorkspaceChange } from "../src/domain.js";
 import {
+  branchSide,
   branchText,
   compareRoadmap,
   inline,
@@ -376,6 +378,72 @@ test("the branch version comes from the changes reading's whole-file hunk", () =
   assert.equal(branchText("@@ -1 +0,0 @@\n-gone\n"), "");
   assert.equal(branchText("old mode 100644\nnew mode 100755\n"), null);
   assert.equal(branchText("@@ -1 +1 @@\n a\n"), null);
+});
+
+test("a change without a hunk keeps the file's text: a mode-only change is no change, an empty file is empty", () => {
+  const change = (more: Partial<WorkspaceChange>): WorkspaceChange => ({
+    path: "ROADMAP.md",
+    previousPath: null,
+    status: "modified",
+    oldMode: "100644",
+    newMode: "100644",
+    binary: false,
+    diff: "",
+    ...more,
+  });
+  const header = "diff --git a/ROADMAP.md b/ROADMAP.md\n";
+  // chmod +x: same bytes, so the base text stands and nothing is compared.
+  assert.equal(
+    branchSide(
+      change({
+        newMode: "100755",
+        diff: header + "old mode 100644\nnew mode 100755\n",
+      }),
+      5,
+    ),
+    null,
+  );
+  // An empty file added on the branch has empty text, not unknown text.
+  assert.deepEqual(
+    branchSide(
+      change({
+        status: "added",
+        oldMode: null,
+        diff: header + "new file mode 100644\n",
+      }),
+      5,
+    ),
+    { status: "added", text: "", at: 5 },
+  );
+  // With a hunk the text comes from it, as before.
+  assert.deepEqual(
+    branchSide(
+      change({
+        diff:
+          header +
+          "--- a/ROADMAP.md\n+++ b/ROADMAP.md\n@@ -1 +1 @@\n-- [ ] a\n+- [x] a\n",
+      }),
+      5,
+    ),
+    { status: "modified", text: "- [x] a\n", at: 5 },
+  );
+  // An exact rename's text is the old path's, which the reading lacks.
+  assert.deepEqual(
+    branchSide(
+      change({
+        status: "renamed",
+        previousPath: "plan.md",
+        diff: header + "similarity index 100%\n",
+      }),
+      5,
+    ),
+    { status: "renamed", text: null, at: 5 },
+  );
+  for (const more of [
+    { status: "deleted" as const },
+    { binary: true, diff: "" },
+  ])
+    assert.equal(branchSide(change(more), 5)?.text, null);
 });
 
 /* ---------- The Roadmap table ---------- */

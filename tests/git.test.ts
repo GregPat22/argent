@@ -12,7 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { git } from "../src/git.js";
+import { DomainError } from "../src/domain.js";
+import { git, GitOutputLimitError } from "../src/git.js";
 
 function fixture(t: TestContext) {
   const root = mkdtempSync(join(tmpdir(), "argent-git-transport-"));
@@ -168,5 +169,27 @@ test("filter subsection names containing equals cannot bypass trusted Git", asyn
     existsSync(f.marker),
     true,
     "control actually invokes the filter",
+  );
+});
+
+test("output over the bound is a distinct error; other failures are not", async (t) => {
+  const f = fixture(t);
+  const head = f.raw("rev-parse", "HEAD");
+  const listing = ["ls-tree", "-r", "-z", "-l", "--full-tree", head];
+  assert.ok((await git(f.repo, listing)).length > 8);
+  // Over the bound: the same status and wording, a type the caller can test.
+  await assert.rejects(git(f.repo, listing, 8), (error: unknown) => {
+    assert.ok(error instanceof GitOutputLimitError);
+    assert.equal((error as DomainError).status, 409);
+    assert.equal((error as DomainError).message, "Git ls-tree failed");
+    return true;
+  });
+  // A missing object fails the command, which is not "too large".
+  await assert.rejects(
+    git(f.repo, ["ls-tree", "-r", "-z", "-l", "--full-tree", "0".repeat(40)]),
+    (error: unknown) =>
+      error instanceof DomainError &&
+      !(error instanceof GitOutputLimitError) &&
+      error.message === "Git ls-tree failed",
   );
 });

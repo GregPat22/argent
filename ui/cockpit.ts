@@ -40,12 +40,11 @@ import {
 } from "./changes.js";
 import { checkReading, openChecks } from "./checks.js";
 import {
-  branchText,
+  branchSide,
   inline,
   nowAndNext,
   outOfOrder,
   roadmapView,
-  type BranchSide,
   type ComparedItem,
   type RoadmapView,
 } from "./roadmap.js";
@@ -69,7 +68,13 @@ import {
   readableError,
 } from "./model.js";
 import { openPublicationStatus } from "./publication.js";
-import { currentWorkspace, state, turnRecord } from "./state.js";
+import {
+  approvalTicket,
+  currentWorkspace,
+  setApproval,
+  state,
+  turnRecord,
+} from "./state.js";
 
 type CardKey = "roadmap" | "changes" | "evidence" | "publication" | "needs";
 const CARDS: readonly CardKey[] = [
@@ -255,16 +260,14 @@ async function readReceipt(id: string): Promise<void> {
  * once when a turn ends, from the configuration at the base commit and the
  * stored approval, never the worktree.
  */
-let approvalVersion = 0;
 async function readApproval(id: string): Promise<void> {
-  const version = ++approvalVersion;
+  const ticket = approvalTicket();
   try {
     const shown = await api().commandConfiguration(id);
-    if (version !== approvalVersion || shown.workspaceId !== id) return;
-    if (shown.configuration) state.approvals.set(id, !!shown.approval);
-    else state.approvals.delete(id);
+    if (shown.workspaceId !== id) return;
+    setApproval(id, ticket, shown.configuration ? !!shown.approval : undefined);
   } catch {
-    if (version === approvalVersion) state.approvals.delete(id);
+    setApproval(id, ticket, undefined);
   }
   actions.render();
 }
@@ -324,43 +327,30 @@ function followRoadmap(path: string): Promise<boolean> {
   return readRoadmap(id, () => api().chooseRoadmap(id, path));
 }
 
-/** The roadmap file in the latest changes reading of the workspace in view. */
-function roadmapBranch(path: string | undefined): BranchSide | null {
-  if (!path) return null;
-  const found = changedFile(state.selectedWorkspace, path);
-  if (!found) return null;
-  const { change, at } = found;
-  return {
-    status: change.status,
-    text:
-      change.status === "deleted" || change.binary
-        ? null
-        : branchText(change.diff),
-    at,
-  };
-}
-
 /**
  * The card's view, parsed again only when its inputs change: the poll
- * re-renders every second, and a file can be 256 KiB.
+ * re-renders every second, and a file can be 256 KiB. The key holds the
+ * changes reading's own values (its diff is one string, compared by
+ * reference while the reading is the same), so the branch text is derived
+ * only on a miss.
  */
 let roadmapMemo: { key: unknown[]; view: RoadmapView } | null = null;
 function currentRoadmap(): RoadmapView {
   const id = state.selectedWorkspace;
   const reading = roadmaps.get(id);
-  const input = {
-    archived: !!currentWorkspace()?.archiveStatus,
-    reading,
-    error: roadmapErrors.get(id) ?? "",
-    branch: roadmapBranch(reading?.choice?.path),
-  };
+  const archived = !!currentWorkspace()?.archiveStatus;
+  const error = roadmapErrors.get(id) ?? "";
+  const path = reading?.choice?.path;
+  const found = path ? changedFile(id, path) : null;
+  const change = found?.change;
   const key = [
-    input.archived,
+    archived,
     reading,
-    input.error,
-    input.branch?.status,
-    input.branch?.text,
-    input.branch?.at,
+    error,
+    change?.status,
+    change?.binary,
+    change?.diff,
+    found?.at,
   ];
   if (
     roadmapMemo &&
@@ -368,7 +358,12 @@ function currentRoadmap(): RoadmapView {
     roadmapMemo.key.every((value, index) => value === key[index])
   )
     return roadmapMemo.view;
-  const view = roadmapView(input);
+  const view = roadmapView({
+    archived,
+    reading,
+    error,
+    branch: found ? branchSide(found.change, found.at) : null,
+  });
   roadmapMemo = { key, view };
   return view;
 }
@@ -1011,7 +1006,7 @@ function buildRoadmapBody(
     );
   const fileCode = () =>
     h("code", { class: "file-name", text: displayText(path) });
-  const branch = roadmapBranch(path);
+  const branch = changedFile(state.selectedWorkspace, path);
   content.push(
     view.source === "branch"
       ? h(

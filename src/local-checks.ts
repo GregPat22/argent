@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
+  GIT_OBJECT_ID,
   DomainError,
   requireInteger,
   requireString,
@@ -16,7 +17,6 @@ import { reviewLocalCommandCandidate } from "./local-command-review.js";
 import type { Store } from "./store.js";
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 const invalid = () => new DomainError(409, "Invalid check record");
@@ -88,7 +88,8 @@ export function validateCheckResult(value: unknown): CheckResult {
   )
     return fail();
   for (const s of [v.headSha, v.baseSha, v.treeId])
-    if (typeof s !== "string" || SHA.exec(s)?.[0] !== s) return fail();
+    if (typeof s !== "string" || GIT_OBJECT_ID.exec(s)?.[0] !== s)
+      return fail();
   for (const s of [v.configurationIdentity, v.reviewIdentity])
     if (typeof s !== "string" || DIGEST.exec(s)?.[0] !== s) return fail();
   checkId(v.consentId);
@@ -176,8 +177,28 @@ export function validateCheckResult(value: unknown): CheckResult {
   };
 }
 
+/** Freezes a parsed JSON value, so one shared copy cannot be changed. */
+function deepFreeze<T>(value: T): T {
+  if (value && typeof value === "object" && !Object.isFrozen(value)) {
+    Object.freeze(value);
+    for (const child of Object.values(value)) deepFreeze(child);
+  }
+  return value;
+}
+
 /** Executable checks have their own versioned detail; dormant jobs stay dormant. */
 export class LocalCheckStore {
+  /**
+   * Results already verified against their digest, by run id. A recorded
+   * result is written once, and the summary poll reads every workspace's
+   * latest check each second: hashing, parsing and validating up to 600 KB
+   * each time only repeats work. The digest is read on every call, so a
+   * result written by another process is never served from here.
+   */
+  private readonly verified = new Map<
+    string,
+    { sha256: string; result: CheckResult }
+  >();
   constructor(
     private readonly db: DatabaseSync,
     private readonly store: Store,
@@ -560,17 +581,13 @@ export class LocalCheckStore {
     )
       throw new DomainError(404, "Check not found");
     const row = this.db
-      .prepare("SELECT result,result_sha256 FROM local_checks WHERE run_id = ?")
+      .prepare(
+        "SELECT result IS NULL AS empty,result_sha256 FROM local_checks WHERE run_id = ?",
+      )
       .get(id)!;
     let result: CheckResult | null = null;
-    if (row.result !== null) {
-      if (
-        typeof row.result !== "string" ||
-        Buffer.byteLength(row.result) > 600000 ||
-        hash(row.result) !== row.result_sha256
-      )
-        throw invalid();
-      result = validateCheckResult(JSON.parse(row.result) as unknown);
+    if (!row.empty) {
+      result = this.verifiedResult(id, row.result_sha256);
       const binding = this.store.localCommandConsents.get(
         job.consentId,
       ).binding;
@@ -602,6 +619,27 @@ export class LocalCheckStore {
       result,
       freshness: "unknown",
     };
+  }
+  /** The stored result of a run, checked against its digest once. */
+  private verifiedResult(id: string, sha256: unknown): CheckResult {
+    const known = this.verified.get(id);
+    if (known && known.sha256 === sha256) return known.result;
+    const text = this.db
+      .prepare("SELECT result FROM local_checks WHERE run_id = ?")
+      .get(id)?.result;
+    if (
+      typeof text !== "string" ||
+      typeof sha256 !== "string" ||
+      Buffer.byteLength(text) > 600000 ||
+      hash(text) !== sha256
+    )
+      throw invalid();
+    const result = deepFreeze(validateCheckResult(JSON.parse(text) as unknown));
+    // A small bound: the summary needs one result per listed workspace.
+    if (this.verified.size >= 256)
+      this.verified.delete(this.verified.keys().next().value!);
+    this.verified.set(id, { sha256, result });
+    return result;
   }
   /** Latest durable record, without making a filesystem freshness claim. */
   latestRecorded(

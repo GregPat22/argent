@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { DomainError } from "./domain.js";
+import { GIT_OBJECT_ID, DomainError } from "./domain.js";
 import { jsonObject, object as isJsonObject } from "./judging-content.js";
 import { readAtBase, type DirectoryIdentity } from "./base-commit.js";
 import type { Store } from "./store.js";
@@ -48,7 +48,6 @@ type SuggestedDescriptor = Readonly<{
 }>;
 export type LocalCommandConfigDescriptor = FileDescriptor | SuggestedDescriptor;
 
-const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const invalid = () =>
   new DomainError(409, "Invalid local command configuration");
 const unsafe = () =>
@@ -211,11 +210,11 @@ export function parseCommandDescriptor(
       JSON.stringify(config) !== JSON.stringify(NPM_CONFIG)
     )
       throw invalid();
-    return npmDescriptor(digest(source.baseSha, SHA), identity);
+    return npmDescriptor(digest(source.baseSha, GIT_OBJECT_ID), identity);
   }
   const source = fields(row.source, ["path", "baseSha", "blobId", "sha256"]);
-  const baseSha = digest(source.baseSha, SHA);
-  const blobId = digest(source.blobId, SHA);
+  const baseSha = digest(source.baseSha, GIT_OBJECT_ID);
+  const blobId = digest(source.blobId, GIT_OBJECT_ID);
   if (
     row.kind !== "local-command-config" ||
     candidate.policyVersion !== COMMAND_CONFIG_POLICY ||
