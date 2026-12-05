@@ -25,12 +25,12 @@ const MILESTONES: { title: string; body: string; state: State }[] = [
   },
   {
     title: "Public downloads",
-    body: "The first public download will be a signed and notarized build for Macs with Apple silicon, with Claude Code and a checksum. Today you can build the app from source.",
+    body: "The first public download will be a signed and notarized build for Macs with Apple silicon, with Claude Code and a checksum. Before it come readable workspace names, an Archived group and deleting a workspace, and shipping from Argent: commit, pull request and a merge of the exact commit Argent checked. Today you can build the app from source.",
     state: "now",
   },
   {
-    title: "Links, agents and rules",
-    body: "Review by exception is the first update. Its real-work trial is pending. The checked links experiment follows, then Codex and its model picker, further project rules, and Cursor and OpenCode.",
+    title: "Agents, links and rules",
+    body: "Codex and its models are the first update after the release. The checked links experiment follows, then further project rules, and Cursor and OpenCode.",
     state: "next",
   },
   {
@@ -66,8 +66,8 @@ const TODAY = [
 
 const NOT_YET = [
   "Export of real Claude Code history and Git changes",
-  "Checked links between workspaces after review by exception",
-  "Codex and its model picker, then further project rules",
+  "Readable workspace names, deleting a workspace, and merging from Argent",
+  "Codex and its models, then checked links between workspaces and further project rules",
   "Work that continues with your laptop closed, and the iPhone companion",
   "Signed downloads: today you build from source",
 ];

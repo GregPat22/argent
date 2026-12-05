@@ -1,12 +1,13 @@
 # The cockpit: review by exception in the desktop
 
-Review by exception is the first update after the local release and is built
-[alongside it](../DECISIONS.md#review-by-exception-built-alongside-the-first-release--29-november-2026).
-The source build at `485bec8` (3 December 2026) includes the card column,
+Review by exception was built
+[alongside the local release](../DECISIONS.md#review-by-exception-built-alongside-the-first-release--29-november-2026)
+and ships with it. The source build at `485bec8` (3 December 2026) includes the card column,
 workspace attention, progress lines, Roadmap card, diff-line drafts and
 notifications. The [desktop validation](#desktop-validation) records fixture
-coverage. Item 10 still requires a trial on real parallel work and a decision
-on whether to keep it. The layout extends [spec 0015](0015-desktop-restyle.md).
+coverage. The [real-work trial](#real-work-trial-5-december-2026) on
+5 December 2026 completed item 10: the maintainers keep the cockpit, and the
+defects it found are listed there for a dedicated fix. The layout extends [spec 0015](0015-desktop-restyle.md).
 The execution, consent, evidence and accessibility requirements in specs 0013
 and 0015 continue to apply unless explicitly amended below.
 
@@ -838,8 +839,9 @@ rejecting a comment after a workspace switch, and deferring a notification
 click while a confirmation is open. The attention tests cover initial,
 repeated, working, completed and failed observations, and a publication
 whose intent record is read while its request is in flight. Delivery of banners
-depends on macOS notification settings. The remaining product trial is to use
-the interactions on real parallel work and record the outcome.
+depends on macOS notification settings. The
+[real-work trial](#real-work-trial-5-december-2026) records the outcome on
+real parallel work.
 
 ## Acceptance
 
@@ -1430,3 +1432,59 @@ as step 4b recorded for this machine.
 
 **Measurements** were not taken: the card adds no animation, and the test
 above shows that an unchanged poll writes nothing to it.
+
+## Real-work trial, 5 December 2026
+
+The development build at `d8c4ac8` ran three local workspaces on a clone of
+this repository with the official Claude Code CLI (Haiku, low effort, edits
+only). An automated session drove the desktop window; the workspaces were
+created through the local service's own workspace route, because a native
+folder dialog cannot be driven. The trial's data was deleted afterwards and
+nothing was pushed.
+
+| Exercised                                    | Observed                                                                                                                                                                                                    |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two turns at once                            | Both ran in parallel. Each ended with its progress line ("Argent recorded `d8c4ac8` · 1 file · not tested") and the next step ("Commit the changes to check them").                                         |
+| A diff-line comment                          | Choosing line 130 of a changed file opened the comment dialog; **Add to draft** appended the quoted path, line and full commit to the composer and sent nothing. Send submitted the edited draft.           |
+| The Roadmap card                             | **Follow ROADMAP.md** stored the choice; the card then read "All 1 item checked" (defect T2).                                                                                                               |
+| Commit, approval, consent and checks in both | Each commit needed its files staged outside Argent and the author typed in the dialog. Both checks ran at once; the sidebar and the Evidence card updated without Refresh, and both passed in about 17 min. |
+| A third turn with a mistyped model name      | It waited as "Claude Code queued" for about 16 min while the two checks held both worker slots (defect T1), then failed after 4 s.                                                                          |
+| Needs you                                    | The failed workspace moved to the top of the sidebar with its reason; the Needs you card listed it and opened it, showing the CLI's own error.                                                              |
+| The native notification                      | Not observed: the window was in the background of an automated session, and delivery depends on macOS settings (T5).                                                                                        |
+
+**Decision.** The maintainers keep the cockpit as Argent's interface. Item 10
+is complete; the defects below are fixed in a dedicated pass,
+[work-queue item 14](../../ROADMAP.md#work-queue), before the first release.
+
+### Trial defects
+
+Each one is done when its condition holds, with the tests named.
+
+- [ ] **T1. Turns wait behind checks.** The local worker has two slots shared
+      by agent turns and checks. Done when a turn starts while two checks
+      run, the capacity for turns and for checks stays bounded, and a service
+      test covers both.
+- [ ] **T2. The Roadmap card cannot read this repository's work queue.**
+      `ROADMAP.md` keeps the queue in a table and the parser reads only
+      checkbox lists, so the card showed the one checklist in the file.
+      Done when the card shows this repository's work queue, or a recorded
+      decision keeps checkbox lists only. Reading tables extends
+      [Parsing](#parsing) and its hostile-text tests.
+- [ ] **T3. The reason line keeps the turn's commit after a commit.** After a
+      commit made through Argent, the sidebar still read "`d8c4ac8` recorded ·
+      not tested" while the Evidence card named the new commit. Done when
+      both name the same commit, with a renderer test. Recheck first on main
+      after `7942b3d`, which changed the summaries.
+- [ ] **T4. The next step names a commit without offering it.** "Commit the
+      changes to check them" has no action. Done when the next step opens the
+      commit flow, with a renderer test.
+- [ ] **T5. The notification banner is unconfirmed.** Done when a maintainer
+      sees the banner for a failed turn in the development and the packaged
+      build, and choosing it opens that workspace.
+- [ ] **T6. Checks of this repository are slow.** Two checks running at once
+      took about 17 minutes. Done when the time of one check is measured and
+      recorded, and either reduced or its cause recorded.
+
+Staging outside Argent and typing the author on each commit belong to
+[item 16](../../ROADMAP.md#work-queue); generated branch names such as
+`argent/089cbf9a`, which also appear in notifications, belong to item 15.
