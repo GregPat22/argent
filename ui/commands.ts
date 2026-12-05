@@ -6,7 +6,12 @@ import { api } from "./actions.js";
 import { byId, enable, h, setClass, setText, show } from "./dom.js";
 import { day, isLocal, plural, readableError, rejected } from "./model.js";
 import { resetNotice, wireNotice } from "./notice.js";
-import { currentWorkspace, state } from "./state.js";
+import {
+  approvalTicket,
+  currentWorkspace,
+  setApproval,
+  state,
+} from "./state.js";
 
 const ACTIONS = [
   [
@@ -138,6 +143,7 @@ async function readConfiguration(): Promise<void> {
   clear();
   const version = generation;
   const id = workspace!.id;
+  const ticket = approvalTicket();
   pending = true;
   status("Reading the command configuration…");
   try {
@@ -157,8 +163,7 @@ async function readConfiguration(): Promise<void> {
     view = shown;
     pending = false;
     // The next step reads the same answer (spec 0020, "The next step").
-    if (shown.configuration) state.approvals.set(id, !!shown.approval);
-    else state.approvals.delete(id);
+    setApproval(id, ticket, shown.configuration ? !!shown.approval : undefined);
     if (!shown.configuration) {
       show("commands-example", true);
       status(

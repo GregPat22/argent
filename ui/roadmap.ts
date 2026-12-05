@@ -6,6 +6,7 @@ import type {
   RoadmapReading,
   RoadmapRefusal,
 } from "../src/desktop/contracts.js";
+import type { WorkspaceChange } from "../src/domain.js";
 import type { Line, Notch, Part, Track } from "./cards.js";
 import { plural } from "./model.js";
 
@@ -375,6 +376,27 @@ export function branchText(diff: string): string | null {
   }
   if (!added.length) return "";
   return added.join("\n") + (noNewline ? "" : "\n");
+}
+
+/**
+ * The roadmap file's side of one changes reading. The service writes a hunk
+ * whenever the two versions' bytes differ, so a text change without one has
+ * the same bytes on both sides: a mode-only change leaves the text as it is
+ * at the base (null: nothing to compare), and a file added without a hunk is
+ * empty. An exact rename's text is the old path's, which this reading does
+ * not carry.
+ */
+export function branchSide(
+  change: WorkspaceChange,
+  at: number,
+): BranchSide | null {
+  const { status } = change;
+  if (status === "deleted" || change.binary) return { status, text: null, at };
+  if (!/^@@ /m.test(change.diff)) {
+    if (status === "modified") return null;
+    if (status === "added") return { status, text: "", at };
+  }
+  return { status, text: branchText(change.diff), at };
 }
 
 /* ---------- The card ---------- */

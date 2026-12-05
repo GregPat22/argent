@@ -7,6 +7,9 @@ export type RunStatus =
   | "cancelled"
   | "needs_attention";
 
+/** A full Git object ID: SHA-1 (40 hex digits) or SHA-256 (64). */
+export const GIT_OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+
 export type WorkspaceProvider = "local-simulation" | "local-worktree";
 
 /** Real local execution details; present only for `local-worktree` workspaces. */
@@ -65,8 +68,7 @@ export function claudeOptions(value: unknown): ClaudeOptions {
   if (
     model !== undefined &&
     (typeof model !== "string" ||
-      !/^[a-zA-Z0-9._:][a-zA-Z0-9._:-]{0,63}$/.test(model) ||
-      /\s/.test(model))
+      !/^[a-zA-Z0-9._:][a-zA-Z0-9._:-]{0,63}$/.test(model))
   )
     throw new DomainError(
       400,

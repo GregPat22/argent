@@ -176,6 +176,9 @@ export class Store {
       CREATE UNIQUE INDEX IF NOT EXISTS one_active_run ON runs(workspace_id)
         WHERE status IN ${ACTIVE};
       CREATE INDEX IF NOT EXISTS queued_runs ON runs(status, created_at);
+      -- A workspace's runs, newest first: the summary poll reads this for
+      -- every listed workspace each second.
+      CREATE INDEX IF NOT EXISTS workspace_runs ON runs(workspace_id, created_at, id);
       CREATE TABLE IF NOT EXISTS events (
         cursor INTEGER PRIMARY KEY AUTOINCREMENT,
         run_id TEXT NOT NULL REFERENCES runs(id), type TEXT NOT NULL,

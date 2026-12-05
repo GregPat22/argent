@@ -40,6 +40,13 @@ function environment(): NodeJS.ProcessEnv {
   };
 }
 
+/**
+ * A Git command whose output went over the caller's bound. It keeps the
+ * generic failure's status and wording, so a caller that does not ask stays
+ * unchanged, and lets a caller that does tell "too large" from "failed".
+ */
+export class GitOutputLimitError extends DomainError {}
+
 /** No shell, hooks, filter commands, credential helpers or network transports. */
 export async function git(
   cwd: string,
@@ -101,6 +108,8 @@ export async function git(
     // Named after the command, after any leading option such as
     // --literal-pathspecs.
     const command = args.find((arg) => !arg.startsWith("-")) ?? "command";
+    if (error === "process_output_limit")
+      throw new GitOutputLimitError(409, `Git ${command} failed`);
     throw new DomainError(409, `Git ${command} failed`);
   }
 }
