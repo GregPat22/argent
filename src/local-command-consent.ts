@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
-import { DomainError, requireString } from "./domain.js";
+import { GIT_OBJECT_ID, DomainError, requireString } from "./domain.js";
 import {
   REVIEW_POLICY,
   reviewLocalCommandCandidate,
@@ -24,7 +24,6 @@ const consentPolicy = (action: CommandPurpose) =>
   action === "setup-run" ? RUN_CONSENT_POLICY : CONSENT_POLICY;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
-const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const hash = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const invalid = () => new DomainError(409, "Invalid stored candidate consent");
@@ -169,7 +168,7 @@ function readBinding(
     ])
       identity(field, DIGEST, "stored identity");
     for (const field of [value.baseSha, value.headSha, value.treeId])
-      identity(field, SHA, "stored object");
+      identity(field, GIT_OBJECT_ID, "stored object");
     if (
       value.baseSha.length !== value.headSha.length ||
       value.treeId.length !== value.headSha.length

@@ -1,7 +1,7 @@
 // The desktop bridge's view of workspace summaries (spec 0020, "The attention
 // rule"). The renderer receives only fields it can state as records: every
 // value is checked here, and anything unexpected refuses the whole reply.
-import { DomainError, type RunStatus } from "../domain.js";
+import { GIT_OBJECT_ID, DomainError, type RunStatus } from "../domain.js";
 import { githubRepository, isPublicationUrl } from "../publication-record.js";
 import type {
   SummaryAgentRun,
@@ -30,7 +30,6 @@ const STATUSES: readonly RunStatus[] = [
   "needs_attention",
 ];
 const ACTIVE: readonly RunStatus[] = ["queued", "running", "cancelling"];
-const SHA = /^[a-f0-9]{40}$/;
 
 const invalid = () => new DomainError(502, "Invalid workspace summary");
 const matches = (value: unknown, pattern: RegExp): value is string =>
@@ -62,7 +61,7 @@ function agent(value: unknown): SummaryAgentRun | null {
     !ended(run.status, run.endedAt) ||
     !(
       run.headSha === null ||
-      (run.status === "completed" && matches(run.headSha, SHA))
+      (run.status === "completed" && matches(run.headSha, GIT_OBJECT_ID))
     )
   )
     throw invalid();
@@ -76,7 +75,7 @@ function check(value: unknown): SummaryCheck | null {
     !shaped(value, ["id", "status", "outcome", "headSha", "endedAt"]) ||
     !matches(run.id, WORKSPACE_ID) ||
     !status(run.status) ||
-    !matches(run.headSha, SHA) ||
+    !matches(run.headSha, GIT_OBJECT_ID) ||
     !ended(run.status, run.endedAt) ||
     !(
       run.outcome === null ||
@@ -101,7 +100,7 @@ function publication(value: unknown): SummaryPublication | null {
       "recordedAt",
     ]) ||
     !githubRepository(receipt.repository) ||
-    !matches(receipt.headSha, SHA) ||
+    !matches(receipt.headSha, GIT_OBJECT_ID) ||
     !time(receipt.recordedAt)
   )
     throw invalid();

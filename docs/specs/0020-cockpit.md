@@ -819,6 +819,11 @@ One pull request per step, in order, each reviewed before the next.
   produces a native notification. Use the same reason as the sidebar. The
   initial reading, ordinary completion and repeated unchanged polls are quiet.
   Selecting a notification opens the corresponding workspace.
+- The store records a commit, publication or archive as needing attention
+  before the operation acts, so an interruption leaves it uncertain. While
+  the window's own request for one is in flight, that record is not an
+  outcome: summary readings that overlap the request raise no notification.
+  A record still uncertain after the request settles notifies as usual.
 
 ### Desktop validation
 
@@ -831,7 +836,8 @@ the complete walkthrough passed on a fresh checkout of `2999673`.
 Renderer tests cover both sides of a rename, preserving an existing draft,
 rejecting a comment after a workspace switch, and deferring a notification
 click while a confirmation is open. The attention tests cover initial,
-repeated, working, completed and failed observations. Delivery of banners
+repeated, working, completed and failed observations, and a publication
+whose intent record is read while its request is in flight. Delivery of banners
 depends on macOS notification settings. The remaining product trial is to use
 the interactions on real parallel work and record the outcome.
 

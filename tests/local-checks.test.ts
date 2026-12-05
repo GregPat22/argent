@@ -326,6 +326,40 @@ test("executable enqueue/claim/result and audit events are atomic; result corrup
   await assert.rejects(f.latest(), /Invalid check record/);
 });
 
+test("a verified result is reused while its digest is unchanged and read again when it changes", async (t) => {
+  const f = await fixture(t);
+  const job = await f.enqueue();
+  await f.worker.tick();
+  const recorded = () => f.store.localChecks.latestRecorded(f.id, "operator");
+  const first = recorded()!.result!;
+  // The same verified copy, which nobody can change.
+  assert.equal(recorded()!.result, first);
+  assert.ok(Object.isFrozen(first));
+  assert.throws(() => {
+    (first as { outcome: string }).outcome = "failed";
+  });
+  const stored = f.db
+    .prepare("SELECT result,result_sha256 FROM local_checks WHERE run_id=?")
+    .get(job.run.id)!;
+  // A changed digest is checked against the stored text again: corrupt fails.
+  f.db
+    .prepare("UPDATE local_checks SET result_sha256=? WHERE run_id=?")
+    .run("0".repeat(64), job.run.id);
+  assert.throws(recorded, /Invalid check record/);
+  // A result rewritten with its digest (another process) is read afresh.
+  const rewritten = " " + (stored.result as string);
+  f.db
+    .prepare("UPDATE local_checks SET result=?,result_sha256=? WHERE run_id=?")
+    .run(
+      rewritten,
+      createHash("sha256").update(rewritten).digest("hex"),
+      job.run.id,
+    );
+  const again = recorded()!.result!;
+  assert.notEqual(again, first);
+  assert.deepEqual(again, first);
+});
+
 test("authenticated check routes reject caller commands, origins, queries and standalone mode; duplicates only read history", async (t) => {
   const f = await fixture(t),
     token = "t".repeat(32);

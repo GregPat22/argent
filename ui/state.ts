@@ -76,6 +76,33 @@ export const state = {
   rail: false,
 };
 
+/**
+ * Configuration readings that set `state.approvals`, the next step's and the
+ * Commands dialog's, can finish out of order. Each takes a ticket when it
+ * starts, and the newest-started reading for a workspace wins: an approval
+ * is always followed by a fresh reading, so an older reply never undoes it.
+ */
+let approvalTickets = 0;
+const approvalWritten = new Map<string, number>();
+export function approvalTicket(): number {
+  return ++approvalTickets;
+}
+/**
+ * Records a configuration reading taken with `ticket`: approved or not, or
+ * undefined for no configuration. False when a newer reading already wrote.
+ */
+export function setApproval(
+  id: string,
+  ticket: number,
+  approved: boolean | undefined,
+): boolean {
+  if (ticket < (approvalWritten.get(id) ?? 0)) return false;
+  approvalWritten.set(id, ticket);
+  if (approved === undefined) state.approvals.delete(id);
+  else state.approvals.set(id, approved);
+  return true;
+}
+
 export function currentWorkspace(): Workspace | undefined {
   return state.workspaces.find(
     (workspace) => workspace.id === state.selectedWorkspace,

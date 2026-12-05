@@ -6,7 +6,11 @@
 import { createHash } from "node:crypto";
 import { lstat, realpath } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
-import { DomainError, UncertainExecutionError } from "./domain.js";
+import {
+  GIT_OBJECT_ID,
+  DomainError,
+  UncertainExecutionError,
+} from "./domain.js";
 import { git } from "./git.js";
 import type { Store } from "./store.js";
 
@@ -59,7 +63,6 @@ export interface BaseReadOptions {
 }
 
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const decode = (bytes: Buffer) =>
   new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(bytes);
 const ENTRY =
@@ -143,7 +146,7 @@ export async function readAtBase<T>(
       !local ||
       workspace.id !== workspaceId ||
       !ID.test(workspace.id) ||
-      !SHA.test(local.baseSha) ||
+      !GIT_OBJECT_ID.test(local.baseSha) ||
       local.branch !== `argent/${workspace.id.slice(0, 8)}`
     )
       throw unsafe();
@@ -258,11 +261,11 @@ export async function readAtBase<T>(
         return entries;
       },
       async objectType(oid) {
-        if (!SHA.test(oid)) throw unsafe();
+        if (!GIT_OBJECT_ID.test(oid)) throw unsafe();
         return text(directory, ["cat-file", "-t", oid]);
       },
       async blob(oid, maxBytes, tooLarge) {
-        if (!SHA.test(oid) || oid.length !== local.baseSha.length)
+        if (!GIT_OBJECT_ID.test(oid) || oid.length !== local.baseSha.length)
           throw unsafe();
         const sizeText = await text(directory, ["cat-file", "-s", oid]);
         if (!/^(?:0|[1-9][0-9]*)$/.test(sizeText)) throw unsafe();

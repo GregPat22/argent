@@ -1,4 +1,4 @@
-import { DomainError } from "../domain.js";
+import { DomainError, GIT_OBJECT_ID } from "../domain.js";
 import {
   checkId,
   validateCheckResult,
@@ -20,7 +20,7 @@ export function validateCheckView(
       v.kind !== (runAction ? "local-run-action" : "local-check") ||
       v.workspaceId !== workspaceId ||
       typeof v.headSha !== "string" ||
-      /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.exec(v.headSha)?.[0] !== v.headSha ||
+      !GIT_OBJECT_ID.test(v.headSha) ||
       ![
         "queued",
         "running",

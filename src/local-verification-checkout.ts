@@ -7,7 +7,11 @@ import {
   relative,
   resolve,
 } from "node:path";
-import { DomainError, UncertainExecutionError } from "./domain.js";
+import {
+  GIT_OBJECT_ID,
+  DomainError,
+  UncertainExecutionError,
+} from "./domain.js";
 import { git } from "./git.js";
 import type { Store } from "./store.js";
 import { CLEAN_COMMIT_LIMITS, readCleanCommit } from "./workspace-changes.js";
@@ -70,7 +74,6 @@ interface Owned {
 const owned = new WeakMap<VerificationCheckout, Owned>();
 
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const invalid = () => new DomainError(400, "Invalid verification checkout");
 const refused = () =>
   new DomainError(409, "Verification checkout cannot be created safely");
@@ -124,8 +127,8 @@ export async function createVerificationCheckout(
     !request ||
     !matches(request.id, ID) ||
     !matches(request.workspaceId, ID) ||
-    !matches(request.headSha, SHA) ||
-    !matches(request.treeId, SHA)
+    !matches(request.headSha, GIT_OBJECT_ID) ||
+    !matches(request.treeId, GIT_OBJECT_ID)
   )
     throw invalid();
   const { id, workspaceId, headSha, treeId } = request;

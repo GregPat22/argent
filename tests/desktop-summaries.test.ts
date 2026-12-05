@@ -64,6 +64,27 @@ test("a valid summary passes unchanged", () => {
   ]);
 });
 
+test("a SHA-256 repository's heads pass, as the service records them", () => {
+  const B = "b".repeat(64);
+  const item = valid();
+  const sha256 = {
+    ...item,
+    agent: { ...item.agent, headSha: B },
+    check: { ...item.check, headSha: B },
+  };
+  assert.deepEqual(validateWorkspaceSummaries({ items: [sha256] }, [ID]), [
+    sha256,
+  ]);
+  // Only the two full lengths: a 41 to 63 digit value is not an object ID.
+  for (const headSha of ["b".repeat(41), "b".repeat(63), "B".repeat(64)])
+    assert.throws(() =>
+      validateWorkspaceSummaries(
+        { items: [{ ...item, agent: { ...item.agent, headSha } }] },
+        [ID],
+      ),
+    );
+});
+
 test("anything unexpected refuses the whole reply", () => {
   const item = valid();
   const bad: unknown[] = [

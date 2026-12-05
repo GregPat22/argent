@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../src/domain.js";
 import type { WorkspaceSummary } from "../src/workspace-summary.js";
-import { AttentionNotifications } from "../src/desktop/attention-notifications.js";
+import {
+  AttentionNotifications,
+  OPERATIONS,
+} from "../src/desktop/attention-notifications.js";
 import { attention, needingYou } from "../ui/attention.js";
 import { lineText } from "../ui/cards.js";
 
@@ -302,4 +305,42 @@ test("native notifications follow new attention reasons and stay quiet at launch
   assert.deepEqual(seen, ["one Claude Code failed"]);
   observe(summary({ agent: agent("needs_attention") }));
   assert.equal(seen.at(-1), "one Outcome unknown · needs inspection");
+});
+
+test("a commit, publication or archive still in flight raises no banner until it settles", () => {
+  const seen: string[] = [];
+  const notifications = new AttentionNotifications();
+  const workspaces = new Map([["one", workspace()]]);
+  const observe = (item: WorkspaceSummary, busy: string[] = []) =>
+    notifications.observe(
+      workspaces,
+      [item],
+      (ws, reason) => seen.push(ws.id + " " + reason),
+      new Set(busy),
+    );
+  const pushing = summary({
+    publication: published({
+      status: "needs_attention",
+      phase: "push",
+      url: null,
+    }),
+  });
+  observe(summary({ agent: agent("completed") }));
+  // The intent row is written before the push: not yet an outcome.
+  observe(pushing, ["one"]);
+  observe(pushing, ["one"]);
+  assert.deepEqual(seen, []);
+  // It completed: the receipt is published, and nothing was ever raised.
+  observe(summary({ publication: published() }));
+  assert.deepEqual(seen, []);
+  // A request that settles with the record still uncertain raises it once.
+  observe(pushing, ["one"]);
+  observe(pushing);
+  observe(pushing);
+  assert.deepEqual(seen, ["one Draft publication needs inspection"]);
+  assert.deepEqual([...OPERATIONS].sort(), [
+    "archiveWorkspace",
+    "commitStagedChanges",
+    "publishDraft",
+  ]);
 });

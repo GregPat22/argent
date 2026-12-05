@@ -12,6 +12,7 @@ import {
   type DirectoryIdentity,
 } from "./base-commit.js";
 import { DomainError } from "./domain.js";
+import { GitOutputLimitError } from "./git.js";
 import type { Store } from "./store.js";
 
 export const ROADMAP_LIMITS = Object.freeze({
@@ -120,10 +121,10 @@ async function candidates(
   try {
     listed = await base.list(ROADMAP_LIMITS.listingBytes);
   } catch (error) {
-    if (error instanceof DomainError && error.message === "Git ls-tree failed")
+    if (error instanceof GitOutputLimitError)
       throw new DomainError(
         413,
-        "The file list at the base commit is over its bound or could not be read",
+        "The file list at the base commit is over its bound",
       );
     throw error;
   }

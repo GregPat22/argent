@@ -17,11 +17,11 @@ import {
   type Part,
   type Tone,
 } from "./cards.js";
+import { isWorking, plural } from "./model.js";
 
 /** A real run's log limit (src/store.ts): beyond it counts are a minimum. */
 const LOG_LIMIT = 2000;
 
-const ACTIVE = ["queued", "running", "cancelling"];
 const TERMINAL_EVENTS = [
   "run.completed",
   "run.failed",
@@ -96,9 +96,6 @@ export function toolCounts(events: readonly RunEvent[]): ToolCounts {
   };
 }
 
-const plural = (count: number, noun: string) =>
-  `${count} ${noun}${count === 1 ? "" : "s"}`;
-
 /** The line for the agent run itself, in every state. */
 export function runLine(
   run: RunView,
@@ -110,7 +107,7 @@ export function runLine(
   const took = elapsed((end ?? now) - start);
   // An ended run whose terminal event is not read yet: its events are still
   // loading, so its time and counts would be partial. Say only the state.
-  if (end === null && !ACTIVE.includes(run.status))
+  if (end === null && !isWorking(run.status))
     return run.status === "completed"
       ? { parts: ["Completed"], tone: "silver" }
       : run.status === "failed"
@@ -305,8 +302,8 @@ export function nextStep(input: NextInput): NextStep | null {
   if (workspace.archiveStatus === "needs_attention")
     return next(null, "Inspect the archive outcome");
   if (
-    runs.some((run) => ACTIVE.includes(run.status)) ||
-    (check && ACTIVE.includes(check.status))
+    runs.some((run) => isWorking(run.status)) ||
+    (check && isWorking(check.status))
   )
     return null;
   if (latest.status === "failed" || latest.status === "cancelled")

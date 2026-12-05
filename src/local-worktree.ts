@@ -10,6 +10,7 @@ import { git } from "./git.js";
 import { untrackedManifest } from "./worktree-evidence.js";
 import type { WorkspaceAdapter } from "./adapters.js";
 import {
+  GIT_OBJECT_ID,
   DomainError,
   UncertainExecutionError,
   requireString,
@@ -19,7 +20,6 @@ import {
 } from "./domain.js";
 import type { Store } from "./store.js";
 
-const SHA = /^[a-f0-9]{40,64}$/;
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
 async function text(
@@ -95,7 +95,8 @@ export async function inspectRepository(path: unknown): Promise<{
   } catch {
     throw new DomainError(400, "Repository has no commits yet");
   }
-  if (!SHA.test(head)) throw new DomainError(409, "Unexpected HEAD format");
+  if (!GIT_OBJECT_ID.test(head))
+    throw new DomainError(409, "Unexpected HEAD format");
   await rejectSubmodules(real, [head]);
   return { path: real, head };
 }
@@ -265,7 +266,7 @@ export class LocalWorktreeWorkspace implements WorkspaceAdapter {
       ["rev-parse", "--verify", "HEAD^{commit}"],
       signal,
     );
-    if (!SHA.test(headSha))
+    if (!GIT_OBJECT_ID.test(headSha))
       throw new DomainError(409, "Unexpected HEAD format");
     const branch = await text(
       directory,

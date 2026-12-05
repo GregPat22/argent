@@ -296,8 +296,8 @@ async function refresh(): Promise<void> {
     if (version !== epoch) return;
     state.workspaces = merge(state.workspaces, page.items);
     if (!state.workspacePaging) state.workspaceCursor = page.nextCursor;
-    await readSummaries(version);
-    if (version !== epoch) return;
+    // Read alongside the workspace in view: it does not depend on its runs.
+    const summaries = readSummaries(version);
     if (notificationWorkspace && canOpenNotification()) {
       const id = notificationWorkspace;
       if (!state.workspaces.some((workspace) => workspace.id === id)) {
@@ -408,6 +408,8 @@ async function refresh(): Promise<void> {
             !!record.artifactError);
       }
     }
+    await summaries;
+    if (version !== epoch) return;
     state.runsLoaded = state.selectedWorkspace;
     loaded = true;
     state.syncedAt = Date.now();

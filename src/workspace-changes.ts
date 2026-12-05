@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { lstat, open, readlink, realpath } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
+  GIT_OBJECT_ID,
   DomainError,
   UncertainExecutionError,
   requireString,
@@ -21,7 +22,6 @@ export const CHANGES_LIMITS = {
   timeoutMs: 10000,
 } as const;
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
-const SHA = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 const unsafe = () =>
   new DomainError(
     409,
@@ -253,7 +253,7 @@ export async function readCleanCommit(
   };
   const revision = async (value: string) => {
     const sha = await text(["rev-parse", "--verify", value]);
-    if (SHA.exec(sha)?.[0] !== sha) throw changed();
+    if (GIT_OBJECT_ID.exec(sha)?.[0] !== sha) throw changed();
     return sha;
   };
   const headSha = await revision("HEAD^{commit}");
@@ -704,7 +704,7 @@ export async function inspectWorkspaceChanges(
       workspace.provider !== "local-worktree" ||
       !local ||
       !ID.test(workspace.id) ||
-      !SHA.test(local.baseSha)
+      !GIT_OBJECT_ID.test(local.baseSha)
     )
       throw new DomainError(409, "Workspace is not a valid local worktree");
     const root = await realpath(worktreeRoot);
@@ -731,7 +731,7 @@ export async function inspectWorkspaceChanges(
       "--verify",
       "HEAD^{commit}",
     ]);
-    if (!SHA.test(headSha)) throw unsafe();
+    if (!GIT_OBJECT_ID.test(headSha)) throw unsafe();
     const base = new Map<string, Entry>();
     const tree = decode(
       await git(
@@ -746,7 +746,7 @@ export async function inspectWorkspaceChanges(
         /^(100644|100755|120000) blob ([a-f0-9]{40,64})\t([\s\S]+)$/.exec(
           record,
         );
-      if (!match || !SHA.test(match[2]!)) throw unsafe();
+      if (!match || !GIT_OBJECT_ID.test(match[2]!)) throw unsafe();
       base.set(pathName(match[3]!), { mode: match[1]!, oid: match[2]! });
     }
     const listing = async () =>
