@@ -92,6 +92,12 @@ gives the order; an item's number is its name, not its place.
   after the release: each workspace chooses Claude Code or Codex, and each run
   a model that agent offers. Argent still never routes or proxies models.
   Checked links (L2) follow Codex; Cursor and OpenCode come later.
+- **A terminal in each workspace, later.** A terminal panel that opens the
+  developer's own shell in the workspace's worktree, as other agent
+  development environments offer, is planned after the release, with its own
+  spec and security review. It runs as the developer and is not a sandbox;
+  what runs there is not evidence, and Argent's own processes still never use
+  a shell string.
 - **Turns do not wait behind checks.** The trial showed a turn queued behind
   two checks; both kinds of work stay bounded, and a turn starts while checks
   run (defect T1).
