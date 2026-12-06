@@ -98,6 +98,27 @@ function indent(space: string): number {
   return width;
 }
 
+// A "Work queue" table has the repository's five columns. Keep escaped
+// pipes inside their cell so prose cannot shift an item into the status column.
+function queueCells(line: string): string[] | null {
+  if (!/^ {0,3}\|/u.test(line)) return null;
+  const row = line.trim();
+  if (!row.endsWith("|")) return null;
+  const cells: string[] = [];
+  let cell = "";
+  for (let i = 1; i < row.length; i++) {
+    const char = row[i]!;
+    if (char === "\\" && (row[i + 1] === "|" || row[i + 1] === "\\")) {
+      cell += row[++i];
+    } else if (char === "|") {
+      cells.push(cell.trim());
+      if (cells.length > 5) return null;
+      cell = "";
+    } else cell += char;
+  }
+  return cells.length === 5 && !cell ? cells : null;
+}
+
 /** Parses a roadmap file's text. Bounds are checked before anything is kept. */
 export function parseRoadmap(text: string): ParsedRoadmap {
   if (utf8Bytes(text) > ROADMAP_BOUNDS.bytes)
@@ -108,6 +129,8 @@ export function parseRoadmap(text: string): ParsedRoadmap {
     return { kind: "over", bound: "lines" };
   const items: RoadmapItem[] = [];
   const headings: RoadmapHeading[] = [];
+  const queue: RoadmapItem[] = [];
+  let table: "header" | "divider" | "rows" = "header";
   let start = 0;
   // A leading front-matter block between two --- lines is skipped.
   if (lines[0]?.trimEnd() === "---") {
@@ -153,19 +176,58 @@ export function parseRoadmap(text: string): ParsedRoadmap {
         line = line.slice(begin + 4);
       }
     }
-    if (!visible.trim()) continue;
+    if (!visible.trim()) {
+      table = "header";
+      continue;
+    }
     const opening = FENCE.exec(visible);
     if (opening && !(opening[1]![0] === "`" && opening[2]!.includes("`"))) {
+      table = "header";
       fence = { mark: opening[1]![0]!, length: opening[1]!.length };
       continue;
     }
     const heading = HEADING.exec(visible);
     if (heading) {
+      table = "header";
       headings.push({
         text: cut(collapse(headingText(visible.slice(heading[0].length)))),
         level: heading[1]!.length,
       });
       continue;
+    }
+    if (headings.at(-1)?.text.toLowerCase() === "work queue") {
+      const cells = queueCells(visible);
+      if (
+        cells?.map((cell) => cell.toLowerCase()).join("|") ===
+        "#|item|status|depends on|done when"
+      ) {
+        table = "divider";
+        continue;
+      }
+      if (
+        table === "divider" &&
+        cells?.every((cell) => /^:?-{3,}:?$/u.test(cell))
+      ) {
+        table = "rows";
+        continue;
+      }
+      if (table === "rows" && cells && /^\d+$/u.test(cells[0]!) && cells[1]) {
+        if (queue.length === ROADMAP_BOUNDS.items)
+          return { kind: "over", bound: "items" };
+        const written = cells[1];
+        const status = cells[2]!.replace(/^\*\*([^*]+)\*\*/u, "$1");
+        queue.push({
+          text: cut(written),
+          key: collapse(written),
+          checked: /^done(?:$| \([^)]*\)$)/iu.test(status),
+          level: 1,
+          heading: headings.length - 1,
+        });
+        continue;
+      }
+      // A malformed pipe row cannot hide the remaining tasks in this table.
+      if (table === "rows" && /^ {0,3}\|/u.test(visible)) continue;
+      table = "header";
     }
     const item = CHECKBOX.exec(visible);
     if (!item) continue;
@@ -181,6 +243,7 @@ export function parseRoadmap(text: string): ParsedRoadmap {
       heading: headings.length - 1,
     });
   }
+  if (queue.length) return { kind: "items", items: queue, headings };
   if (items.length) return { kind: "items", items, headings };
   // No checkbox items: the headings of the shallowest level with more than one.
   for (let level = 1; level <= 6; level++) {

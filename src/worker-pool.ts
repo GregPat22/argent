@@ -3,14 +3,13 @@ import { requireInteger } from "./domain.js";
 
 /** Bounded dispatch; the store still serializes all claims and workspace writers. */
 export async function runWorkers(
-  worker: { tick(shutdown?: AbortSignal): Promise<boolean> },
+  workers: readonly { tick(shutdown?: AbortSignal): Promise<boolean> }[],
   shutdown: AbortSignal,
-  concurrency = 2,
 ): Promise<void> {
-  requireInteger(concurrency, "concurrency", 1, 8);
+  requireInteger(workers.length, "concurrency", 1, 8);
   const failure = new AbortController();
   const signal = AbortSignal.any([shutdown, failure.signal]);
-  const slots = Array.from({ length: concurrency }, async () => {
+  const slots = workers.map(async (worker) => {
     try {
       while (!signal.aborted) {
         const worked = await worker.tick(signal);

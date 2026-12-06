@@ -497,8 +497,9 @@ inspection. Versioned evidence binds untracked content as well as tracked diffs,
 with explicit size and filesystem limits. This is a record of Git-visible content,
 not a sandbox, a test result or an atomic filesystem snapshot.
 
-The desktop service has two worker slots, sharing atomic store claims and a
-single-run-per-workspace constraint. Shutdown drains all slots before closing
+The desktop dispatch change in development reserves two slots for agent turns
+and two for approved commands (checks or run actions). Both use atomic store
+claims and the single-run-per-workspace constraint. Shutdown drains all slots before closing
 the store. The renderer retains the selected run's bounded event history and
 paginates it without changing execution ownership.
 

@@ -243,14 +243,16 @@ test("an unreadable queued check blocks only its own workspace and never stops d
   // The service's own dispatch loop keeps running instead of exiting.
   const shutdown = new AbortController();
   await runWorkers(
-    {
-      async tick(signal) {
-        const worked = await f.worker.tick(signal);
-        if (f.store.getRun(healthy.run.id).status === "completed")
-          shutdown.abort();
-        return worked;
+    [
+      {
+        async tick(signal) {
+          const worked = await f.worker.tick(signal);
+          if (f.store.getRun(healthy.run.id).status === "completed")
+            shutdown.abort();
+          return worked;
+        },
       },
-    },
+    ],
     AbortSignal.any([shutdown.signal, AbortSignal.timeout(15000)]),
   );
   assert.equal(f.store.getRun(healthy.run.id).status, "completed");

@@ -591,3 +591,66 @@ test("a box checked on this branch is marked, never counted, and a file only on 
   assert.equal(deleted.branchNote, "deleted");
   assert.equal(lineText(deleted.line.parts), "Now · b");
 });
+
+test("the work queue table supplies Now and Next ahead of an unrelated checklist", () => {
+  const header = "| # | Item | Status | Depends on | Done when |";
+  const divider = "| --- | --- | --- | --- | --- |";
+  const rows = [
+    header,
+    divider,
+    "| 10 | Completed item | Done (`abc1234`) | | |",
+    "| 11 | Unscheduled | | | |",
+    "| malformed row |",
+    "| 14 | Review \\| <img src=x> | **Next** | 10 | Done |",
+    "| 15 | Rename | Done later | 14 | |",
+  ];
+  const reading = [
+    "# Plan",
+    "## Other",
+    ...rows,
+    "## Work queue",
+    "```",
+    ...rows,
+    "```",
+    "<!--",
+    ...rows,
+    "-->",
+    ...rows,
+    "",
+    "| 18 | Outside table | Done | | |",
+    "## Release",
+    "- [x] Sign off",
+  ].join("\n");
+  const parsed = items(parseRoadmap(reading));
+  assert.deepEqual(
+    parsed.map((item) => [item.text, item.checked]),
+    [
+      ["Completed item", true],
+      ["Unscheduled", false],
+      ["Review | <img src=x>", false],
+      ["Rename", false],
+    ],
+  );
+  assert.deepEqual(nowAndNext(parsed), { now: 1, next: 2 });
+  const malformed = [
+    "## Work queue",
+    header,
+    "| prose |",
+    ...rows.slice(2),
+    "- [ ] fallback",
+  ].join("\n");
+  assert.deepEqual(summary(parseRoadmap(malformed)), [" 1:fallback"]);
+  const example = [
+    "## Work queue",
+    ...rows.map((line) => "    " + line),
+    "- [ ] Actual task",
+  ].join("\n");
+  assert.deepEqual(summary(parseRoadmap(example)), [" 1:Actual task"]);
+  const oversized = [
+    "## Work queue",
+    header,
+    divider,
+    ...Array(501).fill(rows[2]),
+  ].join("\n");
+  assert.deepEqual(parseRoadmap(oversized), { kind: "over", bound: "items" });
+});

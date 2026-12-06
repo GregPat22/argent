@@ -25,7 +25,7 @@ function clear() {
   setText("commit-status", "");
   enable("commit-confirm", false);
 }
-function eligible() {
+export function commitEligible() {
   const w = currentWorkspace();
   return (
     !!w?.local &&
@@ -44,37 +44,47 @@ export function renderCommit() {
     "workspace-commit",
     isLocal(currentWorkspace()) && !currentWorkspace()?.archiveStatus,
   );
-  enable("workspace-commit", eligible());
+  enable("workspace-commit", commitEligible());
   if (!dialog().open) return;
   if (workspaceId !== state.selectedWorkspace || !state.connected) {
     clear();
     dialog().close();
     return;
   }
-  enable("commit-review", eligible() && !pending);
-  enable("commit-confirm", eligible() && !pending && !!review?.files.length);
+  enable("commit-review", commitEligible() && !pending);
+  enable(
+    "commit-confirm",
+    commitEligible() && !pending && !!review?.files.length,
+  );
   // The main button is the next step: review, then create the commit.
   setClass(byId("commit-review"), "primary", !review?.files.length);
   setClass(byId("commit-confirm"), "primary", !!review?.files.length);
 }
 /** Shows a hidden character as an escape, as the review does. */
 const lineText = (line: string) => argumentText(line).slice(1, -1);
+let returnFocus = "workspace-menu-button";
+export function openCommit(from: "workspace-menu-button" | "next-step-action") {
+  if (!commitEligible() || dialog().open) return;
+  returnFocus = from;
+  clear();
+  workspaceId = state.selectedWorkspace;
+  for (const id of ["commit-author", "commit-email", "commit-message"])
+    field(id).value = "";
+  byId("workspace-menu").hidePopover?.();
+  dialog().showModal();
+  field("commit-author").focus();
+  renderCommit();
+}
 export function wireCommit() {
-  byId("workspace-commit").addEventListener("click", () => {
-    if (!eligible() || dialog().open) return;
-    clear();
-    workspaceId = state.selectedWorkspace;
-    for (const id of ["commit-author", "commit-email", "commit-message"])
-      field(id).value = "";
-    byId("workspace-menu").hidePopover?.();
-    dialog().showModal();
-    field("commit-author").focus();
-    renderCommit();
-  });
+  byId("workspace-commit").addEventListener("click", () =>
+    openCommit("workspace-menu-button"),
+  );
   byId("commit-close").addEventListener("click", () => dialog().close());
   dialog().addEventListener("close", () => {
     clear();
-    byId("workspace-menu-button").focus();
+    byId(
+      byId(returnFocus).hidden ? "workspace-menu-button" : returnFocus,
+    ).focus();
   });
   for (const id of ["commit-author", "commit-email", "commit-message"])
     field(id).addEventListener("input", () => {
@@ -87,7 +97,7 @@ export function wireCommit() {
 async function execute(confirm: boolean) {
   if (
     !dialog().open ||
-    !eligible() ||
+    !commitEligible() ||
     workspaceId !== state.selectedWorkspace ||
     pending ||
     (confirm && !review?.files.length)

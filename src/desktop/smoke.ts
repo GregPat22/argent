@@ -1656,10 +1656,13 @@ export async function runDesktopSmoke(
   await until(
     () =>
       js(
-        `!document.querySelector('#next-step').hidden && document.querySelector('#next-step-text').textContent === 'Commit the changes to check them' && document.querySelector('#next-step-action').hidden`,
+        `!document.querySelector('#next-step').hidden && document.querySelector('#next-step-text').textContent === 'Commit the changes to check them' && !document.querySelector('#next-step-action').hidden`,
       ),
     "the next step asks for a commit",
   );
+  await js("document.querySelector('#next-step-action').click()");
+  assert.equal(await js("document.querySelector('#commit-dialog').open"), true);
+  await js("document.querySelector('#commit-close').click()");
   await capture("local-session");
   await js(
     `document.querySelectorAll('.record-disclosure').forEach((item) => { item.open = true; });

@@ -314,8 +314,9 @@ export function evidenceLine(input: EvidenceInput): Line {
     const head = input.head;
     const moved =
       !!head &&
-      (head.source === "turn" || head.source === "changes") &&
-      head.at > input.readAt &&
+      ((head.source === "commit" && head.at >= input.readAt) ||
+        ((head.source === "turn" || head.source === "changes") &&
+          head.at > input.readAt)) &&
       head.sha !== check.headSha;
     return line(
       "silver",

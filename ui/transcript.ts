@@ -1,6 +1,7 @@
 // The workspace conversation: every run is one turn, oldest first.
 import type { RunView } from "../src/domain.js";
 import { actions } from "./actions.js";
+import { commitEligible, openCommit } from "./commit.js";
 import {
   assign,
   byId,
@@ -617,11 +618,17 @@ function paintRecords(runs: readonly RunView[]): void {
   const label = nextAction ? NEXT_LABELS[nextAction] : "";
   setText("next-step-action", label);
   show("next-step-action", !!label);
-  enable("next-step-action", state.connected && !state.mutationBusy);
+  enable(
+    "next-step-action",
+    state.connected &&
+      !state.mutationBusy &&
+      (nextAction !== "commit" || commitEligible()),
+  );
 }
 
 /** The existing action each next step offers, by its kind. */
 const NEXT_LABELS: Record<NonNullable<NextAction>, string> = {
+  commit: "Review staged changes",
   reconcile: "Check agent process group",
   checks: "Open Checks",
   publication: "Draft publication status",
@@ -633,6 +640,9 @@ let nextAction: NextAction = null;
 export function wireNextStep(): void {
   byId("next-step-action").addEventListener("click", () => {
     switch (nextAction) {
+      case "commit":
+        openCommit("next-step-action");
+        break;
       case "reconcile": {
         const run = state.runs.find(
           (item) => item.status === "needs_attention",

@@ -419,7 +419,7 @@ test("the next step is the first matching row of the spec's table", () => {
     });
   assert.deepEqual(next({ turn: { headSha: BASE, files: 2 }, head: BASE }), {
     text: "Commit the changes to check them",
-    action: null,
+    action: "commit",
   });
   assert.deepEqual(next({ approved: false }), {
     text: "Approve the commands in Commands",

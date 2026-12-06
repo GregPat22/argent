@@ -40,7 +40,7 @@ export async function localCheckFixture(
 ) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "argent-check-"))),
     repo = join(root, "repo"),
-    database = join(root, "store.sqlite"),
+    database = join(root, "platform.sqlite"),
     worktrees = join(root, "worktrees"),
     verification = join(root, "verification");
   mkdirSync(repo);
@@ -88,27 +88,10 @@ export async function localCheckFixture(
   const workspace = await createLocalWorkspace(store, worktrees, repo),
     id = workspace.id,
     directory = workspace.local!.worktreePath;
-  const descriptor = (await readLocalCommandConfig(store, worktrees, id))!;
-  await store.localCommandApprovals.approve(
-    worktrees,
-    id,
-    "operator",
-    descriptor.approvalCandidate.identity,
-    "approve",
-  );
-  const review = await reviewLocalCommandCandidate(
+  const { review, consent } = await approveFixtureCheck(
     store,
     worktrees,
     id,
-    "operator",
-  );
-  const consent = await store.localCommandConsents.consent(
-    worktrees,
-    id,
-    "operator",
-    review.identity,
-    "consent",
-    undefined,
     purpose,
   );
   const worker = new LocalCheckWorker(
@@ -146,4 +129,37 @@ export async function localCheckFixture(
     latest,
     worker,
   };
+}
+
+export async function approveFixtureCheck(
+  store: Store,
+  worktrees: string,
+  id: string,
+  purpose: "setup-test" | "setup-run" = "setup-test",
+  key = "",
+) {
+  const descriptor = (await readLocalCommandConfig(store, worktrees, id))!;
+  await store.localCommandApprovals.approve(
+    worktrees,
+    id,
+    "operator",
+    descriptor.approvalCandidate.identity,
+    "approve" + key,
+  );
+  const review = await reviewLocalCommandCandidate(
+    store,
+    worktrees,
+    id,
+    "operator",
+  );
+  const consent = await store.localCommandConsents.consent(
+    worktrees,
+    id,
+    "operator",
+    review.identity,
+    "consent" + key,
+    undefined,
+    purpose,
+  );
+  return { review, consent };
 }

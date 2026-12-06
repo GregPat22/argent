@@ -237,7 +237,7 @@ test("dispatch is bounded and shutdown drains every active slot", async (t) => {
     f.store.createRun(space.id, "wait", String(i), 30000),
   );
   const shutdown = new AbortController();
-  const running = runWorkers(f.worker, shutdown.signal, 2);
+  const running = runWorkers([f.worker, f.worker], shutdown.signal);
   try {
     const end = Date.now() + 2000;
     while (live < 2) {

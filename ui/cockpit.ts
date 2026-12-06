@@ -108,8 +108,6 @@ let shownFor = "";
 
 const receipts = new Map<string, PublicationStatus | null>();
 const receiptErrors = new Map<string, string>();
-/** Commits made through Argent's Commit dialog in this window. */
-const commits = new Map<string, Head>();
 let receiptFor = "";
 let receiptTurns = "";
 let receiptVersion = 0;
@@ -202,7 +200,7 @@ function heads(): { head: Head | null; turn: Head | null } {
       check?.result && check.freshness === "current"
         ? { sha: check.headSha, at: reading.at, source: "check" }
         : null,
-      commits.get(id),
+      state.commits.get(id),
       receiptHead(receipts.get(id)),
     ]),
   };
@@ -1632,7 +1630,7 @@ export function conversationRecords(): {
 
 /** A commit made through Argent's Commit dialog in this window. */
 export function noteCommit(workspaceId: string, sha: string): void {
-  commits.set(workspaceId, { sha, at: Date.now(), source: "commit" });
+  state.commits.set(workspaceId, { sha, at: Date.now(), source: "commit" });
 }
 /** After a publication action, or when the status dialog reads a receipt. */
 export function notePublication(

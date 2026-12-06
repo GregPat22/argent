@@ -318,24 +318,40 @@ function resetBadge() {
 export interface CheckReading {
   /** Undefined until this workspace has been read in this window. */
   view: LocalCheckView | null | undefined;
-  /** When the reading was requested, in this window's clock. */
+  /** When freshness was read or a later commit receipt established staleness. */
   at: number;
   /** Why the latest reading failed, while none has succeeded. */
   error: string;
 }
 /** The latest check reading of the workspace in view: the badge's own. */
 export function checkReading(): CheckReading {
-  const mine = badgeFor === state.selectedWorkspace;
+  if (badgeFor !== state.selectedWorkspace)
+    return { view: undefined, at: 0, error: "" };
+  // The successful commit receipt establishes a different HEAD without a
+  // filesystem read, even if an earlier freshness request finishes later.
+  const commit = state.commits.get(badgeFor);
+  if (
+    badgeView?.result &&
+    commit &&
+    commit.at >= badgeAt &&
+    commit.sha !== badgeView.headSha
+  )
+    return {
+      view: { ...badgeView, freshness: "stale" },
+      at: commit.at,
+      error: "",
+    };
   return {
-    view: mine ? badgeView : undefined,
-    at: mine ? badgeAt : 0,
-    error: mine && badgeView === undefined ? badgeError : "",
+    view: badgeView,
+    at: badgeAt,
+    error: badgeView === undefined ? badgeError : "",
   };
 }
 type Badge = "" | "passed" | "failed" | "running" | "neutral";
-function badge(result: LocalCheckView | null | undefined): [Badge, string] {
+function badge(reading: CheckReading): [Badge, string] {
+  const result = reading.view;
   if (!result) return ["", ""];
-  const at = clock(badgeAt);
+  const at = clock(reading.at);
   if (isWorking(result.status))
     return ["running", `${result.status}, ${elapsed(result)}`];
   if (!result.result)
@@ -357,9 +373,7 @@ function badge(result: LocalCheckView | null | undefined): [Badge, string] {
       ];
 }
 function paintBadge() {
-  const [kind, label] = badge(
-    badgeFor === state.selectedWorkspace && state.connected ? badgeView : null,
-  );
+  const [kind, label] = state.connected ? badge(checkReading()) : ["", ""];
   const dot = byId("checks-badge");
   assign(dot, "hidden", !kind);
   for (const name of ["passed", "failed", "running", "neutral"])

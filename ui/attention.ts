@@ -1,11 +1,11 @@
 // The attention rule (spec 0020, "The attention rule"): each local workspace
 // is in exactly one state, Needs you, Working or Ready for a decision, with
 // one reason line. Everything here comes from the workspace record and its
-// summary, read from the store: no repository read, no check freshness, and
+// summary or a commit receipt seen in this window: no repository read and
 // nothing the agent wrote. No DOM.
 import type { WorkspaceSummary } from "../src/desktop/contracts.js";
 import type { Workspace } from "../src/domain.js";
-import { draftNumber, type Part } from "./cards.js";
+import { draftNumber, type Head, type Part } from "./cards.js";
 import { isLocal, isWorking } from "./model.js";
 
 export type AttentionState = "needs" | "working" | "ready";
@@ -40,6 +40,7 @@ export function attention(
   workspace: Workspace,
   summary: WorkspaceSummary | undefined,
   now: number,
+  commit?: Head,
 ): Attention | null {
   if (!isLocal(workspace) || !summary) return null;
   const { agent, check, publication } = summary;
@@ -97,7 +98,7 @@ export function attention(
         : working("Checks running · ", commit);
   }
 
-  // 3. Ready for a decision: the most recent of the turn, check or
+  // 3. Ready for a decision: the most recent of the turn, commit, check or
   // publication lines. A check's freshness is never claimed here.
   const ready = (...reason: Part[]): Attention => ({
     state: "ready",
@@ -108,6 +109,11 @@ export function attention(
   if (workspace.archiveStatus === "archived")
     return ready("Archived · branch kept");
   const lines: { at: number; reason: Part[] }[] = [];
+  if (commit)
+    lines.push({
+      at: commit.at,
+      reason: [{ commit: commit.sha }, " committed · not tested"],
+    });
   if (agent?.endedAt) {
     if (agent.status === "completed" && agent.headSha)
       lines.push({
