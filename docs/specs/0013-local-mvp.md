@@ -23,8 +23,9 @@ cloud lifecycle, custody and GitHub pilot work stays as implemented.
 
 The first public release of the local MVP runs Claude Code through its official
 CLI. Codex and its per-run model picker (L1.6) are an update after that
-release, decided on 10 November 2026 and placed after checked links (L2) on
-14 November 2026: each workspace then chooses its agent, and
+release, decided on 10 November 2026; since
+[5 December 2026](../DECISIONS.md#the-first-release-and-the-order-after-it--5-december-2026) they are the first update, before
+checked links (L2): each workspace then chooses its agent, and
 each run can choose a model that the agent offers under the developer's own
 sign-in, so the same desktop runs Claude models through Claude Code and GPT
 models through Codex. Cursor and OpenCode remain later targets.
@@ -2185,10 +2186,18 @@ endpoint. A read of the base SHA immediately before dispatch still allows the
 target to advance or the PR to be retargeted. If the required target guarantee
 cannot be enforced, retain the GitHub handoff. [GitHub merge parameters](https://docs.github.com/en/rest/pulls/pulls#merge-a-pull-request).
 
+**Decided 5 December 2026.** The in-app option, as
+[work-queue item 16](../../ROADMAP.md#work-queue), before the first release.
+Argent merges only the commit shown in the confirmation. Where the table above
+directs the developer to the check review or to GitHub because the check is
+missing, failed or stale, item 16 shows a warning with that context and asks
+for a separate confirmation instead; the person decides. Item 16's acceptance
+contract revises the table accordingly.
+
 ### L1.6 Codex and model choice
 
-An update after the first public release, following checked links (L2), and not
-a condition of the release. The same controls through Codex's official CLI. The create-workspace dialog
+The first update after the first public release, before checked links (L2),
+and not a condition of the release. The same controls through Codex's official CLI. The create-workspace dialog
 offers both agents, and the task dialog a per-run model choice for either agent,
 following [agent and model choice](#agent-and-model-choice). A developer can then
 run Claude and GPT models side by side in separate workspaces.

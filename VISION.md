@@ -84,12 +84,14 @@ The first usable release runs real agents locally: one repository, a branch and
 worktree per workspace, Claude Code through its official CLI, a reviewable diff,
 checks Argent runs itself, a report of whether the commit changed what judges
 it (its tests, what the approved commands run, or its dependencies) and a
-human-controlled draft pull request. Its first update is review by exception:
-one list that says which workspaces need a person and why. Checked links
-between workspaces follow, as an experiment: Argent warns
-when two linked workspaces changed the same paths and runs the approved tests
-on a trial merge of their exact commits. The local composer already supports Claude Code model and effort requests.
-Codex and its per-run model picker follow checked links. More kinds of project rule come after the release.
+human-controlled pull request that a person can merge from Argent, bound to
+the commit they reviewed. It includes review by exception: one list that says
+which workspaces need a person and why. Codex and its per-run model choice are
+the first update; the local composer already supports Claude Code model and
+effort requests. Checked links between workspaces follow, as an experiment:
+Argent warns when two linked workspaces changed the same paths and runs the
+approved tests on a trial merge of their exact commits. More kinds of project
+rule come after the release.
 
 A remote host the developer owns, and after it an optional managed cloud, then
 add disconnect and reconnect on the same engine. The personal release adds a
