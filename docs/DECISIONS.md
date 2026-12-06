@@ -53,6 +53,18 @@ and [website copy and motion](specs/0016-website-restyle.md#website-consistency-
   as the community grows.
 - The format, review and trust model of shared rule sets. Nothing is built or
   scheduled.
+- **Sandboxed local execution — possible future development, not scheduled.**
+  Whether agents and repository commands (including setup and tests) should run
+  within an enforced boundary for filesystem, credential and network access.
+  Revisit when evidence from users and actual workflows identifies a concrete
+  problem worth solving; do not start extra implementation or an extensive
+  research effort in advance of that evidence. A later evaluation should check
+  whether ordinary development still works while deliberately disallowed access
+  is blocked, and assess sign-in compatibility and usability. No isolation
+  technology is selected. This open question adds no release requirement and
+  changes no milestone order or accepted security policy. Local execution
+  remains [unsandboxed](specs/0013-local-mvp.md#security-model); separate worktrees
+  and Electron's renderer sandbox do not isolate agent or check execution.
 
 Do not turn an open choice into an implied commitment in product copy or code.
 Record the reason and evidence here when a choice is resolved.
