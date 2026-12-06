@@ -77,12 +77,16 @@ to what enforces them. Local execution provides no prevention control. See the [
 
 ## Where it is going
 
-Signed macOS distribution is next. The [L1 walkthrough](docs/specs/0013-local-mvp.md#exit-evidence-for-l1)
+The [L1 walkthrough](docs/specs/0013-local-mvp.md#exit-evidence-for-l1)
 records a pull request opened through Argent and merged by a maintainer.
-Review by exception is the first update. Its desktop controls are available
-from source and its real parallel-work trial is pending. The checked-links
-experiment follows. A link grants no access and carries no messages between
-agents. Codex and its model picker come next, then Cursor and OpenCode.
+Review by exception is in the app and stays after its
+[real-work trial](docs/specs/0020-cockpit.md#real-work-trial-5-december-2026).
+Before the signed macOS download come the trial's fixes, readable workspace
+names, an Archived group and deletion, and shipping from Argent: commit, pull request
+and a merge of the exact commit Argent checked, then clean-up. Codex and its
+models are the first update after the release. The checked-links experiment
+follows. A link grants no access and carries no messages between agents.
+Cursor and OpenCode come later.
 Laptop-independent work starts on a host you own, followed by optional managed
 cloud. See the [work queue](ROADMAP.md#work-queue). Follow the project at
 [argent.build](https://argent.build/) or [@Argent_build on X](https://x.com/Argent_build).

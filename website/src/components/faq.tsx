@@ -34,7 +34,7 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
       <>
         Claude Code works in the desktop app today, and the first release ships
         with it. Choose a model and reasoning effort for each turn or keep the
-        CLI defaults. Codex follows the checked-links experiment with its own
+        CLI defaults. Codex is the first update after the release, with its own
         model picker, so you can use Claude models and GPT models and choose the
         agent for each workspace and the model for each task. Cursor and
         OpenCode follow. Each agent runs with its own official sign-in, so you
@@ -123,12 +123,11 @@ const QUESTIONS: { question: string; answer: ReactNode }[] = [
         Rules are named by what enforces them: guidance given to an agent, a
         check Argent runs, a gate that blocks a step, or a prevention control.
         Today Argent offers no prevention control, and runs approved checks
-        after consent to the exact commit. After release, following a list that
-        shows which workspaces need you, the planned checked links experiment
-        warns when two workspaces change the same paths and tests a trial merge
-        of their exact commits. A link grants no access and carries no messages
-        between agents. Further project rules follow; shared rule sets remain a
-        longer-term goal.
+        after consent to the exact commit. After release and after Codex, the
+        planned checked links experiment warns when two workspaces change the
+        same paths and tests a trial merge of their exact commits. A link grants
+        no access and carries no messages between agents. Further project rules
+        follow; shared rule sets remain a longer-term goal.
       </>
     ),
   },

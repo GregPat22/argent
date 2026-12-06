@@ -8,8 +8,8 @@ evidence needed to finish each milestone.
   Claude Code, exact-commit checks and a draft merged on GitHub.
 - [Claude Code chat controls](specs/0013-local-mvp.md#claude-code-chat-controls) —
   requested model and effort, CLI defaults and the limits of fixture validation.
-- [Review by exception](specs/0020-cockpit.md#desktop-validation) — workspace
-  attention, diff-line drafts, desktop notifications and the pending real-work trial.
+- [Review by exception](specs/0020-cockpit.md#real-work-trial-5-december-2026) — workspace
+  attention, diff-line drafts, desktop notifications, the real-work trial and its defects.
 - [Development reference](local-development.md) — local API, packaging,
   simulation-history export and the read-only GitHub pilot.
 
@@ -49,7 +49,7 @@ recorded revision.
 | [0017 Website SEO](specs/0017-website-seo.md)                                             | Search metadata, crawl files, social previews and deployment checks.                |
 | [0018 Judging-changes report](specs/0018-judging-changes-report.md)                       | Implemented and retained after the real-task trial.                                 |
 | [0019 Suggested commands](specs/0019-suggested-commands.md)                               | Direct approval of suggested npm commands and the verified desktop flow.            |
-| [0020 The cockpit](specs/0020-cockpit.md)                                                 | Desktop interactions implemented. Real parallel-work trial pending.                 |
+| [0020 The cockpit](specs/0020-cockpit.md)                                                 | Implemented and kept after the real-work trial; its defects are listed.             |
 
 ## Milestone reports
 

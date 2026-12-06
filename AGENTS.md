@@ -62,13 +62,15 @@ address, never a personal one.
   enforceable project rules, with evidence of completion Argent collects
   itself; rules are named by what enforces them (guidance, check, gate,
   prevention control) and Argent offers no prevention control; review by
-  exception is the first update after the release; checked links between
-  workspaces (L2) are a planned experiment after it, and a link
-  grants no access and carries no messages between agents; the first release is the local
-  MVP (L1), real agents in isolated Git worktrees on the developer's computer,
-  before any remote or cloud workspace; it ships with Claude Code through its
-  official CLI, review by exception is the first update after it, then
-  checked links, then Codex and its model picker, then Cursor and OpenCode; the local composer accepts per-turn Claude Code model and effort requests; work that continues with the laptop closed comes first on
+  exception ships with the first release and was kept after its trial; before
+  the release come readable workspace names and removal, shipping from Argent
+  up to a merge of the exact checked commit, and setting the simulated cloud
+  work aside; checked links between workspaces (L2) are a planned experiment
+  after Codex, and a link grants no access and carries no messages between
+  agents; the first release is the local MVP (L1), real agents in isolated Git
+  worktrees on the developer's computer, before any remote or cloud workspace;
+  it ships with Claude Code through its official CLI, Codex and its models are
+  the first update after it, then checked links, then Cursor and OpenCode; the local composer accepts per-turn Claude Code model and effort requests; work that continues with the laptop closed comes first on
   a remote host the developer owns, then in an optional managed cloud; what sets
   Argent apart is evidence it collects itself (checks it runs itself, checked
   links between workspaces, one set of project rules for every agent), and
