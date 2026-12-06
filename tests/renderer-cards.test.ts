@@ -314,8 +314,8 @@ test("Evidence: details of the rows", () => {
       `Failed for abc1234 · ${text}`,
     );
   }
-  // A stale line names the workspace head only when a turn record or a
-  // changes reading newer than the check reading shows a different head.
+  // A stale line can name a different head established by a later turn,
+  // changes reading or commit receipt. Older observations cannot do so.
   const stale = check("completed", "passed", "stale");
   const text = (more: Partial<EvidenceInput>) =>
     lineText(evidenceLine(evidence(stale, more)).parts);
@@ -337,6 +337,10 @@ test("Evidence: details of the rows", () => {
   );
   assert.equal(
     text({ head: head(D, "commit", 200) }),
+    "Stale · passed on abc1234, workspace at def5678",
+  );
+  assert.equal(
+    text({ head: head(D, "commit", 50) }),
     "Stale · passed on abc1234",
   );
   // Records that do not exist yet in this window are said, never guessed.

@@ -17,7 +17,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 }
 console.log(JSON.stringify({ service: "worker", simulation: true }));
 try {
-  await runWorkers(worker, shutdown.signal, 1);
+  await runWorkers([worker], shutdown.signal);
 } finally {
   store.close();
 }

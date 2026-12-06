@@ -68,7 +68,8 @@ gives the order; an item's number is its name, not its place.
 
 - **Review by exception stays.** It is how Argent presents work, and it ships
   with the first release. Item 10 is complete; the trial's defects are item 14
-  and are fixed before the release.
+  and are fixed before the release. The [trial defect verification](specs/0020-cockpit.md#trial-defect-verification)
+  records the results and limits of the follow-up.
 - **The first release waits for four items:** the trial defects (14);
   readable workspace names and removal (15); shipping from Argent (16), from
   commit to merge and clean-up without leaving the desktop; and the simulated

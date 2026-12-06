@@ -173,6 +173,7 @@ async function launch(
   options: {
     narrow?: boolean;
     runs?: RunView[];
+    turnHead?: string;
     summaries?: Record<string, WorkspaceSummary>;
     /** Each run's events, by run id; the agent's own words otherwise. */
     events?: Record<string, RunEvent[]>;
@@ -279,11 +280,16 @@ async function launch(
             tested: false,
             branch: "argent/one",
             baseSha: BASE,
-            headSha: A,
+            headSha: options.turnHead ?? A,
             changedFiles: 5,
             diffSha256: "a".repeat(64),
           },
         }),
+        reviewStagedCommit: async () => ({
+          files: [{ path: "reviewed.txt", status: "added", binary: true }],
+          identity: "fixture",
+        }),
+        commitStagedChanges: async () => ({ commitSha: D }),
         latestCheck: (id: string) => pending(checkReads, id),
         publicationStatus: (id: string) => pending(receiptReads, id),
         workspaceChanges: (id: string) => pending(changeReads, id),
@@ -391,6 +397,63 @@ function cardText(app: App): string {
     app.element("card-evidence-mark").getAttribute("aria-label") ?? "",
   ].join("\n");
 }
+
+test("the commit next step opens staged review before creating anything", async () => {
+  const app = await launch({ runs: [run("r1", "completed")], turnHead: BASE });
+  assert.equal(
+    words(app.element("next-step-text")),
+    "Commit the changes to check them",
+  );
+  const button = app.element("next-step-action");
+  assert.equal(button.hidden, false);
+  button.click();
+  assert.equal(app.element("commit-dialog").open, true);
+  assert.equal(app.element("commit-confirm").disabled, true);
+});
+
+for (const previous of [null, check("c1")] as const)
+  test(`after a desktop commit the sidebar and Evidence name the new head (${previous ? "previously passed" : "never checked"})`, async () => {
+    const app = await launch({
+      runs: [run("r1", "completed")],
+      summaries: {
+        one: {
+          ...emptySummary("one"),
+          agent: {
+            id: "r1",
+            status: "completed",
+            createdAt: 10,
+            endedAt: 20,
+            headSha: A,
+          },
+        },
+      },
+    });
+    await app.answer(app.checkReads, previous);
+    const reason = app
+      .element("workspace-list")
+      .find((node) => node.dataset.workspaceId === "one")!
+      .find((node) => node.className === "row-reason")!;
+    assert.match(reason.textContent, /abc1234/);
+    app.element("workspace-commit").click();
+    app.element("commit-author").value = "Fixture";
+    app.element("commit-email").value = "test@example.invalid";
+    app.element("commit-message").value = "Record staged changes";
+    app.element("commit-review").click();
+    await settle();
+    assert.equal(app.element("commit-confirm").disabled, false);
+    app.element("commit-confirm").click();
+    await settle();
+    await app.poll();
+    assert.match(app.glance("evidence")!, /def5678/);
+    assert.match(reason.textContent, /def5678/);
+    if (previous) {
+      assert.match(app.glance("evidence")!, /stale.*abc1234.*def5678/i);
+      assert.doesNotMatch(
+        app.element("checks-badge").className,
+        /check-badge-passed/,
+      );
+    }
+  });
 
 test("cards start folded and say each record in words, never the agent's", async () => {
   const app = await launch({ runs: [run("r1", "completed")] });
