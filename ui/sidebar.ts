@@ -73,7 +73,12 @@ function updateRow(workspace: Workspace, entry: Row, now: number): void {
   const selected = workspace.id === state.selectedWorkspace;
   setClass(entry.row, "selected", selected);
   setAttr(entry.row, "aria-current", String(selected));
-  const found = attention(workspace, state.summaries.get(workspace.id), now);
+  const found = attention(
+    workspace,
+    state.summaries.get(workspace.id),
+    now,
+    state.commits.get(workspace.id),
+  );
   const kind = glyphKind(workspace, found);
   if (kind !== entry.kind) {
     const fresh = glyph(kind);

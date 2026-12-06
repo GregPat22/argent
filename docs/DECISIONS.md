@@ -53,6 +53,18 @@ and [website copy and motion](specs/0016-website-restyle.md#website-consistency-
   as the community grows.
 - The format, review and trust model of shared rule sets. Nothing is built or
   scheduled.
+- **Sandboxed local execution — possible future development, not scheduled.**
+  Whether agents and repository commands (including setup and tests) should run
+  within an enforced boundary for filesystem, credential and network access.
+  Revisit when evidence from users and actual workflows identifies a concrete
+  problem worth solving; do not start extra implementation or an extensive
+  research effort in advance of that evidence. A later evaluation should check
+  whether ordinary development still works while deliberately disallowed access
+  is blocked, and assess sign-in compatibility and usability. No isolation
+  technology is selected. This open question adds no release requirement and
+  changes no milestone order or accepted security policy. Local execution
+  remains [unsandboxed](specs/0013-local-mvp.md#security-model); separate worktrees
+  and Electron's renderer sandbox do not isolate agent or check execution.
 
 Do not turn an open choice into an implied commitment in product copy or code.
 Record the reason and evidence here when a choice is resolved.
@@ -68,7 +80,8 @@ gives the order; an item's number is its name, not its place.
 
 - **Review by exception stays.** It is how Argent presents work, and it ships
   with the first release. Item 10 is complete; the trial's defects are item 14
-  and are fixed before the release.
+  and are fixed before the release. The [trial defect verification](specs/0020-cockpit.md#trial-defect-verification)
+  records the results and limits of the follow-up.
 - **The first release waits for four items:** the trial defects (14);
   readable workspace names and removal (15); shipping from Argent (16), from
   commit to merge and clean-up without leaving the desktop; and the simulated

@@ -256,7 +256,13 @@ export function publicationLine(receipt: PublicationStatus): Line {
 
 /** What the next step asks for: the action is one the window already has. */
 export type NextAction =
-  "reconcile" | "checks" | "publication" | "commands" | "review" | null;
+  | "commit"
+  | "reconcile"
+  | "checks"
+  | "publication"
+  | "commands"
+  | "review"
+  | null;
 
 export interface NextStep {
   parts: Part[];
@@ -315,7 +321,7 @@ export function nextStep(input: NextInput): NextStep | null {
     input.turn.headSha === workspace.local?.baseSha &&
     head === input.turn.headSha
   )
-    return next(null, "Commit the changes to check them");
+    return next("commit", "Commit the changes to check them");
   if (input.approved === false)
     return next("commands", "Approve the commands in Commands");
   if (check === undefined || receipt === undefined || !head) return null;

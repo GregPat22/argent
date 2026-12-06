@@ -81,9 +81,10 @@ The [L1 walkthrough](docs/specs/0013-local-mvp.md#exit-evidence-for-l1)
 records a pull request opened through Argent and merged by a maintainer.
 Review by exception is in the app and stays after its
 [real-work trial](docs/specs/0020-cockpit.md#real-work-trial-5-december-2026).
-Before the signed macOS download come the trial's fixes, readable workspace
-names, an Archived group and deletion, and shipping from Argent: commit, pull request
-and a merge of the exact commit Argent checked, then clean-up. Codex and its
+The [follow-up](docs/specs/0020-cockpit.md#trial-defect-verification) records the fixes and their verification.
+Before the signed macOS download come readable workspace names, an Archived
+group and deletion, and shipping from Argent through commit, pull request and
+a merge of the exact commit Argent checked, then clean-up. Codex and its
 models are the first update after the release. The checked-links experiment
 follows. A link grants no access and carries no messages between agents.
 Cursor and OpenCode come later.

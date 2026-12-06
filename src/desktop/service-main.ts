@@ -101,13 +101,8 @@ try {
       worktreeRoot,
       verificationRoot: join(directory, "verification"),
     });
-    await runWorkers(
-      {
-        tick: async (signal) =>
-          (await checks.tick(signal)) || worker.tick(signal),
-      },
-      shutdown.signal,
-    );
+    // Two slots of each kind. Long checks cannot occupy the turn slots.
+    await runWorkers([worker, worker, checks, checks], shutdown.signal);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
     await publisher.drain();

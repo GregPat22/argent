@@ -1,5 +1,6 @@
 // Renderer state. The local service stays authoritative; this only mirrors what
 // it returned, plus per-window preferences and the one uncertain submission.
+import type { Head } from "./cards.js";
 import type {
   ArtifactView,
   WorkspaceSummary,
@@ -72,6 +73,8 @@ export const state = {
    * dialog's own. Absent while unknown or when there is no configuration.
    */
   approvals: new Map<string, boolean>(),
+  /** Commit receipts observed by this window, retained across workspace switches. */
+  commits: new Map<string, Head>(),
   /** The sidebar is collapsed to its rail: a display preference. */
   rail: false,
 };

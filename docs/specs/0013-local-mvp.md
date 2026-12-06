@@ -2282,7 +2282,9 @@ Submodules are rejected before workspace checkout, agent dispatch and evidence
 inspection: a parent repository's filter overrides do not neutralize nested
 configuration. No successful record may silently omit submodule content.
 
-The desktop dispatcher uses two execution slots. Each slot makes
+The desktop dispatcher uses two execution slots for turns. The [trial defect
+fix in development](0020-cockpit.md#trial-defect-verification) reserves two more
+for approved commands. Each slot makes
 an atomic store claim; the workspace uniqueness constraint is unchanged. Shutdown
 signals every slot and waits for all cleanup before closing the store. The
 standalone simulation worker retains one slot. Regression coverage requires both

@@ -187,7 +187,7 @@ the parsing.
 | -------------------------------------------------- | ------------------------------------------------------------- |
 | No file chosen, a root `ROADMAP.md` at the base    | "Follow `ROADMAP.md`?" with **Choose…**                       |
 | No file chosen, none suggested                     | "Choose a file to follow"                                     |
-| Chosen file, checkbox items                        | progress track, then "Now · _first unchecked item_"           |
+| Chosen file, work queue rows or checkbox items     | progress track, then "Now · _first unchecked item_"           |
 | Chosen file, all items checked                     | progress track, then "All 12 items checked"                   |
 | Chosen file, headings only                         | "`ROADMAP.md` · 7 sections, no checkboxes"                    |
 | Chosen file, no checkbox items and no headings     | "No checkboxes or headings in `ROADMAP.md`"                   |
@@ -270,8 +270,9 @@ queued, running or cancelling.
 
 - "judging changes" uses the result's `judgingChangeCount`; a result recorded
   before the count existed says "judging changes not recorded".
-- A stale line adds ", workspace at `def5678`" only when a turn record or a
-  changes reading newer than the check reading shows a different latest head.
+- A stale line adds ", workspace at `def5678`" when a later turn record or
+  changes reading shows a different head, or a commit receipt in the window
+  establishes that the head moved after the check was read.
 - The failed line names the first phase that did not exit zero and its
   recorded outcome: "setup exited 1", "test timed out", "test hit the output
   limit".
@@ -430,7 +431,7 @@ words, and names files only as links to the docked diff.
 | Commit, publication or archive needs attention           | "Inspect the _commit/publication/archive_ outcome"                                |
 | An agent run or check is queued, running or cancelling   | no line: the progress line shows the work                                         |
 | The latest agent run failed or was cancelled             | "Send a follow-up or a new task"                                                  |
-| Turn head equals base and the record lists changed files | "Commit the changes to check them"                                                |
+| Turn head equals base and the record lists changed files | "Commit the changes to check them", with **Review staged changes**                |
 | The base commands are not approved                       | "Approve the commands in Commands"                                                |
 | No check for the latest head                             | "Review `abc1234` for checks"                                                     |
 | The latest check failed and is current                   | "Read the failed phase in Checks, then send a follow-up"                          |
@@ -459,17 +460,18 @@ The glyph follows the same state: the attention dot for Needs you, the
 spinning ring for Working, otherwise ready or stopped. The workspace in view
 also shows its own runs, which it reads every second.
 
-| State                | Records                                  | Reason line                                                                                                        |
-| -------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Working              | Agent run queued, running, cancelling    | "Claude Code queued", "Claude Code working · 3m" (whole minutes since the run was created), "Stopping Claude Code" |
-| Working              | Check queued, running, cancelling        | "Check queued · `abc1234`", "Checks running · `abc1234`", "Stopping the check · `abc1234`"                         |
-| Ready for a decision | Archived                                 | "Archived · branch kept"                                                                                           |
-| Ready for a decision | Newest line: a completed turn            | "`abc1234` recorded · not tested"                                                                                  |
-| Ready for a decision | Newest line: a cancelled turn            | "Claude Code cancelled"                                                                                            |
-| Ready for a decision | Newest line: a check result              | "Checks passed on `abc1234`" or "Checks failed on `abc1234`", never with freshness                                 |
-| Ready for a decision | Newest line: a cancelled or broken check | "Check cancelled · `abc1234`", "Check failed before a result · `abc1234`"                                          |
-| Ready for a decision | Newest line: a published receipt         | "Draft #124 · `41ab0e2`"                                                                                           |
-| Ready for a decision | No run, check or receipt                 | "No task yet"                                                                                                      |
+| State                | Records                                   | Reason line                                                                                                        |
+| -------------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Working              | Agent run queued, running, cancelling     | "Claude Code queued", "Claude Code working · 3m" (whole minutes since the run was created), "Stopping Claude Code" |
+| Working              | Check queued, running, cancelling         | "Check queued · `abc1234`", "Checks running · `abc1234`", "Stopping the check · `abc1234`"                         |
+| Ready for a decision | Archived                                  | "Archived · branch kept"                                                                                           |
+| Ready for a decision | Newest line: a completed turn             | "`abc1234` recorded · not tested"                                                                                  |
+| Ready for a decision | Newest line: a commit made in this window | "`def5678` committed · not tested"                                                                                 |
+| Ready for a decision | Newest line: a cancelled turn             | "Claude Code cancelled"                                                                                            |
+| Ready for a decision | Newest line: a check result               | "Checks passed on `abc1234`" or "Checks failed on `abc1234`", never with freshness                                 |
+| Ready for a decision | Newest line: a cancelled or broken check  | "Check cancelled · `abc1234`", "Check failed before a result · `abc1234`"                                          |
+| Ready for a decision | Newest line: a published receipt          | "Draft #124 · `41ab0e2`"                                                                                           |
+| Ready for a decision | No run, check or receipt                  | "No task yet"                                                                                                      |
 
 A scripted demo has no reason line. Until the first summary arrives, a row
 shows none.
@@ -497,7 +499,7 @@ A workspace is in exactly one state, chosen in this order:
       failed on `7d21f90`".
 2. **Working:** an agent run or check is queued, running or cancelling.
 3. **Ready for a decision:** anything else, with the most recent of the turn,
-   check or publication lines as its reason.
+   check, commit or publication lines as its reason.
 
 Needs you lists only workspaces other than the one in view, ordered by reason
 in the order above, then most recent first. A turn that ended in another
@@ -545,10 +547,17 @@ obeyed, never sent to an agent and never used to decide anything.
 3. **Checkbox items:** list lines whose marker (`-`, `*`, `+` or `1.`) is
    followed by `[ ]`, `[x]` or `[X]` and text. Indentation gives at most two
    levels; deeper items count at the second level.
-4. **Headings:** ATX headings (`#` to `######`) group items. A file with no
-   checkbox items lists its headings of the shallowest level that has more
+4. **Work queue table (in development).** Under a `Work queue` heading, a
+   pipe table with the columns `#`, `Item`, `Status`, `Depends on` and
+   `Done when` and a Markdown divider supplies the items in row order.
+   A numbered row takes its name from Item. Only a status of `Done` or
+   `Done (…)` counts as checked. An empty status stays open. Escaped pipes
+   stay inside the cell. Queue rows take precedence over checkbox lists
+   elsewhere in the file and use the same bounds, display and comparison.
+5. **Headings:** ATX headings (`#` to `######`) group items. A file with no
+   queue or checkbox items lists its headings of the shallowest level that has more
    than one, as sections without a done state.
-5. **Text:** item and heading text is shown through `textContent` with the
+6. **Text:** item and heading text is shown through `textContent` with the
    visible escapes used for other repository text. Inline code keeps Argent's
    code style; links show their label and never navigate; images never load;
    other Markdown marks stay as typed.
@@ -1460,31 +1469,74 @@ is complete; the defects below are fixed in a dedicated pass,
 
 Each one is done when its condition holds, with the tests named.
 
-- [ ] **T1. Turns wait behind checks.** The local worker has two slots shared
+- [x] **T1. Turns waited behind checks.** The trial used two slots shared
       by agent turns and checks. Done when a turn starts while two checks
       run, the capacity for turns and for checks stays bounded, and a service
       test covers both.
-- [ ] **T2. The Roadmap card cannot read this repository's work queue.**
+- [x] **T2. The Roadmap card cannot read this repository's work queue.**
       `ROADMAP.md` keeps the queue in a table and the parser reads only
       checkbox lists, so the card showed the one checklist in the file.
       Done when the card shows this repository's work queue, or a recorded
       decision keeps checkbox lists only. Reading tables extends
       [Parsing](#parsing) and its hostile-text tests.
-- [ ] **T3. The reason line keeps the turn's commit after a commit.** After a
+- [x] **T3. The reason line keeps the turn's commit after a commit.** After a
       commit made through Argent, the sidebar still read "`d8c4ac8` recorded ·
       not tested" while the Evidence card named the new commit. Done when
       both name the same commit, with a renderer test. Recheck first on main
       after `7942b3d`, which changed the summaries.
-- [ ] **T4. The next step names a commit without offering it.** "Commit the
+- [x] **T4. The next step names a commit without offering it.** "Commit the
       changes to check them" has no action. Done when the next step opens the
       commit flow, with a renderer test.
-- [ ] **T5. The notification banner is unconfirmed.** Done when a maintainer
+- [x] **T5. Native notification delivery and selection.** Done when a maintainer
       sees the banner for a failed turn in the development and the packaged
       build, and choosing it opens that workspace.
-- [ ] **T6. Checks of this repository are slow.** Two checks running at once
+- [x] **T6. Checks of this repository are slow.** Two checks running at once
       took about 17 minutes. Done when the time of one check is measured and
       recorded, and either reduced or its cause recorded.
 
 Staging outside Argent and typing the author on each commit belong to
 [item 16](../../ROADMAP.md#work-queue); generated branch names such as
 `argent/089cbf9a`, which also appear in notifications, belong to item 15.
+
+### Trial defect verification
+
+Regressions exercised on 6 December 2026 against the trial follow-up base
+`1b92a4e` and the fixes in development:
+
+- **T1.** With three approved checks and three turns in distinct local
+  workspaces, the service fixture holds two real check commands open. Two
+  fixture CLI processes start and the third job of each kind stays queued.
+- **T2.** On the same repository roadmap the earlier parser found one checked
+  item. The table reader finds the work queue in file order and shows item
+  14 as Now and item 15 as Next on that revision. Fixture coverage includes escaped pipes,
+  literal markup, fenced and indented examples, malformed rows and the item limit.
+- **T3 and T4.** On the base revision the renderer retained the old turn
+  commit after a successful staged commit and hid the action for the commit
+  next step. The renderer regressions exercise both paths through the
+  controls. A commit receipt for a different head also makes a previously
+  passed check stale in the Evidence card and header, without another file
+  read. Opening the dialog still requires review before confirmation.
+- **T5.** Failed fixture turns reached Needs you in the development build
+  and unsigned macOS package. On both, no banner appeared to click. Native
+  diagnostics on repeat turns recorded macOS refusing notification
+  authorization and scheduling (`UNErrorDomain` code 1). The two app bundles
+  also failed signature verification. Disposable copies of both bundles were
+  ad-hoc signed, verified with `codesign --verify --deep --strict` and
+  launched through macOS Launch Services. With notifications allowed for
+  Electron (development) and Argent (packaged), a person selected a failed-turn
+  notification for each. The native activation event and the branch in each
+  window confirmed that both opened the corresponding failed workspace.
+  The development click selected the right branch among two failed workspaces.
+  An Electron “displayed” event alone occurred even with permission off.
+  See [Electron's macOS notification requirements](https://www.electronjs.org/docs/latest/tutorial/notifications#macos).
+- **T6.** A fresh local clone at `1b92a4e` ran the two commands in
+  `argent.json` once, with a warm package cache. Setup (`npm ci`) took
+  0.92 s and `npm run check` passed in 16 min 39 s. The serial Node test
+  runner accounted for 16 min 27 s. Its reported test durations include
+  4 min 11 s in the local-check suite, 1 min 53 s in command review and
+  1 min 26 s in command consent. Those suites exercise real Git repositories,
+  candidate inspection and, for local checks, command processes in fresh
+  checkouts. These timings cover the configured commands, excluding Argent's
+  queue and outer verification checkout. The trial's two-check measurement
+  alone does not establish a contention penalty. This pass retains the tests
+  and their serial execution.
