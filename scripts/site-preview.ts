@@ -10,9 +10,15 @@ const filename = `Argent-${version}-macos-arm64.zip`;
 const files = new Map<string, { path: string; type: string }>([
   [
     "/",
-    { path: resolve("website/index.html"), type: "text/html; charset=utf-8" },
+    {
+      path: resolve("scripts/download-preview/index.html"),
+      type: "text/html; charset=utf-8",
+    },
   ],
-  ["/styles.css", { path: resolve("website/styles.css"), type: "text/css" }],
+  [
+    "/styles.css",
+    { path: resolve("scripts/download-preview/styles.css"), type: "text/css" },
+  ],
   [
     "/prototype.png",
     {

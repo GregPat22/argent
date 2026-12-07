@@ -45,8 +45,7 @@ recorded revision.
 | [0013 Local MVP](specs/0013-local-mvp.md)                                                 | L1 exit evidence complete. Covers CLI readiness and same-boot agent recovery.       |
 | [0014 CI test determinism](specs/0014-ci-test-determinism.md)                             | Timing, browser isolation and service teardown.                                     |
 | [0015 Desktop restyle](specs/0015-desktop-restyle.md)                                     | Implemented: one conversation per workspace, direct composer, hallmark record.      |
-| [0016 Website restyle](specs/0016-website-restyle.md)                                     | Implemented: proof-first section order, status line, action pill, struck hallmarks. |
-| [0017 Website SEO](specs/0017-website-seo.md)                                             | Search metadata, crawl files, social previews and deployment checks.                |
+| 0016 Website restyle, 0017 Website SEO                                                    | Maintained with the website's source, outside this repository.                      |
 | [0018 Judging-changes report](specs/0018-judging-changes-report.md)                       | Implemented and retained after the real-task trial.                                 |
 | [0019 Suggested commands](specs/0019-suggested-commands.md)                               | Direct approval of suggested npm commands and the verified desktop flow.            |
 | [0020 The cockpit](specs/0020-cockpit.md)                                                 | Kept after the real-work trial. Trial defect verification is recorded.              |

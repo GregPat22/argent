@@ -7,5 +7,5 @@ handling of other worktrees. Read it fully before making changes.
 
 Then read [README.md](README.md), [ARCHITECTURE.md](ARCHITECTURE.md),
 [ROADMAP.md](ROADMAP.md), the relevant spec in [docs/specs/](docs/README.md) and
-[docs/DECISIONS.md](docs/DECISIONS.md). For website work, also read
-[website/README.md](website/README.md).
+[docs/DECISIONS.md](docs/DECISIONS.md). The website's source is maintained
+separately from this repository.

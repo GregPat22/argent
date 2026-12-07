@@ -8,7 +8,7 @@ what works today and the [roadmap](../ROADMAP.md) for sequencing.
 Dated entries record the decision and evidence available at that revision.
 The November 2026 interface decisions cover [launching on the welcome screen](specs/0015-desktop-restyle.md#launch-opens-on-the-welcome-screen-in-development),
 [first-message drafting and recovery](specs/0015-desktop-restyle.md#desktop-usability-refinements-in-development)
-and [website copy and motion](specs/0016-website-restyle.md#website-consistency-and-motion-corrections-in-development).
+and website copy and motion (spec 0016, now kept with the website's source).
 
 | Decision                                                                | Status                                                                                                                                                                                  | Rationale and consequence                                                                                                                                                                                                                         | Revisit or completion evidence                                                                                                             |
 | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -70,6 +70,24 @@ Do not turn an open choice into an implied commitment in product copy or code.
 Record the reason and evidence here when a choice is resolved.
 
 ## Engineering decisions
+
+### The website's source is maintained separately — 7 December 2026
+
+Accepted by the maintainers. The open-source product is the desktop app and
+its engine, which stay in this repository under the MIT licence. The source of
+the argent.build website moves out of it, so its design work, including
+licensed components that may not be redistributed, stays private. Everything
+already published here keeps its licence and history.
+
+- The artwork sources, the export recipe and the website's image exports move
+  to [`brand/`](../brand/README.md), because the desktop app is built from
+  them. The static download preview moves to `scripts/download-preview/`.
+- The website keeps the same rules: its claims must match `main`
+  ([AGENTS.md section 2](../AGENTS.md#2-every-claim-must-match-the-code)), and
+  its copy runs the same public-content checks. Specs 0016 and 0017 move with
+  it.
+- This repository's CI no longer builds the website; the website runs its own
+  checks before each deployment.
 
 ### The first release and the order after it — 5 December 2026
 
@@ -762,7 +780,7 @@ existing vertical glyph clearance. Preserve punctuation/space kerning while
 splitting words, with ordinary spaces retaining line-breaking ownership. Keep
 the entrance sequence and restore the
 original accessible nodes. This changes no product claim, capability, milestone
-or accepted architecture. See the [regression contract](specs/0016-website-restyle.md#reveal-layout-regression-in-development)
+or accepted architecture. See the regression contract (spec 0016, now kept with the website's source)
 for measured baseline jumps, acceptance and validation limits.
 
 ### Review and checkout security correction — 12 November 2026
@@ -879,7 +897,7 @@ history exporter rejects local workspaces, so current export claims describe
 simulation history only. An environment allowlist is not a guarantee against
 credential access by an unsandboxed agent. Planned verification illustrations
 carry their status within the card and use no invented test totals or repair
-findings. See the [acceptance criteria](specs/0016-website-restyle.md#capability-copy-acceptance--12-november-2026).
+findings. See the acceptance criteria (spec 0016, now kept with the website's source).
 No execution behavior, accepted security requirement or milestone changes.
 
 ### Navigation links retire on close — 12 November 2026
@@ -890,7 +908,7 @@ Remove the interactive list as soon as navigation closes; each open creates
 a fresh list with the existing entrance animation. Keep only the decorative
 scrim's exit fade. Closed links must not remain keyboard or accessibility
 targets. This changes no product claim, capability or milestone. See the
-[regression contract](specs/0016-website-restyle.md#navigation-reopen-regression-in-development)
+regression contract (spec 0016, now kept with the website's source)
 for reproduction, acceptance and validation limits.
 
 ### Website sharing artwork — 12 November 2026
@@ -900,7 +918,7 @@ of the approved landing-page hero for Open Graph and X, with the existing
 large-image card metadata. This preserves the headline, availability limits and
 product decisions. The image needs recapturing after hero changes; publication
 and actual platform previews remain separate validation. See the
-[acceptance contract](specs/0017-website-seo.md#landing-page-sharing-image-in-development).
+acceptance contract (spec 0017, now kept with the website's source).
 
 ### Website search identity — 12 November 2026
 
@@ -911,7 +929,7 @@ social imagery with the website's existing Next.js APIs. Keep preview builds
 out of the index through readable `noindex` metadata. Structured data describes
 only visible capabilities and supplies no invented ratings, offers or download
 URLs. Preserve the approved headline, product positioning and milestone order.
-See [spec 0017](specs/0017-website-seo.md) for acceptance, evidence and deployment
+See spec 0017 (now kept with the website's source) for acceptance, evidence and deployment
 limits. Production and preview SEO regressions, the full website browser suite,
 website typecheck/build and the repository check pass on 12 November 2026.
 Hosting redirects, publication and Search Console verification remain separate
