@@ -56,7 +56,9 @@ address, never a personal one.
 - When a capability, priority or order changes, update **all** surfaces in the
   same change: README, ROADMAP.md, VISION.md, docs/DECISIONS.md, docs/README.md,
   the relevant spec, the website hero, roadmap, FAQ and open-source sections, the
-  GitHub repository description and the `package.json` description.
+  GitHub repository description and the `package.json` description. The
+  website's source is maintained separately from this repository; if you
+  cannot update it, tell the maintainer which of its sections must change.
 - Keep shared facts identical everywhere. Today: the goal is the easiest
   open-source environment for running several coding agents under consistent,
   enforceable project rules, with evidence of completion Argent collects
@@ -159,8 +161,8 @@ hosts or a managed multi-tenant service. Do not put SQLite on a network filesyst
 
 ## 8. Verify and report honestly
 
-- Run `npm run check` before reporting completion. For website changes, also run
-  `npm run typecheck`, `npm run build` and `npm run test:e2e` in `website/`.
+- Run `npm run check` before reporting completion. The website's source is
+  maintained separately and runs its own checks.
 - If a test fails, run it on unchanged `main` before concluding whether your change
   caused it, and report the result either way. Never delete or weaken a test to
   get a pass.

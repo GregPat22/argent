@@ -59,7 +59,7 @@ Appearance family in development, based on main `9be273e`, 18 November 2026.
 The following criteria extend the original single-appearance contract.
 
 1. The desktop and website marks derive from the same transparent silver A and
-   wordmark. Refer to the [artwork sources and export recipe](../../website/public/brand/README.md).
+   wordmark. Refer to the [artwork sources and export recipe](../../brand/README.md).
 2. A packaged app carries a named Argent asset catalog for light, dark, tinted
    and clear presentations. An ICNS containing the padded default artwork from
    16 through 1024 px serves older macOS versions. At 16 and 32 physical pixels,
@@ -183,9 +183,9 @@ The installed app must carry the Electron license and Chromium third-party
 notices from its bundled runtime. Compare both files in the extracted app
 byte for byte with the originals from the Electron distribution.
 
-Website geometry assertions follow the wordmark design documented in
-[the website README](../../website/README.md#navigation-regression-contract),
-while preserving exact endpoints, intermediate animation, keyboard and
+Website geometry assertions follow the wordmark design documented in the
+website's navigation regression contract (the website's source is now
+maintained separately), while preserving exact endpoints, intermediate animation, keyboard and
 reduced-motion coverage.
 
 Packaging dependencies must resolve within the packager's upstream ranges

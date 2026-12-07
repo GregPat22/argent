@@ -26,10 +26,10 @@ const tracked = execFileSync("git", ["ls-files", "-z"], { cwd: root })
   .map((path) => ({ path, text: readFileSync(resolve(root, path), "utf8") }));
 
 const docs = (path: string) => path.endsWith(".md");
+// The website's source is maintained separately and runs the same copy rules.
 const copy = (path: string) =>
   docs(path) ||
-  path.startsWith("website/src/") ||
-  path === "website/index.html" ||
+  path === "scripts/download-preview/index.html" ||
   path === "ui/index.html";
 const any = () => true;
 
@@ -81,11 +81,6 @@ const rules: Rule[] = [
     name: "name etymology",
     pattern: /\bargento\b/i,
     scope: any,
-  },
-  {
-    name: "hard-coded test counts in website copy",
-    pattern: /\b\d+ of \d+ tests\b/i,
-    scope: (path) => path.startsWith("website/src/"),
   },
   {
     name: "real-looking GitHub tokens",
