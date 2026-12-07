@@ -208,5 +208,5 @@ renderer has no Node access and that the service survives the app exiting.
 | `ui/`          | The credential-free desktop renderer                                   |
 | `tests/`       | Unit and multi-process integration tests                               |
 | `scripts/`     | Demo, packaging, smoke, continuity and pilot entry points              |
-| `website/`     | The landing page (Next.js) and the static download preview             |
+| `brand/`       | Artwork sources, the export recipe and the website's exports           |
 | `docs/`        | Acceptance specs, milestone reports, research and decisions            |

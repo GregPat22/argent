@@ -1,4 +1,7 @@
-// Run after changing the source artwork or the Icon Composer document.
+// Run from the repository root after changing the source artwork or the
+// Icon Composer document: node brand/render-brand.mjs
+// Desktop exports go to ui/; the website's exports go to brand/web/ and are
+// copied into the separately maintained website.
 import { execFileSync } from "node:child_process";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -6,9 +9,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
-process.chdir(fileURLToPath(new URL("../../", import.meta.url)));
-const brand = "website/public/brand/argent-";
-const mark = brand + "icon-source.png";
+process.chdir(fileURLToPath(new URL("../", import.meta.url)));
+const source = "brand/argent-";
+const web = "brand/web/argent-";
+const mark = source + "icon-source.png";
 const document = "ui/Argent.icon";
 const xcode = execFileSync("xcode-select", ["-p"], { encoding: "utf8" }).trim();
 const ictool = join(
@@ -21,15 +25,15 @@ for (const [name, widths] of [
   ["wordmark", [800, 1600]],
 ]) {
   for (const width of widths) {
-    await sharp(brand + name + "-source.png")
+    await sharp(source + name + "-source.png")
       .resize(width)
       .webp({ quality: 95, alphaQuality: 100 })
-      .toFile(brand + name + "-" + width + ".webp");
+      .toFile(web + name + "-" + width + ".webp");
   }
 }
-await copyFile(brand + "icon-96.webp", "ui/argent-icon.webp");
-await copyFile(brand + "wordmark-800.webp", "ui/argent-wordmark.webp");
-await sharp(mark).resize(64).png().toFile("website/src/app/icon.png");
+await copyFile(web + "icon-96.webp", "ui/argent-icon.webp");
+await copyFile(web + "wordmark-800.webp", "ui/argent-wordmark.webp");
+await sharp(mark).resize(64).png().toFile("brand/web/icon.png");
 
 // Narrow reflections disappear at Finder list sizes. Keep the same A with
 // darker faces on a simple pearl tile so the counter survives downsampling.
@@ -66,10 +70,7 @@ for (const [index, size] of sizes.entries()) {
   images.push(png);
   offset += png.length;
 }
-await writeFile(
-  "website/src/app/favicon.ico",
-  Buffer.concat([directory, ...images]),
-);
+await writeFile("brand/web/favicon.ico", Buffer.concat([directory, ...images]));
 
 await sharp(mark)
   .resize(1024)
@@ -84,7 +85,7 @@ await sharp(mark)
 await sharp("ui/argent-app-icon.png")
   .resize(180)
   .png()
-  .toFile("website/src/app/apple-icon.png");
+  .toFile("brand/web/apple-icon.png");
 
 const scratch = await mkdtemp(join(tmpdir(), "argent-artwork-"));
 try {

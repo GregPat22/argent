@@ -20,7 +20,7 @@ explicit product requirement, alongside support for existing agent subscriptions
 mobile access and portable history. Argent keeps its own headless execution,
 desktop installation, MIT core and verification boundaries. All code, icons and
 assets are original or properly licensed. `ui/argent-icon.webp` is a byte-for-byte
-copy of `website/public/brand/argent-icon-96.webp`; desktop assets are packaged
+copy of `brand/web/argent-icon-96.webp`; desktop assets are packaged
 from `ui/` independently of the website build.
 
 Feature parity with other tools is not required before a useful release. The
