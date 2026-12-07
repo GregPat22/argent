@@ -123,6 +123,9 @@ keep the cockpit. The [trial defect verification](docs/specs/0020-cockpit.md#tri
 records the service and renderer regressions, notification click-through in
 both builds and the time of a single check for item 14.
 
+Item 15 follows the [local workspace lifecycle contract](docs/specs/0021-local-workspace-lifecycle.md).
+Implementation and the security review of branch deletion remain open.
+
 ## L1.4 progress
 
 Item 3 is complete. The table records the implementation history.
