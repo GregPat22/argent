@@ -1,0 +1,79 @@
+# 0021: Readable local workspaces, archive and delete
+
+Status: planned acceptance criteria for item 15 in the [work queue](../../ROADMAP.md#work-queue).
+The [existing archive](0013-local-mvp.md#local-archive-acceptance) removes
+the worktree and keeps the branch. Restore and Delete are planned.
+
+## Identify a workspace
+
+- On creation, reserve a name from a fixed table of chemical elements and
+  their symbols. For example, Silver appears beside Ag and starts on
+  `argent/silver`. Keep the workspace ID as the directory key.
+- Concurrent creations in the same repository must receive distinct names.
+  Include archived entries in uniqueness checks. Never adopt an existing
+  branch; if no candidate is available, explain why creation cannot proceed.
+- Rename changes only the display name. Reject empty, oversized and duplicate
+  names, comparing trimmed names without case distinctions in that repository.
+  Show the assigned symbol and actual branch even after rename. Restart must
+  preserve both. Existing workspaces keep their IDs, history and branches.
+
+## Choose whether to keep the branch
+
+Archive keeps the local branch and conversation. After confirmed removal,
+show the entry only in a collapsed Archived group. Restore attaches a new
+managed worktree to the kept branch and returns the same entry to the active
+list. Require evidence that the branch and repository still match the archive
+record. A missing, moved or already checked-out branch blocks restore; never
+reset it, take over another checkout or create a substitute. Record the new
+worktree identity before accepting a turn.
+
+Delete removes the entry and the local branch Argent created, plus the
+managed worktree if it still exists. Keep remote branches and pull requests
+untouched. Show the repository, actual branch, base and what will be removed.
+List commits reachable from the branch but not the current base, by short ID
+and subject. If the list cannot be established or displayed in full, refuse
+deletion. Require explicit confirmation for those commits, separate from
+discarding uncommitted or ignored files. Cancel leaves everything intact.
+
+## Branch deletion review criteria
+
+- Resolve the stored repository and creation identity server-side. Never use
+  a submitted path, display name or prefix as proof of ownership. Refuse an
+  missing or unknown base, the base branch itself, or a branch in another
+  worktree. Record the full local base ref at creation; never infer it from
+  the source checkout's later HEAD. For an archived entry, require the same
+  repository, ref and recorded tip as for Restore before offering deletion.
+  Entries without sufficient evidence require manual cleanup.
+- Bind consent to the workspace, repository, branch and exact branch and base
+  tips. Recheck before removal. A changed comparison needs a fresh preview;
+  verify the base tip and delete the branch at its expected old object ID
+  in one ref transaction. Both must be direct local branch refs; refuse
+  symbolic refs without following them.
+- Apply the existing archive ownership, directory, contents and idle-writer
+  checks before removing a worktree. Persist the lifecycle claim and event
+  together before mutation; exclude competing turns, checks and lifecycle
+  actions. Use trusted hook-free Git and no shell.
+- Remove the entry only after verifying the intended removals. A crash
+  between worktree removal and branch deletion leaves an inspectable entry
+  needing attention. Restart, Refresh and repeated requests must not replay
+  an uncertain deletion. A local process acting as the developer remains
+  outside Argent's control; document remaining races in implementation review.
+
+## Exit evidence
+
+Exercise temporary Git repositories through the service: create concurrently,
+rename and reopen, archive and restore, then delete a fully merged branch.
+Repeat with two unmerged commits and check both IDs in the preview; advance
+the branch after confirmation and verify the new tip survives. Include dirty
+and ignored files, a second checkout, missing ownership evidence, a busy
+workspace and interruption after each removal. Verify disk, refs and stored
+state independently of the response. Move only the base after preview; the
+workspace branch must survive. Replace an archived branch at a different
+tip; both the replacement and entry must survive. Run an approved check
+and open its result in the desktop on both a new and a legacy workspace.
+
+In the desktop, review a renamed workspace containing an unpushed commit.
+Someone who wants to resume tomorrow must be able to identify Archive, find
+the folded entry and restore it; someone choosing Delete must be able to name
+the branch and commit they would lose before confirming. Record the actual
+implementation security review and test evidence before closing item 15.
