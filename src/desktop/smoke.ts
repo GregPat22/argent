@@ -35,9 +35,13 @@ export async function runDesktopSmoke(
   let window = initial;
   const js = <T>(script: string) =>
     window.webContents.executeJavaScript(script) as Promise<T>;
-  const until = async (predicate: () => Promise<unknown>, label: string) => {
+  const until = async (
+    predicate: () => Promise<unknown>,
+    label: string,
+    timeoutMs = 15000,
+  ) => {
     progress(label);
-    const end = Date.now() + 15000;
+    const end = Date.now() + timeoutMs;
     while (Date.now() < end) {
       if (await predicate()) return;
       await delay(50);
@@ -99,6 +103,35 @@ export async function runDesktopSmoke(
     js<string>(
       `document.querySelector(${JSON.stringify(selector)})?.textContent ?? ''`,
     );
+  // A check runs real processes (a fresh checkout, then npm or node), which
+  // can outlast the UI deadline on a shared CI machine. Wait longer, stop at
+  // once on a failed verdict, and press Refresh at most once a second.
+  const untilCheck = async (
+    success: string,
+    label: string,
+    { refresh = false } = {},
+  ) => {
+    let refreshedAt = 0;
+    await until(
+      async () => {
+        const status = await text("#checks-status");
+        if (status.includes(success)) return true;
+        if (
+          await js<boolean>(
+            `!!document.querySelector('#checks-status.verdict-failed')`,
+          )
+        )
+          throw new Error(`Desktop smoke check failed: ${label}; ${status}`);
+        if (refresh && Date.now() - refreshedAt >= 1000) {
+          refreshedAt = Date.now();
+          await js(`document.querySelector('#checks-refresh').click()`);
+        }
+        return false;
+      },
+      label,
+      60000,
+    );
+  };
   const send = async (message: string, workspaceId: string) => {
     await until(
       () => js(`!document.querySelector('#composer-input').disabled`),
@@ -653,10 +686,7 @@ export async function runDesktopSmoke(
       "check result dialog",
     );
     // The open dialog follows the running check on its own, without Refresh.
-    await until(
-      async () => (await text("#checks-status")).includes("Checks passed"),
-      "setup and test passed",
-    );
+    await untilCheck("Checks passed", "setup and test passed");
     assert.match(
       await js(`document.querySelector('#checks-badge').className`),
       /check-badge-passed/,
@@ -784,12 +814,9 @@ export async function runDesktopSmoke(
       () => js(`document.querySelector('#checks-dialog').open`),
       "run result dialog",
     );
-    await until(async () => {
-      if ((await text("#checks-status")).includes("Run command succeeded"))
-        return true;
-      await js(`document.querySelector('#checks-refresh').click()`);
-      return false;
-    }, "setup and run succeeded");
+    await untilCheck("Run command succeeded", "setup and run succeeded", {
+      refresh: true,
+    });
     assert.match(await text("#checks-status"), /not test evidence/);
     assert.doesNotMatch(await text("#checks-status"), /Checks passed/);
     assert.match(await text("#checks-result"), /run.*exit 0/s);
@@ -1081,11 +1108,9 @@ export async function runDesktopSmoke(
     );
     assert.equal(await latestCheck(), null);
     await click("candidate-run");
-    await until(async () => {
-      if ((await text("#checks-status")).includes("Checks passed")) return true;
-      await click("checks-refresh");
-      return false;
-    }, "offline npm setup and tests passed");
+    await untilCheck("Checks passed", "offline npm setup and tests passed", {
+      refresh: true,
+    });
     const checked = await latestCheck();
     assert.ok(checked?.result);
     assert.equal(checked.headSha, baseSha);
