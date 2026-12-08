@@ -209,12 +209,14 @@ process.stdin.on("end", () => {
       let exitTimer: ReturnType<typeof setTimeout> | undefined;
       const timeoutError = () =>
         new Error(`Desktop smoke timeout (${suite})\n${errors}\n${output}`);
+      // A suite holds real check runs of up to 60 s each (untilCheck in
+      // src/desktop/smoke.ts); the commands suite alone took 73 s on CI.
       const timer = setTimeout(() => {
         timedOut = true;
         // Signalling the owned handle is not proof that the app has exited.
         exitTimer = setTimeout(() => reject(timeoutError()), 5000);
         child.kill("SIGKILL");
-      }, 75000);
+      }, 180000);
       child.stderr.on("data", (chunk: Buffer) => {
         errors = (errors + chunk.toString()).slice(-10000);
       });
