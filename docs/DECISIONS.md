@@ -71,6 +71,19 @@ Record the reason and evidence here when a choice is resolved.
 
 ## Engineering decisions
 
+### Workspace names and the release go-ahead — 8 December 2026
+
+Accepted by the maintainers. Two points of the
+[5 December entry](#the-first-release-and-the-order-after-it--5-december-2026)
+are settled:
+
+- **Names are chemical elements only.** Minerals and gems are not used. The
+  [workspace naming spec](specs/0021-local-workspace-lifecycle.md) already
+  uses chemical elements.
+- **The release starts on the maintainer's go-ahead.** Item 9 does not begin
+  automatically once items 14 to 17 are done; the maintainer may add work
+  before it and will say when the release is ready to prepare.
+
 ### The website's source is maintained separately — 7 December 2026
 
 Accepted by the maintainers. The open-source product is the desktop app and
@@ -108,8 +121,8 @@ gives the order; an item's number is its name, not its place.
   repository for the remote host and cloud milestones. The release itself (9)
   adds a notice when a newer release exists: it links to that release and
   installs nothing.
-- **Readable names.** A new workspace takes a name from a fixed list, chemical
-  elements or minerals and gems, with a mark drawn from the name, such as an
+- **Readable names.** A new workspace takes a name from a fixed list of
+  chemical elements (settled 8 December), with a mark drawn from the name, such as an
   element's symbol; a person can rename it. **Archive** moves a workspace into
   a folded group; **Delete** removes its worktree, its branch and its entry,
   and first names any commits not merged into the base.
