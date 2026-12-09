@@ -255,7 +255,7 @@ export async function publicationUpstream(
         const refspec = args[urlAt + 1]!;
         assert.match(
           refspec,
-          /^[a-f0-9]{40}:refs\/heads\/argent\/[a-f0-9]{8}$/,
+          /^[a-f0-9]{40}:refs\/heads\/argent\/(?:[a-f0-9]{8}|[a-z]+(?:-[0-9]+)?)$/,
         );
         assert.ok(
           args.includes("--force-with-lease=" + refspec.split(":")[1] + ":"),

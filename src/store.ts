@@ -17,6 +17,12 @@ import { sameCommandApproval } from "./local-command-config.js";
 import { LocalCommandApprovalStore } from "./local-command-approvals.js";
 import { RoadmapChoiceStore } from "./roadmap-file.js";
 import {
+  elementName,
+  managedBranch,
+  nameKey,
+  validateDisplayName,
+} from "./workspace-names.js";
+import {
   commandRequest,
   commandFingerprint,
   readCommandPlan,
@@ -123,11 +129,20 @@ function readWorkspace(row: Row): Workspace {
       baseSha: row.base_sha as string,
       worktreePath: row.worktree_path as string,
     };
+    const element =
+      typeof row.element === "string" ? elementName(row.element) : undefined;
+    if (row.element !== null && row.element !== undefined && !element)
+      throw new DomainError(409, "Invalid workspace name record");
+    if (element) {
+      workspace.local.element = element.slug;
+      workspace.symbol = element.symbol;
+    }
+    if (typeof row.display_name === "string") workspace.name = row.display_name;
   }
   return workspace;
 }
 
-const WORKSPACE_SELECT = `SELECT w.*, l.repository_path, l.branch, l.base_sha, l.worktree_path,
+const WORKSPACE_SELECT = `SELECT w.*, l.repository_path, l.branch, l.base_sha, l.worktree_path, l.element, l.display_name,
   (SELECT status FROM local_archive_events WHERE workspace_id = w.id ORDER BY sequence DESC LIMIT 1) AS archive_status,
   EXISTS(SELECT 1 FROM pending_local_commits WHERE workspace_id = w.id) AS commit_pending
   FROM workspaces w LEFT JOIN local_worktrees l ON l.workspace_id = w.id`;
@@ -213,6 +228,9 @@ export class Store {
       ) STRICT;
     `);
       addColumn(this.db, "local_worktrees", "creation_identity TEXT");
+      // Readable names (spec 0021). Both stay NULL on older workspaces.
+      addColumn(this.db, "local_worktrees", "element TEXT");
+      addColumn(this.db, "local_worktrees", "display_name TEXT");
       this.db.exec(`CREATE TABLE IF NOT EXISTS local_archive_events (
         sequence INTEGER PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES local_worktrees(workspace_id),
         status TEXT NOT NULL CHECK(status IN ('needs_attention','archived')),
@@ -362,7 +380,19 @@ export class Store {
     now = Date.now(),
     creationIdentity: string | null = null,
   ): Workspace {
+    const element =
+      local.element === undefined ? undefined : elementName(local.element);
+    if (
+      local.element !== undefined &&
+      (!element || local.branch !== managedBranch(id, local.element))
+    )
+      throw new DomainError(409, "Workspace branch does not match its name");
     return this.transaction(() => {
+      if (element && this.nameTaken(local.repositoryPath, element.name))
+        throw new DomainError(
+          409,
+          `Another workspace in this repository is already named ${element.name}`,
+        );
       this.db
         .prepare(
           `INSERT INTO workspaces (id, repository, state, created_at, provider)
@@ -372,7 +402,8 @@ export class Store {
       this.db
         .prepare(
           `INSERT INTO local_worktrees (workspace_id, repository_path, branch,
-          base_sha, worktree_path, agent_session_id, creation_identity) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          base_sha, worktree_path, agent_session_id, creation_identity, element, display_name)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -382,7 +413,75 @@ export class Store {
           local.worktreePath,
           agentSessionId,
           creationIdentity,
+          element?.slug ?? null,
+          element?.name ?? null,
         );
+      return this.getWorkspace(id);
+    });
+  }
+
+  /**
+   * Names and branch slugs already used. Display names count within the
+   * repository, archived entries included; slugs count everywhere because
+   * Argent's branch column is unique across repositories.
+   */
+  takenNames(repositoryPath: string): {
+    names: Set<string>;
+    slugs: Set<string>;
+  } {
+    const names = new Set<string>();
+    const slugs = new Set<string>();
+    for (const row of this.db
+      .prepare(
+        "SELECT repository_path, branch, display_name FROM local_worktrees",
+      )
+      .all()) {
+      const branch = row.branch as string;
+      if (branch.startsWith("argent/")) slugs.add(branch.slice(7));
+      if (
+        row.repository_path === repositoryPath &&
+        typeof row.display_name === "string"
+      )
+        names.add(nameKey(row.display_name));
+    }
+    return { names, slugs };
+  }
+
+  private nameTaken(
+    repositoryPath: string,
+    name: string,
+    except?: string,
+  ): boolean {
+    const key = nameKey(name);
+    return this.db
+      .prepare(
+        "SELECT workspace_id, display_name FROM local_worktrees WHERE repository_path = ? AND display_name IS NOT NULL",
+      )
+      .all(repositoryPath)
+      .some(
+        (row) =>
+          row.workspace_id !== except &&
+          nameKey(row.display_name as string) === key,
+      );
+  }
+
+  /** Changes only the display name; the symbol, branch and ID stay. */
+  renameWorkspace(id: string, requested: unknown): Workspace {
+    const name = validateDisplayName(requested);
+    return this.transaction(() => {
+      const workspace = this.getWorkspace(id);
+      if (workspace.provider !== "local-worktree" || !workspace.local)
+        throw new DomainError(409, "Only a local workspace can be renamed");
+      if (this.nameTaken(workspace.local.repositoryPath, name, id))
+        throw new DomainError(
+          409,
+          `Another workspace in this repository is already named ${name}`,
+        );
+      this.db
+        .prepare(
+          "UPDATE local_worktrees SET display_name = ? WHERE workspace_id = ?",
+        )
+        .run(name, id);
       return this.getWorkspace(id);
     });
   }

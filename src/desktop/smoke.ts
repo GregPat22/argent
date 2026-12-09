@@ -1968,7 +1968,7 @@ export async function runDesktopSmoke(
     await js(
       `document.querySelector('#card-needs-head').getAttribute('aria-label')`,
     ),
-    `Needs you: 1 workspace needs you, ${parallel.local!.branch}`,
+    `Needs you: 1 workspace needs you, ${parallel.name ?? parallel.local!.branch}`,
   );
   assert.equal(await rowReason(parallel.id), "Claude Code failed");
   assert.equal(

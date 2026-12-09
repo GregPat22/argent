@@ -36,9 +36,9 @@ Agent choice arrives with L1.6. The local composer already accepts a model and
 effort request for each Claude Code turn.
 
 1. Add a local repository by choosing its folder.
-2. Create a workspace and choose its agent: Argent creates branch
-   `argent/<short-id>` from the current commit and checks it out in a private
-   worktree.
+2. Create a workspace and choose its agent: Argent gives it a readable element
+   name, creates branch `argent/<element>` (for example `argent/silver`) from
+   the current commit and checks it out in a private worktree.
 3. Choose a model (or keep the agent's default) and describe a task. The agent
    works in that worktree; its messages and tool
    calls stream into the session view. Follow-up messages continue the same
@@ -130,7 +130,9 @@ What Argent guarantees in local mode:
 ### L1.1 worktree workspaces and Claude Code adapter (engine)
 
 1. `POST /workspaces` with `{"source":"local","path":"/absolute/repo"}` validates
-   the repository, records the base commit, creates branch `argent/<8 hex>` and its
+   the repository, records the base commit, creates branch `argent/<8 hex>` (since
+   [spec 0021](0021-local-workspace-lifecycle.md#identify-a-workspace),
+   `argent/<element>`) and its
    worktree, and persists a `local-worktree` workspace. A failure removes any
    worktree it created. The existing GitHub-URL simulation workspace is unchanged.
 2. Runs in a `local-worktree` workspace use the Claude Code adapter: `claude -p
@@ -1720,7 +1722,7 @@ no job, worker, route or desktop control. L1.4 remains incomplete.
    branch or revision name is accepted. A simulated, unknown or inconsistently
    recorded workspace is refused.
 2. The commit must resolve to itself, carry the named tree and be reachable
-   from the workspace's own `argent/<id>` branch. Any other commit in the
+   from the workspace's own `argent/` branch. Any other commit in the
    repository, including one amended away from that branch, is refused before
    anything is created.
 3. The verification folder must be apart from the repository and the

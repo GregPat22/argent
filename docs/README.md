@@ -29,27 +29,27 @@ evidence needed to finish each milestone.
 Each behavior change starts from one of these specs. Status is as of the latest
 recorded revision.
 
-| Spec                                                                                      | Status                                                                              |
-| ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| [0001 Durable local run](specs/0001-durable-local-run.md)                                 | Implemented (M0), simulated execution.                                              |
-| [0002 Cloud MVP to a tested PR](specs/0002-cloud-mvp.md)                                  | Planned real-provider release contract.                                             |
-| [0003 Project identity](specs/0003-project-identity.md)                                   | Name, license rationale, metadata and namespace check.                              |
-| [0004 Desktop prototype](specs/0004-desktop-prototype.md)                                 | Implemented local macOS prototype (P1).                                             |
-| [0006 Portable continuity](specs/0006-portable-continuity.md)                             | Managed-release requirements; the first offline slice is implemented in 0012.       |
-| [0007 Repository access and workspace lifecycle](specs/0007-cloud-workspace-lifecycle.md) | Lifecycle, bootstrap, custody and cleanup simulations implemented; live gates open. |
-| [0008 Desktop workspace shell](specs/0008-desktop-workspace-shell.md)                     | Layout superseded by 0015; execution and integration limits still apply.            |
-| [0009 Desktop UX and icons](specs/0009-desktop-ux-polish.md)                              | Visual system superseded by 0015; accessibility rules still apply.                  |
-| [0010 Live repository pilot gates](specs/0010-live-repository-pilot-gates.md)             | The credential, authorization and isolation gates before live repository access.    |
-| [0011 GitHub device sign-in pilot](specs/0011-github-device-pilot.md)                     | Implemented opt-in read-only pilot, not connected to the desktop.                   |
-| [0012 Portable history](specs/0012-portable-history.md)                                   | Implemented offline export and read-only restore, with commands.                    |
-| [0013 Local MVP](specs/0013-local-mvp.md)                                                 | L1 exit evidence complete. Covers CLI readiness and same-boot agent recovery.       |
-| [0014 CI test determinism](specs/0014-ci-test-determinism.md)                             | Timing, browser isolation and service teardown.                                     |
-| [0015 Desktop restyle](specs/0015-desktop-restyle.md)                                     | Implemented: one conversation per workspace, direct composer, hallmark record.      |
-| 0016 Website restyle, 0017 Website SEO                                                    | Maintained with the website's source, outside this repository.                      |
-| [0018 Judging-changes report](specs/0018-judging-changes-report.md)                       | Implemented and retained after the real-task trial.                                 |
-| [0019 Suggested commands](specs/0019-suggested-commands.md)                               | Direct approval of suggested npm commands and the verified desktop flow.            |
-| [0020 The cockpit](specs/0020-cockpit.md)                                                 | Kept after the real-work trial. Trial defect verification is recorded.              |
-| [0021 Local workspace lifecycle](specs/0021-local-workspace-lifecycle.md)                 | Planned naming, archive, restore and deletion acceptance criteria.                  |
+| Spec                                                                                      | Status                                                                               |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| [0001 Durable local run](specs/0001-durable-local-run.md)                                 | Implemented (M0), simulated execution.                                               |
+| [0002 Cloud MVP to a tested PR](specs/0002-cloud-mvp.md)                                  | Planned real-provider release contract.                                              |
+| [0003 Project identity](specs/0003-project-identity.md)                                   | Name, license rationale, metadata and namespace check.                               |
+| [0004 Desktop prototype](specs/0004-desktop-prototype.md)                                 | Implemented local macOS prototype (P1).                                              |
+| [0006 Portable continuity](specs/0006-portable-continuity.md)                             | Managed-release requirements; the first offline slice is implemented in 0012.        |
+| [0007 Repository access and workspace lifecycle](specs/0007-cloud-workspace-lifecycle.md) | Lifecycle, bootstrap, custody and cleanup simulations implemented; live gates open.  |
+| [0008 Desktop workspace shell](specs/0008-desktop-workspace-shell.md)                     | Layout superseded by 0015; execution and integration limits still apply.             |
+| [0009 Desktop UX and icons](specs/0009-desktop-ux-polish.md)                              | Visual system superseded by 0015; accessibility rules still apply.                   |
+| [0010 Live repository pilot gates](specs/0010-live-repository-pilot-gates.md)             | The credential, authorization and isolation gates before live repository access.     |
+| [0011 GitHub device sign-in pilot](specs/0011-github-device-pilot.md)                     | Implemented opt-in read-only pilot, not connected to the desktop.                    |
+| [0012 Portable history](specs/0012-portable-history.md)                                   | Implemented offline export and read-only restore, with commands.                     |
+| [0013 Local MVP](specs/0013-local-mvp.md)                                                 | L1 exit evidence complete. Covers CLI readiness and same-boot agent recovery.        |
+| [0014 CI test determinism](specs/0014-ci-test-determinism.md)                             | Timing, browser isolation and service teardown.                                      |
+| [0015 Desktop restyle](specs/0015-desktop-restyle.md)                                     | Implemented: one conversation per workspace, direct composer, hallmark record.       |
+| 0016 Website restyle, 0017 Website SEO                                                    | Maintained with the website's source, outside this repository.                       |
+| [0018 Judging-changes report](specs/0018-judging-changes-report.md)                       | Implemented and retained after the real-task trial.                                  |
+| [0019 Suggested commands](specs/0019-suggested-commands.md)                               | Direct approval of suggested npm commands and the verified desktop flow.             |
+| [0020 The cockpit](specs/0020-cockpit.md)                                                 | Kept after the real-work trial. Trial defect verification is recorded.               |
+| [0021 Local workspace lifecycle](specs/0021-local-workspace-lifecycle.md)                 | Naming implemented; archive group, restore and deletion acceptance criteria planned. |
 
 ## Milestone reports
 

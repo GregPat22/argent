@@ -179,6 +179,7 @@ export interface DesktopBridge {
     expectedIdentity: string,
   ): Promise<CommitReceipt>;
   archiveWorkspace(id: string, discardChanges: boolean): Promise<Workspace>;
+  renameWorkspace(id: string, name: string): Promise<Workspace>;
   listRuns(workspaceId: string, before?: string): Promise<Page<RunView>>;
   createRun(
     workspaceId: string,

@@ -453,7 +453,8 @@ process.stdin.on("end", () => {
       if (!reply.ok)
         assert.match(reply.error, /Expected a workspace and a discard choice/);
     }
-    assert.match(first.local!.branch, /^argent\/[0-9a-f]{8}$/);
+    assert.match(first.local!.branch, /^argent\/[a-z]+$/);
+    assert.equal(first.local!.branch, `argent/${first.local!.element}`);
     assert.equal(first.local!.repositoryPath, repository);
     const parallel = value<Workspace>(
       await client.call("createLocalWorkspace", [first.id]),

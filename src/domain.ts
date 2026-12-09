@@ -18,6 +18,8 @@ export interface LocalWorktree {
   branch: string;
   baseSha: string;
   worktreePath: string;
+  /** Element slug fixed at creation (`silver`); absent on older workspaces. */
+  element?: string;
 }
 
 export interface Workspace {
@@ -29,6 +31,10 @@ export interface Workspace {
   archiveStatus?: "archived" | "needs_attention";
   createdAt: number;
   local?: LocalWorktree;
+  /** Display name a person can change; local workspaces only. */
+  name?: string;
+  /** The element's symbol, fixed at creation (`Ag`). */
+  symbol?: string;
 }
 
 /** `edits`: file edits only, prompts denied. `full`: commands without approval. */

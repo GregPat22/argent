@@ -767,6 +767,16 @@ export function makeServer(
         parts[0] === "workspaces" &&
         parts.length === 3 &&
         method === "POST" &&
+        parts[2] === "name"
+      ) {
+        const body = await readBody(request);
+        if (url.searchParams.size || Object.keys(body).length !== 1)
+          throw new DomainError(400, "Expected only a name");
+        send(response, 200, store.renameWorkspace(parts[1]!, body.name));
+      } else if (
+        parts[0] === "workspaces" &&
+        parts.length === 3 &&
+        method === "POST" &&
         ["start", "stop"].includes(parts[2]!)
       ) {
         send(

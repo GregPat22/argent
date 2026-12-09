@@ -13,6 +13,7 @@ import {
   UncertainExecutionError,
 } from "./domain.js";
 import { git } from "./git.js";
+import { managedBranch } from "./workspace-names.js";
 import type { Store } from "./store.js";
 import { CLEAN_COMMIT_LIMITS, readCleanCommit } from "./workspace-changes.js";
 
@@ -146,7 +147,7 @@ export async function createVerificationCheckout(
     if (
       workspace.provider !== "local-worktree" ||
       !local ||
-      local.branch !== `argent/${workspaceId.slice(0, 8)}`
+      local.branch !== managedBranch(workspaceId, local.element)
     )
       throw refused();
     const worktrees = await realpath(roots.worktreeRoot);
