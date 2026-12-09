@@ -122,7 +122,9 @@ records the service and renderer regressions, notification click-through in
 both builds and the time of a single check for item 14.
 
 Item 15 follows the [local workspace lifecycle contract](docs/specs/0021-local-workspace-lifecycle.md).
-Implementation and the security review of branch deletion remain open.
+Readable names, their branches and rename are implemented; the folded
+Archived group, restore, Delete and the security review of branch deletion
+remain open.
 
 ## L1.4 progress
 

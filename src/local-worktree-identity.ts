@@ -3,6 +3,7 @@ import { lstat, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { DomainError, type LocalWorktree } from "./domain.js";
 import { git } from "./git.js";
+import { managedBranch } from "./workspace-names.js";
 
 const refused = () =>
   new DomainError(409, "Cannot confirm the original linked worktree");
@@ -24,7 +25,7 @@ export async function worktreeIdentity(
   const directory = local.worktreePath;
   if (
     directory !== join(root, id) ||
-    local.branch !== `argent/${id.slice(0, 8)}`
+    local.branch !== managedBranch(id, local.element)
   )
     throw refused();
   const worktree = await directoryIdentity(directory);

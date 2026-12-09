@@ -66,6 +66,7 @@ import {
   isWorking,
   plural,
   readableError,
+  rowLabel,
 } from "./model.js";
 import { openPublicationStatus } from "./publication.js";
 import {
@@ -692,7 +693,7 @@ export function needsLine(waiting: Waiting): Line {
     parts: first
       ? [
           `${count} ${count === 1 ? "workspace needs" : "workspaces need"} you · `,
-          first.workspace.local?.branch ?? "",
+          first.workspace.local ? rowLabel(first.workspace) : "",
         ]
       : [],
     tone: "attention",
@@ -717,7 +718,7 @@ function needsBody(waiting: Waiting): [string, HTMLElement[]] {
     attrs: { "aria-label": "Workspaces that need you" },
   });
   for (const { workspace, attention } of waiting) {
-    const branch = workspace.local?.branch ?? "";
+    const branch = workspace.local ? rowLabel(workspace) : "";
     const reason = lineText(attention.reason);
     list.append(
       h(
@@ -1370,6 +1371,16 @@ function renderDetails(head: Head | null): void {
   const local = workspace?.local;
   setText("details-worktree", local?.worktreePath ?? "");
   setText("details-branch", local?.branch ?? "");
+  // The symbol and branch stay fixed when a person renames the workspace.
+  setText(
+    "details-name",
+    workspace?.name
+      ? workspace.symbol
+        ? `${workspace.name} (${workspace.symbol})`
+        : workspace.name
+      : "",
+  );
+  show("details-name-row", !!local && !!workspace?.name);
   setText("details-base", local ? shortCommit(local.baseSha) : "");
   setAttr(byId("details-base"), "title", local?.baseSha ?? "");
   setText(

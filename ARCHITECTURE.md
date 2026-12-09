@@ -456,7 +456,8 @@ work. The API/worker/store boundaries and loopback restriction remain unchanged.
 
 [Spec 0013](docs/specs/0013-local-mvp.md) adds a second workspace provider beside
 the simulation. A `local-worktree` workspace records a local repository, its base
-commit, a branch `argent/<id>` and a worktree under the service's private data
+commit, a branch named after its element (`argent/silver`; workspaces created
+before readable names keep `argent/<id prefix>`) and a worktree under the service's private data
 directory. The same worker claims its runs with the same leases, deadlines,
 cancellation and reconciliation; only the adapters differ. The Claude Code
 adapter launches the official CLI in the worktree as a child process group,

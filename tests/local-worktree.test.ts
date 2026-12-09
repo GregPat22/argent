@@ -213,7 +213,7 @@ test("a local workspace is a new branch in a private worktree at HEAD", async (t
   const workspace = await createLocalWorkspace(f.store, f.worktrees, f.repo);
   assert.equal(workspace.provider, "local-worktree");
   assert.equal(workspace.repository, f.repo);
-  assert.match(workspace.local!.branch, /^argent\/[a-f0-9]{8}$/);
+  assert.match(workspace.local!.branch, /^argent\/[a-z]+$/);
   assert.equal(workspace.local!.baseSha, head);
   assert.equal(
     workspace.local!.worktreePath,
