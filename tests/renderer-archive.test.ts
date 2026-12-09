@@ -24,6 +24,8 @@ async function launch(pending = false) {
   }));
   const { element, document } = fakeDocument();
   const sent: unknown[] = [];
+  const renames: [string, string][] = [];
+  const rename = { refuse: "" };
   const requests: unknown[] = [];
   let tick: (() => void) | undefined;
   let connected = true;
@@ -47,6 +49,13 @@ async function launch(pending = false) {
     },
     setWorkspaceState: async () => {
       requests.push(["setWorkspaceState"]);
+    },
+    renameWorkspace: async (id: string, name: string) => {
+      renames.push([id, name]);
+      if (rename.refuse) throw new Error(rename.refuse);
+      const w = workspaces.find((w) => w.id === id)!;
+      w.name = name;
+      return { ...w, local: { ...w.local! } };
     },
     archiveWorkspace: async (id: string, discard: boolean) => {
       sent.push([id, discard]);
@@ -89,6 +98,8 @@ async function launch(pending = false) {
   return {
     element,
     sent,
+    renames,
+    rename,
     requests,
     workspaces,
     storage,
@@ -189,4 +200,71 @@ test("an uncertain message prevents archive and can be dismissed after external 
   assert.ok(storage.has("argent.pending"));
   element("pending-dismiss").click();
   assert.equal(storage.has("argent.pending"), false);
+});
+
+test("rename shows what stays, sends the trimmed name once and keeps the dialog open on a refusal", async () => {
+  const { element, workspaces, poll, renames, rename } = await launch();
+  Object.assign(workspaces[0]!, { name: "Silver", symbol: "Ag" });
+  Object.assign(workspaces[0]!.local!, {
+    branch: "argent/silver",
+    element: "silver",
+  });
+  await poll();
+  const texts = (cls: string) => {
+    const found: string[] = [];
+    const walk = (node: ReturnType<typeof element>) => {
+      for (const child of node.children) {
+        if (child.className.split(" ").includes(cls))
+          found.push(child.textContent);
+        walk(child);
+      }
+    };
+    walk(element("workspace-list"));
+    return found;
+  };
+  // The name and its symbol in the sidebar; an older workspace shows its branch.
+  assert.deepEqual(texts("row-label").sort(), ["Silver", "argent/two"]);
+  assert.deepEqual(texts("row-symbol"), ["Ag"]);
+  element("workspace-rename").click();
+  assert.equal(element("rename-dialog").open, true);
+  assert.equal(element("rename-input").value, "Silver");
+  assert.match(
+    element("rename-keeps").textContent,
+    /symbol Ag and the branch argent\/silver stay/,
+  );
+  element("rename-input").value = "   ";
+  element("rename-form").fire("submit");
+  assert.deepEqual(renames, []);
+  assert.equal(element("rename-error").hidden, false);
+  rename.refuse = "Another workspace in this repository is already named Gold";
+  element("rename-input").value = "Gold";
+  element("rename-form").fire("submit");
+  await settle();
+  assert.equal(element("rename-dialog").open, true);
+  assert.match(element("rename-error").textContent, /already named Gold/);
+  rename.refuse = "";
+  element("rename-input").value = "  Pricing fix ";
+  element("rename-form").fire("submit");
+  element("rename-form").fire("submit");
+  await settle();
+  assert.deepEqual(renames, [
+    ["one", "Gold"],
+    ["one", "Pricing fix"],
+  ]);
+  assert.equal(element("rename-dialog").open, false);
+  assert.deepEqual(texts("row-label").sort(), ["Pricing fix", "argent/two"]);
+  assert.deepEqual(texts("row-symbol"), ["Ag"]);
+  assert.equal(element("details-name").textContent, "Pricing fix (Ag)");
+  assert.equal(element("details-branch").textContent, "argent/silver");
+});
+
+test("switching workspace closes a rename without sending it", async () => {
+  const { element, renames } = await launch();
+  element("workspace-rename").click();
+  element("rename-input").value = "Elsewhere";
+  await openWorkspace(element, "two");
+  assert.equal(element("rename-dialog").open, false);
+  element("rename-form").fire("submit");
+  await settle();
+  assert.deepEqual(renames, []);
 });

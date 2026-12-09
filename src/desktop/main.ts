@@ -136,7 +136,7 @@ else {
       banners.get(id)?.close();
       const banner = new Notification({
         title: "Argent needs you",
-        body: workspace.local!.branch + " · " + reason,
+        body: (workspace.name ?? workspace.local!.branch) + " · " + reason,
       });
       banners.set(id, banner);
       banner.once("close", () => {

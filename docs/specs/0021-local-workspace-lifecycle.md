@@ -1,8 +1,11 @@
 # 0021: Readable local workspaces, archive and delete
 
-Status: planned acceptance criteria for item 15 in the [work queue](../../ROADMAP.md#work-queue).
-The [existing archive](0013-local-mvp.md#local-archive-acceptance) removes
-the worktree and keeps the branch. Restore and Delete are planned.
+Status: acceptance criteria for item 15 in the [work queue](../../ROADMAP.md#work-queue).
+[Identify a workspace](#identify-a-workspace) is implemented; see its
+[implementation evidence](#naming-implementation-evidence). The
+[existing archive](0013-local-mvp.md#local-archive-acceptance) removes
+the worktree and keeps the branch. The folded Archived group, Restore and
+Delete are planned, and Delete waits for its security review.
 
 ## Identify a workspace
 
@@ -16,6 +19,40 @@ the worktree and keeps the branch. Restore and Delete are planned.
   names, comparing trimmed names without case distinctions in that repository.
   Show the assigned symbol and actual branch even after rename. Restart must
   preserve both. Existing workspaces keep their IDs, history and branches.
+
+### Naming implementation evidence
+
+What `main` does:
+
+- The table holds the 118 named elements and their symbols. A new workspace
+  takes a random element not used in its repository, as a display name of any
+  workspace there (archived included) or as a branch: an `argent/` branch in
+  the repository or on a remote it has fetched, any branch Argent recorded,
+  or a name another creation in the same service is still reserving. Once all 118 are taken, names continue
+  in numbered rounds (`Silver 2` on `argent/silver-2`, up to round 99), and
+  past that creation is refused with the reason. Argent's branch record is
+  unique across repositories, so an element's branch is never reused in a
+  second repository either.
+- The element is stored with the worktree record and fixed. Every check that
+  used to require `argent/<id prefix>` now requires the branch derived from
+  the stored element, or the ID-prefix form for a workspace without one. The
+  desktop bridge and the publisher accept only those two forms.
+- An element branch can already exist on GitHub, for example when the same
+  repository is used through Argent on another computer and not yet fetched
+  here. Publication then refuses with "The GitHub workspace branch already
+  exists" and pushes nothing; the branch cannot be renamed yet.
+- Rename stores a display name only, outside the worktree record, so it never
+  marks a check or consent stale. Names are trimmed, 1 to 40 characters,
+  without control or invisible formatting characters, and unique in the
+  repository ignoring case. Older workspaces show their branch until renamed;
+  they keep their ID, history and branch.
+- The sidebar shows the name with the element symbol beside it (hidden in the
+  collapsed rail); Needs you and attention notifications use the name;
+  Workspace details shows the name, symbol and branch; the workspace menu
+  offers **Rename workspace…**.
+
+Not yet shown: a desktop walkthrough of creating and renaming in the built
+app, and the remaining exit evidence below.
 
 ## Choose whether to keep the branch
 

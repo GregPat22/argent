@@ -111,8 +111,11 @@ export function workspaceDetail(workspace: Workspace): string {
     ? workspace.local.branch
     : workspace.repository.replace(/^https:\/\//, "");
 }
+/** A local workspace's readable name, or its branch from before names existed. */
 export function rowLabel(workspace: Workspace): string {
-  return workspace.local ? workspace.local.branch : day(workspace.createdAt);
+  return workspace.local
+    ? (workspace.name ?? workspace.local.branch)
+    : day(workspace.createdAt);
 }
 
 export interface WorkspaceGroup {

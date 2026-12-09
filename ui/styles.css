@@ -911,6 +911,31 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   color: var(--faint);
   font-size: 11px;
 }
+/* The workspace's element symbol, assigned at creation and kept on rename. */
+.row-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 22px;
+  height: 20px;
+  padding: 0 3px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--sterling);
+  font: 500 10.5px var(--mono);
+  letter-spacing: 0.01em;
+}
+.workspace-row.selected .row-symbol {
+  border-color: var(--line-strong);
+  color: var(--polished);
+}
+.workspace-row.is-stopped .row-symbol {
+  color: var(--faint);
+}
+.rail .row-symbol {
+  display: none;
+}
 .row-glyph {
   display: inline-flex;
   align-items: center;

@@ -33,6 +33,7 @@ import {
   isWorking,
   message,
   readableError,
+  rowLabel,
   terminalStates,
   workspaceDetail,
   workspaceTitle,
@@ -64,6 +65,7 @@ let epoch = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let resolving = "";
 let archiving = "";
+let renaming = "";
 let notificationWorkspace = "";
 
 restore();
@@ -82,6 +84,7 @@ function formError(id: string, error?: unknown): void {
   const fields: Record<string, string> = {
     "workspace-form-error": "repository-input",
     "resolve-form-error": "resolution-input",
+    "rename-error": "rename-input",
   };
   const field = fields[id];
   if (field) byId(field).setAttribute("aria-invalid", String(!!error));
@@ -128,6 +131,8 @@ function renderHeader(): void {
   show("workspace-parallel", !!local);
   enable("workspace-parallel", state.connected && !state.mutationBusy);
   show("copy-path", !!local && !workspace?.archiveStatus);
+  show("workspace-rename", !!local);
+  enable("workspace-rename", state.connected && !state.mutationBusy);
   show("workspace-archive", !!local && !workspace?.archiveStatus);
   enable("workspace-archive", canArchive(workspace));
   if (
@@ -135,6 +140,12 @@ function renderHeader(): void {
     (archiving !== workspace?.id || !canArchive(workspace))
   )
     dialog("archive-dialog").close();
+  // A rename applies to the workspace it was opened for, while connected.
+  if (
+    dialog("rename-dialog").open &&
+    (renaming !== workspace?.id || !state.connected)
+  )
+    dialog("rename-dialog").close();
   show(
     "workspace-lifecycle",
     !workspace?.archiveStatus && !workspace?.commitNeedsAttention,
@@ -716,6 +727,66 @@ byId("workspace-archive").addEventListener("click", () => {
   byId<HTMLInputElement>("archive-discard").checked = false;
   setText("archive-confirm", "Archive workspace");
   openDialog("archive-dialog", "archive-cancel");
+});
+byId("workspace-rename").addEventListener("click", () => {
+  const workspace = currentWorkspace();
+  if (!workspace?.local || !state.connected || state.mutationBusy) return;
+  byId("workspace-menu").hidePopover?.();
+  renaming = workspace.id;
+  const input = byId<HTMLInputElement>("rename-input");
+  input.value = rowLabel(workspace);
+  setText(
+    "rename-keeps",
+    `Only the name changes. ${
+      workspace.symbol ? `The symbol ${workspace.symbol} and the` : "The"
+    } branch ${workspace.local.branch} stay as they are.`,
+  );
+  formError("rename-error");
+  openDialog("rename-dialog", "rename-input");
+  input.select?.();
+});
+function closeRename(): void {
+  dialog("rename-dialog").close();
+  renaming = "";
+  byId("workspace-menu-button").focus();
+}
+byId("rename-cancel").addEventListener("click", closeRename);
+dialog("rename-dialog").addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeRename();
+});
+byId<HTMLFormElement>("rename-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const id = renaming;
+  const button = byId<HTMLButtonElement>("rename-confirm");
+  if (
+    !dialog("rename-dialog").open ||
+    !id ||
+    id !== currentWorkspace()?.id ||
+    button.disabled
+  )
+    return;
+  const name = byId<HTMLInputElement>("rename-input").value.trim();
+  if (!name) {
+    formError("rename-error", new Error("Enter a name for this workspace."));
+    return;
+  }
+  button.disabled = true;
+  button.setAttribute("aria-busy", "true");
+  void (async () => {
+    try {
+      const updated = await api().renameWorkspace(id, name);
+      state.workspaces = merge(state.workspaces, [updated]);
+      if (renaming === id) closeRename();
+      render();
+    } catch (error) {
+      // Keep the dialog open so a duplicate name can be corrected.
+      formError("rename-error", error);
+    } finally {
+      button.disabled = false;
+      button.setAttribute("aria-busy", "false");
+    }
+  })();
 });
 function closeArchive(): void {
   dialog("archive-dialog").close();

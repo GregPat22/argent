@@ -12,6 +12,7 @@ import {
   UncertainExecutionError,
 } from "./domain.js";
 import { git } from "./git.js";
+import { managedBranch } from "./workspace-names.js";
 import type { Store } from "./store.js";
 
 export interface DirectoryIdentity {
@@ -147,7 +148,7 @@ export async function readAtBase<T>(
       workspace.id !== workspaceId ||
       !ID.test(workspace.id) ||
       !GIT_OBJECT_ID.test(local.baseSha) ||
-      local.branch !== `argent/${workspace.id.slice(0, 8)}`
+      local.branch !== managedBranch(workspace.id, local.element)
     )
       throw unsafe();
     const root = await realpath(worktreeRoot);

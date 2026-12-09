@@ -57,6 +57,7 @@ import {
   validateCandidateConsentReceipt,
 } from "./candidate-review.js";
 import { REVIEW_LIMITS } from "../local-command-review.js";
+import { isManagedBranch, validateDisplayName } from "../workspace-names.js";
 
 export const APP_URL = "argent://app/index.html";
 
@@ -113,7 +114,7 @@ function publicationResponse(
     (input &&
       (target.repository !== input.repository ||
         target.baseBranch !== input.baseBranch)) ||
-    target.branch !== "argent/" + workspaceId.slice(0, 8) ||
+    !isManagedBranch(workspaceId, target.branch) ||
     !matches(target.headSha, /^[a-f0-9]{40}$/) ||
     !matches(target.baseSha, /^[a-f0-9]{40}$/) ||
     target.branch === target.baseBranch ||
@@ -610,7 +611,7 @@ export class DesktopClient {
         if (
           typeof review.identity !== "string" ||
           CANDIDATE_IDENTITY.exec(review.identity)?.[0] !== review.identity ||
-          review.branch !== `argent/${args[0].slice(0, 8)}` ||
+          !isManagedBranch(args[0], review.branch) ||
           review.author !== details.author ||
           review.email !== details.email ||
           review.message !== details.message
@@ -672,6 +673,25 @@ export class DesktopClient {
           workspace.archiveStatus !== "archived"
         )
           throw new DomainError(502, "Archive outcome could not be confirmed");
+        return workspace;
+      }
+      case "renameWorkspace": {
+        if (args.length !== 2 || !uuid(args[0]) || typeof args[1] !== "string")
+          throw new DomainError(400, "Expected a workspace and a name");
+        const name = validateDisplayName(args[1]);
+        const workspace = (await send(
+          connection,
+          `/workspaces/${id()}/name`,
+          "POST",
+          { name },
+        )) as Workspace | null;
+        if (
+          !workspace ||
+          workspace.id !== args[0] ||
+          !workspace.local ||
+          workspace.name !== name
+        )
+          throw new DomainError(502, "Rename outcome could not be confirmed");
         return workspace;
       }
       case "getWorkspace":

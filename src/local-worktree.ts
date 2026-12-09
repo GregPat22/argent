@@ -19,6 +19,12 @@ import {
   type WorktreeEvidence,
 } from "./domain.js";
 import type { Store } from "./store.js";
+import {
+  chooseElementName,
+  managedBranch,
+  nameKey,
+  type ElementName,
+} from "./workspace-names.js";
 
 const ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 
@@ -106,9 +112,55 @@ function inside(root: string, path: string): boolean {
   return child !== "" && !child.startsWith("..") && !isAbsolute(child);
 }
 
+// Names chosen by creations still in progress in this service, so that two
+// concurrent creations never pick the same one before either is recorded.
+const reservedSlugs = new Set<string>();
+const reservedNames = new Map<string, Set<string>>();
+
+async function reserveName(
+  store: Store,
+  repositoryPath: string,
+): Promise<{ element: ElementName; release: () => void }> {
+  const refs = await text(repositoryPath, [
+    "for-each-ref",
+    "--format=%(refname)",
+    "refs/heads/argent/",
+    "refs/remotes/",
+  ]);
+  const taken = store.takenNames(repositoryPath);
+  // Never adopt an existing branch, whoever created it. A name whose branch a
+  // known remote already has would also be refused at publication.
+  for (const ref of refs.split("\n")) {
+    const at = ref.indexOf("/argent/");
+    if (
+      ref.startsWith("refs/heads/argent/") ||
+      (ref.startsWith("refs/remotes/") && at > "refs/remotes".length)
+    )
+      taken.slugs.add(ref.slice(at + "/argent/".length));
+  }
+  for (const slug of reservedSlugs) taken.slugs.add(slug);
+  for (const name of reservedNames.get(repositoryPath) ?? [])
+    taken.names.add(name);
+  const element = chooseElementName(taken);
+  const key = nameKey(element.name);
+  const names = reservedNames.get(repositoryPath) ?? new Set<string>();
+  reservedNames.set(repositoryPath, names);
+  reservedSlugs.add(element.slug);
+  names.add(key);
+  return {
+    element,
+    release: () => {
+      reservedSlugs.delete(element.slug);
+      names.delete(key);
+      if (!names.size) reservedNames.delete(repositoryPath);
+    },
+  };
+}
+
 /**
- * Creates branch `argent/<id prefix>` at the repository's current commit in a
- * private worktree, then records it. A failure removes what it created.
+ * Creates branch `argent/<element>` at the repository's current commit in a
+ * private worktree, then records it with its readable name. A failure removes
+ * what it created.
  */
 export async function createLocalWorkspace(
   store: Store,
@@ -128,13 +180,29 @@ export async function createLocalWorkspace(
       "Repository and Argent's data directory must not contain each other",
     );
   const id = randomUUID();
-  const branch = `argent/${id.slice(0, 8)}`;
+  const { element, release } = await reserveName(store, repository.path);
+  try {
+    return await createReserved(store, root, repository, id, element);
+  } finally {
+    release();
+  }
+}
+
+async function createReserved(
+  store: Store,
+  root: string,
+  repository: { path: string; head: string },
+  id: string,
+  element: ElementName,
+): Promise<Workspace> {
+  const branch = managedBranch(id, element.slug);
   const worktreePath = join(root, id);
   const local = {
     repositoryPath: repository.path,
     branch,
     baseSha: repository.head,
     worktreePath,
+    element: element.slug,
   };
   // Git also accepts an existing empty directory. Reserve it ourselves first.
   await mkdir(worktreePath, { mode: 0o700 });

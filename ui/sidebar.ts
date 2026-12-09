@@ -139,6 +139,15 @@ export function renderSidebar(): void {
             on: { click: () => actions.selectWorkspace(workspace.id) },
           },
           mark,
+          ...(workspace.symbol
+            ? [
+                h("span", {
+                  class: "row-symbol",
+                  text: workspace.symbol,
+                  attrs: { "aria-hidden": "true" },
+                }),
+              ]
+            : []),
           h(
             "span",
             { class: "row-text" },

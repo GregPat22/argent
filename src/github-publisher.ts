@@ -18,6 +18,7 @@ import { DomainError, UncertainExecutionError } from "./domain.js";
 import { directoryIdentity } from "./local-worktree-identity.js";
 import { captureProcess } from "./process-group.js";
 import { record } from "./repository-access.js";
+import { isArgentBranch } from "./workspace-names.js";
 import {
   publicationGraphQL,
   type PublicationRequest,
@@ -77,7 +78,7 @@ export function validatePublicationTarget(t: PublicationTarget): void {
   if (
     !t ||
     !githubRepository(t.repository) ||
-    !matches(t.branch, /^argent\/[a-f0-9]{8}$/) ||
+    !isArgentBranch(t.branch) ||
     !publicationBaseRef(t.baseBranch) ||
     t.baseBranch === t.branch ||
     !matches(t.headSha, sha) ||

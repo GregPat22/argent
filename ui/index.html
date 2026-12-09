@@ -184,6 +184,10 @@
           >
             <h2 id="workspace-details-title">Workspace details</h2>
             <dl class="details-facts">
+              <div id="details-name-row" hidden>
+                <dt>Name</dt>
+                <dd id="details-name"></dd>
+              </div>
               <div>
                 <dt>Worktree</dt>
                 <dd id="details-worktree" class="mono"></dd>
@@ -281,6 +285,14 @@
             <button id="workspace-parallel" class="menu-item">
               <span class="icon icon-plus" aria-hidden="true"></span> New
               workspace from this repository <kbd>⌘N</kbd>
+            </button>
+            <button
+              id="workspace-rename"
+              class="menu-item"
+              aria-haspopup="dialog"
+              hidden
+            >
+              Rename workspace…
             </button>
             <hr />
             <button
@@ -1366,6 +1378,30 @@
           Create local commit
         </button>
       </div>
+    </dialog>
+    <dialog id="rename-dialog" aria-labelledby="rename-title">
+      <form class="dialog-form" id="rename-form" novalidate>
+        <h2 id="rename-title">Rename workspace</h2>
+        <label
+          >Name
+          <input
+            id="rename-input"
+            maxlength="40"
+            required
+            autocomplete="off"
+            spellcheck="false"
+        /></label>
+        <p id="rename-keeps"></p>
+        <p id="rename-error" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button id="rename-cancel" type="button" class="button">
+            Cancel
+          </button>
+          <button id="rename-confirm" type="submit" class="button primary">
+            Rename
+          </button>
+        </div>
+      </form>
     </dialog>
     <dialog id="archive-dialog" aria-labelledby="archive-title">
       <div class="dialog-form">
