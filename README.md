@@ -87,7 +87,7 @@ Review by exception is in the app and stays after its
 [real-work trial](docs/specs/0020-cockpit.md#real-work-trial-5-december-2026).
 The [follow-up](docs/specs/0020-cockpit.md#trial-defect-verification) records the fixes and their verification.
 Before the signed macOS download come Codex and its models, readable
-workspace names, an Archived group and deletion, and shipping from Argent
+workspace names, restoring and deleting archived workspaces, and shipping from Argent
 through commit, pull request and a merge of the exact commit Argent checked, then clean-up. The checked-links experiment
 follows the release. A link grants no access and carries no messages between agents.
 Cursor and OpenCode come later.

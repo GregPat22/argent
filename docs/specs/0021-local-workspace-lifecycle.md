@@ -4,8 +4,10 @@ Status: acceptance criteria for item 15 in the [work queue](../../ROADMAP.md#wor
 [Identify a workspace](#identify-a-workspace) is implemented; see its
 [implementation evidence](#naming-implementation-evidence). The
 [existing archive](0013-local-mvp.md#local-archive-acceptance) removes
-the worktree and keeps the branch. The folded Archived group, Restore and
-Delete are planned, and Delete waits for its security review.
+the worktree and keeps the branch, and the
+[folded Archived group](#archived-group-implementation-evidence) is
+implemented. Restore and Delete are planned, and Delete waits for its
+security review.
 
 ## Identify a workspace
 
@@ -71,6 +73,29 @@ List commits reachable from the branch but not the current base, by short ID
 and subject. If the list cannot be established or displayed in full, refuse
 deletion. Require explicit confirmation for those commits, separate from
 discarding uncommitted or ignored files. Cancel leaves everything intact.
+
+### Archived group implementation evidence
+
+What `main` does:
+
+- Each repository in the sidebar lists its active workspaces, then a folded
+  **Archived** group with a count, shown only when that repository has a
+  confirmed archive. An archive still awaiting inspection stays in the main
+  list, where it needs a person.
+- The group is closed by default. It opens on its own only when the
+  workspace in view is inside it, for example right after archiving it, and
+  otherwise keeps the open or closed state the person chose while the list
+  refreshes. The collapsed rail hides it. Search (Cmd+K) still finds
+  archived workspaces.
+- Selecting an archived entry shows its conversation and kept branch as
+  before. There is no Restore or Delete yet.
+
+Tests: a renderer model test separates confirmed archives from ones awaiting
+inspection, and a renderer test archives a workspace and follows it into the
+open fold, then checks that the person's choice survives refreshes. Both
+fail if archived workspaces stay in the main list. The desktop workspace
+walkthrough archives a clean worktree and checks that the row is only inside
+the open fold.
 
 ## Branch deletion review criteria
 
