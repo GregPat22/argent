@@ -1,3 +1,4 @@
+import { agentName } from "./agent.js";
 import { renderChecks, wireChecks } from "./checks.js";
 // Orchestrates refresh and rendering. Execution stays with the local service;
 // this window only reads state and sends explicit, idempotent requests.
@@ -252,7 +253,7 @@ function render(): void {
       workspace.archiveStatus
         ? `Branch ${workspace.local!.branch}`
         : local
-          ? `Claude Code works on ${workspace.local!.branch} in its own worktree. Your checkout is not changed. Describe a task below to start.`
+          ? `${agentName(workspace.agent)} works on ${workspace.local!.branch} in its own worktree. Your checkout is not changed. Describe a task below to start.`
           : "Scripted steps and a checked artifact. No model, no cloud, no repository access. Describe a task below to start.",
     );
     renderTranscript();
@@ -518,7 +519,10 @@ async function chooseRepository(sendDraft: boolean): Promise<void> {
 
   let createdId: string | undefined;
   await mutate(async () => {
-    const workspace = await api().createLocalWorkspace();
+    const workspace = await api().createLocalWorkspace(
+      undefined,
+      fromWelcome ? state.welcomeAgent : undefined,
+    );
     if (!workspace) return;
     createdId = workspace.id;
     const choice = state.choices.get("");

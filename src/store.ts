@@ -35,8 +35,11 @@ import {
   requireString,
   type Evidence,
   type LocalWorktree,
+  localAgent,
+  type LocalAgent,
+  isCodexThread,
   type ObservedAgentContext,
-  claudeOptions,
+  runOptions,
   isReportedModel,
   type PermissionMode,
   type Run,
@@ -93,8 +96,9 @@ function readRun(row: Row): Run {
     task: row.task as string,
     status: row.status as Run["status"],
     simulation: row.simulation === 1,
+    ...(row.simulation === 0 ? { agent: localAgent(row.local_agent) } : {}),
     permissionMode: row.permission_mode as PermissionMode,
-    ...claudeOptions({
+    ...runOptions({
       model: row.requested_model ?? undefined,
       effort: row.requested_effort ?? undefined,
     }),
@@ -123,6 +127,7 @@ function readWorkspace(row: Row): Workspace {
     createdAt: row.created_at as number,
   };
   if (workspace.provider === "local-worktree") {
+    workspace.agent = localAgent(row.local_agent);
     workspace.local = {
       repositoryPath: row.repository_path as string,
       branch: row.branch as string,
@@ -227,6 +232,12 @@ export class Store {
         agent_session_started INTEGER NOT NULL DEFAULT 0 CHECK(agent_session_started IN (0, 1))
       ) STRICT;
     `);
+      for (const table of ["workspaces", "runs"])
+        addColumn(
+          this.db,
+          table,
+          "local_agent TEXT NOT NULL DEFAULT 'claude-code' CHECK(local_agent IN ('claude-code','codex'))",
+        );
       addColumn(this.db, "local_worktrees", "creation_identity TEXT");
       // Readable names (spec 0021). Both stay NULL on older workspaces.
       addColumn(this.db, "local_worktrees", "element TEXT");
@@ -379,6 +390,7 @@ export class Store {
     agentSessionId: string,
     now = Date.now(),
     creationIdentity: string | null = null,
+    agent: LocalAgent = "claude-code",
   ): Workspace {
     const element =
       local.element === undefined ? undefined : elementName(local.element);
@@ -395,10 +407,10 @@ export class Store {
         );
       this.db
         .prepare(
-          `INSERT INTO workspaces (id, repository, state, created_at, provider)
-          VALUES (?, ?, 'running', ?, 'local-worktree')`,
+          `INSERT INTO workspaces (id, repository, state, created_at, provider, local_agent)
+          VALUES (?, ?, 'running', ?, 'local-worktree', ?)`,
         )
-        .run(id, local.repositoryPath, now);
+        .run(id, local.repositoryPath, now, localAgent(agent));
       this.db
         .prepare(
           `INSERT INTO local_worktrees (workspace_id, repository_path, branch,
@@ -745,6 +757,32 @@ export class Store {
     };
   }
 
+  /** Bind the CLI-issued thread to the currently leased run, once. */
+  bindCodexThread(runId: string, token: string, thread: string): void {
+    this.transaction(() => {
+      const run = this.owned(runId, token, Date.now());
+      if (
+        run.agent !== "codex" ||
+        run.status !== "running" ||
+        !isCodexThread(thread)
+      )
+        throw new DomainError(409, "Invalid Codex thread");
+      const session = this.agentSession(run.workspaceId);
+      if (session.started && session.id !== thread)
+        throw new DomainError(409, "Codex returned a different thread");
+      if (!session.started) {
+        const result = this.db
+          .prepare(
+            "UPDATE OR IGNORE local_worktrees SET agent_session_id = ?, agent_session_started = 1 WHERE workspace_id = ? AND agent_session_started = 0",
+          )
+          .run(thread, run.workspaceId);
+        if (!result.changes)
+          throw new DomainError(409, "Codex thread already in use");
+        this.event(run.id, "run.thread_bound", { agent: "codex" }, Date.now());
+      }
+    });
+  }
+
   markAgentSessionStarted(workspaceId: string): void {
     this.db
       .prepare(
@@ -831,7 +869,9 @@ export class Store {
     const permission = permissionMode(mode);
     const workspace = this.getWorkspace(workspaceId);
     const real = workspace.provider === "local-worktree";
-    const choice = claudeOptions(options);
+    const choice = runOptions(options);
+    if (workspace.agent === "codex" && choice.effort)
+      throw new DomainError(400, "Claude Code effort is unavailable for Codex");
     if (!real && (choice.model || choice.effort))
       throw new DomainError(400, "Simulated runs have no model or effort");
     const bounds = real ? LOCAL_RUNTIME : SIMULATION_RUNTIME;
@@ -864,6 +904,7 @@ export class Store {
       }
       return {
         previous: run,
+        agent: workspace.agent,
         real,
         text,
         requestKey,
@@ -887,6 +928,7 @@ export class Store {
     }
     return {
       previous: null,
+      agent: workspace.agent,
       real,
       text,
       requestKey,
@@ -907,23 +949,31 @@ export class Store {
   ): Run {
     return this.transaction(() => {
       const now = at ?? Date.now();
-      const { previous, real, text, requestKey, permission, runtime, choice } =
-        this.inspectRunSubmission(
-          workspaceId,
-          task,
-          key,
-          maxRuntimeMs,
-          mode,
-          options,
-        );
+      const {
+        previous,
+        agent,
+        real,
+        text,
+        requestKey,
+        permission,
+        runtime,
+        choice,
+      } = this.inspectRunSubmission(
+        workspaceId,
+        task,
+        key,
+        maxRuntimeMs,
+        mode,
+        options,
+      );
       if (previous) return previous;
       const id = randomUUID();
       this.db
         .prepare(
           `INSERT INTO runs
         (id, workspace_id, task, request_key, status, max_runtime_ms, created_at,
-        simulation, permission_mode, requested_model, requested_effort)
-        VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?)`,
+        simulation, permission_mode, requested_model, requested_effort, local_agent)
+        VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -936,6 +986,7 @@ export class Store {
           permission,
           choice.model ?? null,
           choice.effort ?? null,
+          agent ?? "claude-code",
         );
       this.event(
         id,
@@ -944,7 +995,7 @@ export class Store {
           ? {
               simulation: false,
               permissionMode: permission,
-              agent: "claude-code",
+              agent,
               ...choice,
             }
           : { simulation: true },

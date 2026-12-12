@@ -1,3 +1,4 @@
+import { agentName } from "./agent.js";
 // Argent's record of a finished run, drawn as a row of hallmarks. A mark is
 // struck only when Argent holds the data behind it; the rest stay as outlines,
 // so "nothing was tested" is visible rather than implied.
@@ -46,7 +47,7 @@ function marks(run: RunView, artifact: ArtifactView): Mark[] {
       name: "Maker’s mark",
       value: run.simulation
         ? `Scripted demo · ${limitLabel(run.maxRuntimeMs)}`
-        : `Claude Code · ${run.permissionMode === "full" ? "full access" : "edits only"} · ${limitLabel(run.maxRuntimeMs)}`,
+        : `${agentName(run.agent)} · ${run.permissionMode === "full" ? "full access" : "edits only"} · ${limitLabel(run.maxRuntimeMs)}`,
       struck: true,
       glyph: () => [
         svg("path", { d: "M10 14h60l6 12-6 12H10l-6-12z" }),

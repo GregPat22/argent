@@ -899,6 +899,32 @@ export async function runDesktopSmoke(
         `open ${selector} choices`,
       );
     };
+    await openPicker("#welcome-agent");
+    await clickAtCenter('#welcome-agent option[value="codex"]');
+    await until(
+      () =>
+        js(`document.querySelector('#welcome-agent').value==="codex" &&
+      document.querySelector('#welcome-effort-chip').hidden &&
+      document.querySelector('#welcome-default').textContent==="Codex default"`),
+      "Codex hides Claude effort",
+    );
+    await openPicker("#welcome-model");
+    await clickAtCenter('#welcome-model option[value="gpt-6.2-sol"]');
+    await until(
+      () =>
+        js(`document.querySelector('#welcome-model').value==="gpt-6.2-sol"`),
+      "Codex model",
+    );
+    await capture("codex-selection");
+    await openPicker("#welcome-agent");
+    await clickAtCenter('#welcome-agent option[value="claude-code"]');
+    await until(
+      () =>
+        js(
+          `!document.querySelector('#welcome-effort-chip').hidden && document.querySelector('#welcome-model').value===""`,
+        ),
+      "Claude resets Codex choice",
+    );
     await openPicker("#welcome-model");
     await clickAtCenter('#welcome-model option[value="sonnet"]');
     await until(

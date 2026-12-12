@@ -1,3 +1,4 @@
+import { agentName } from "./agent.js";
 // The card column (spec 0020, "Cards"): Roadmap, Changes, Evidence and Pull
 // request, in that order, each folded to one line from a record Argent holds. The
 // layout stays still; only text and tone change, at the moments Argent
@@ -1381,6 +1382,10 @@ function renderDetails(head: Head | null): void {
       : "",
   );
   show("details-name-row", !!local && !!workspace?.name);
+  setText(
+    "details-agent",
+    "Local, not a sandbox: " + agentName(workspace?.agent) + " runs as you.",
+  );
   setText("details-base", local ? shortCommit(local.baseSha) : "");
   setAttr(byId("details-base"), "title", local?.baseSha ?? "");
   setText(

@@ -86,8 +86,8 @@ checks Argent runs itself, a report of whether the commit changed what judges
 it (its tests, what the approved commands run, or its dependencies) and a
 human-controlled pull request that a person can merge from Argent, bound to
 the commit they reviewed. It includes review by exception: one list that says
-which workspaces need a person and why. Codex and its per-run model choice are
-part of it too; the local composer already supports Claude Code model and
+which workspaces need a person and why. [Codex and per-run model choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) are
+in development for that release. The local composer already supports Claude Code model and
 effort requests. Checked links between workspaces follow the release, as an experiment:
 Argent warns when two linked workspaces changed the same paths and runs the
 approved tests on a trial merge of their exact commits. More kinds of project

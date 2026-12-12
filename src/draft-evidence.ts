@@ -1,5 +1,9 @@
 import { createHash } from "node:crypto";
-import { DomainError, type ObservedAgentContext } from "./domain.js";
+import {
+  DomainError,
+  type LocalAgent,
+  type ObservedAgentContext,
+} from "./domain.js";
 import { judgingChangeCount, type FileFindings } from "./judging-changes.js";
 import type { LocalCheckView } from "./local-checks.js";
 import type { LocalCommandCandidateReview } from "./local-command-review.js";
@@ -54,7 +58,9 @@ export function draftEvidenceBody(
   check: LocalCheckView | null,
   consentId: string | null,
   agent: ObservedAgentContext | null = null,
+  workspaceAgent: LocalAgent = "claude-code",
 ): string {
+  const name = workspaceAgent === "codex" ? "Codex" : "Claude Code";
   const { observation: o, files, judgingChanges: report } = review;
   const diffHash = createHash("sha256")
     .update(
@@ -85,8 +91,8 @@ export function draftEvidenceBody(
     "The manifest covers changed paths, modes and Git blob IDs between these commits.",
     "",
     agent
-      ? `The latest completed Claude Code run observed this branch and commit at exit. Permission mode: ${agent.permissionMode === "full" ? "full access" : "edits only"}. Model reported by the CLI: ${agent.reportedModel ? publicName(agent.reportedModel) : "unavailable"}.`
-      : "Workspace agent: Claude Code, using its CLI default model. The latest completed agent run supplies no matching context for this commit. Its model and permission mode are unavailable.",
+      ? `The latest completed ${name} run observed this branch and commit at exit. Permission mode: ${agent.permissionMode === "full" ? "full access" : "edits only"}. Model reported by the CLI: ${agent.reportedModel ? publicName(agent.reportedModel) : "unavailable"}.`
+      : `Workspace agent: ${name}. The latest completed agent run supplies no matching context for this commit. Its model and permission mode are unavailable.`,
     "",
     "### Latest setup/test check",
     "",
@@ -263,6 +269,7 @@ export async function readDraftEvidence(
         review.observation.baseSha,
         review.observation.headSha,
       ),
+      store.getWorkspace(workspaceId).agent,
     ),
   };
 }

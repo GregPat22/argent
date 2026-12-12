@@ -230,6 +230,7 @@ export async function ensureService(
         "TERM",
         "CLAUDE_CONFIG_DIR",
         "ARGENT_CLAUDE_PATH",
+        "ARGENT_CODEX_PATH",
       ]),
       ELECTRON_RUN_AS_NODE: "1",
       PLATFORM_DATA_DIR: directory,

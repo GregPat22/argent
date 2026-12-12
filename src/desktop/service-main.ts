@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { dirname } from "node:path";
 import { LocalWorkspace, ScriptedAgent } from "../adapters.js";
 import { recoveryOwner } from "../local-agent-recovery.js";
+import { CodexAgent } from "../codex.js";
 import { ClaudeCodeAgent } from "../claude-code.js";
 import { LocalWorktreeWorkspace } from "../local-worktree.js";
 import { dataPaths } from "../config.js";
@@ -53,6 +54,7 @@ try {
     new GitHubPublisher(),
     shutdown.signal,
   );
+  const codex = new CodexAgent(store, { recoveryOwner: owner });
   const agent = new ClaudeCodeAgent(store, { recoveryOwner: owner });
   const server = makeServer(store, token, {
     artifactRoot: paths.workspaces,
@@ -62,6 +64,7 @@ try {
     localChecks: true,
     publisher,
     recoveryOwner: owner,
+    checkCodexReadiness: () => codex.checkReadiness(shutdown.signal),
     checkClaudeReadiness: () => agent.checkReadiness(shutdown.signal),
     instanceId,
     build: buildIdentity(),
@@ -75,6 +78,7 @@ try {
     {
       workspace: new LocalWorktreeWorkspace(store, worktreeRoot),
       agent,
+      codex,
     },
   );
   for (const signal of ["SIGINT", "SIGTERM"] as const)

@@ -78,6 +78,7 @@ export interface AgentAdapter {
 
 /** Real local execution: used for `local-worktree` workspaces only. */
 export interface ExecutionAdapters {
+  codex?: AgentAdapter;
   workspace: WorkspaceAdapter;
   agent: AgentAdapter;
 }

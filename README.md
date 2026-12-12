@@ -77,6 +77,10 @@ to what enforces them. Local execution provides no prevention control. See the [
 
 ## Where it is going
 
+**In development.** [Codex and model choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) will let you
+choose Claude Code or Codex for each new workspace and request a model for
+each message. The CLI decides which models your sign-in can use.
+
 The [L1 walkthrough](docs/specs/0013-local-mvp.md#exit-evidence-for-l1)
 records a pull request opened through Argent and merged by a maintainer.
 Review by exception is in the app and stays after its

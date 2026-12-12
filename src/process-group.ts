@@ -138,6 +138,8 @@ interface CaptureLimits {
   maxBuffer?: number;
   timeoutMs?: number;
   allowedExitCodes?: number[];
+  /** Some CLI status probes write their answer to stderr. Never log it. */
+  outputStream?: "stderr";
 }
 
 /** Collect bounded output without blocking service requests or lease heartbeats. */
@@ -171,15 +173,16 @@ export async function captureProcessResult(
     execution = launchProcess(command, args, options, signal, 100);
     execution.child.stdin.on("error", () => {});
     execution.child.stdin.end();
-    execution.child.stdout.on("data", (chunk: Buffer) => {
+    const { stdout, stderr } = execution.child;
+    const capture = limits.outputStream === "stderr" ? stderr : stdout;
+    capture.on("data", (chunk: Buffer) => {
       bytes += chunk.length;
       if (bytes > (limits.maxBuffer ?? 1 << 20))
         controller.abort("process_output_limit");
       else output.push(chunk);
     });
-    // Error output is deliberately discarded: configuration and repository
-    // errors may contain secrets. Report a fixed command failure instead.
-    execution.child.stderr.resume();
+    // Discard the other channel. Diagnostics may contain secrets.
+    (capture === stdout ? stderr : stdout).resume();
     const result = await execution.exited;
     signal.throwIfAborted();
     if (

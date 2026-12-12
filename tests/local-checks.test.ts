@@ -1090,6 +1090,25 @@ test("draft preview revalidates the displayed review and binds failed phases to 
     }),
     /Permission mode: full access. Model reported by the CLI: unavailable/,
   );
+  const codexBody = draftEvidenceBody(
+    f.review,
+    recorded,
+    f.consent.id,
+    { permissionMode: "edits", reportedModel: null },
+    "codex",
+  );
+  assert.match(codexBody, /completed Codex run/);
+  assert.match(codexBody, /Model reported by the CLI: unavailable/);
+  assert.doesNotMatch(codexBody, /Claude Code/);
+  const unmatched = draftEvidenceBody(
+    f.review,
+    recorded,
+    f.consent.id,
+    null,
+    "codex",
+  );
+  assert.match(unmatched, /Workspace agent: Codex/);
+  assert.doesNotMatch(unmatched, /Claude Code|default model/);
   assert.match(old.body, /Checks failed for the reviewed commit/);
   assert.match(old.body, /setup: exit 7/);
   assert.match(old.body, /test: did not run/);

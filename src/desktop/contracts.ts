@@ -32,7 +32,8 @@ export type {
 } from "../workspace-summary.js";
 export type { LocalCheckView } from "../local-checks.js";
 import type {
-  ClaudeOptions,
+  RunOptions,
+  LocalAgent,
   Evidence,
   Page,
   PermissionMode,
@@ -171,7 +172,10 @@ export interface DesktopBridge {
    * in a native dialog, or reused from `fromWorkspaceId`; the renderer never
    * supplies a path. Resolves to null when the dialog is cancelled.
    */
-  createLocalWorkspace(fromWorkspaceId?: string): Promise<Workspace | null>;
+  createLocalWorkspace(
+    fromWorkspaceId?: string,
+    agent?: LocalAgent,
+  ): Promise<Workspace | null>;
   reviewStagedCommit(id: string, details: CommitDetails): Promise<StagedReview>;
   commitStagedChanges(
     id: string,
@@ -187,7 +191,7 @@ export interface DesktopBridge {
     maxRuntimeMs: number,
     key: string,
     permissionMode?: PermissionMode,
-    options?: ClaudeOptions,
+    options?: RunOptions,
   ): Promise<RunView>;
   getRun(id: string): Promise<RunView>;
   events(

@@ -1,3 +1,4 @@
+import { agentName } from "./agent.js";
 // The composer sends a message straight to the selected workspace. Permission
 // and time limit are chips; Full access is confirmed once per workspace and
 // returns to edits only after every send. An unconfirmed submission keeps its
@@ -60,6 +61,7 @@ function gate() {
 export function renderComposer(): void {
   const composer = input();
   const workspace = currentWorkspace();
+  const name = agentName(workspace?.agent);
   const local = isLocal(workspace);
   const pendingHere =
     state.pending && state.pending.workspaceId === state.selectedWorkspace
@@ -82,7 +84,7 @@ export function renderComposer(): void {
     !workspace
       ? ""
       : local
-        ? "What should Claude Code do here?"
+        ? "What should " + name + " do here?"
         : "Describe a scripted demo task",
   );
 
@@ -110,6 +112,7 @@ export function renderComposer(): void {
   const mode = pendingHere?.permissionMode ?? permission();
   const toggle = byId<HTMLButtonElement>("permission-toggle");
   show("permission-toggle", local);
+  show("codex-access-note", workspace?.agent === "codex");
   setText("permission-toggle", mode === "full" ? "Full access" : "Edits only");
   setAttr(toggle, "aria-pressed", String(mode === "full"));
   setClass(toggle, "is-full", mode === "full");
@@ -118,15 +121,20 @@ export function renderComposer(): void {
     toggle,
     "title",
     mode === "full"
-      ? "Claude Code may run any command as you for this message. Click for edits only."
-      : "Claude Code may read and edit files in this worktree. Commands are denied.",
+      ? name +
+          " may run any command as you for this message. Click for edits only."
+      : workspace?.agent === "codex"
+        ? "Codex can apply file edits with shell tools disabled."
+        : "Claude Code may read and edit files in this worktree. Commands are denied.",
   );
 
-  setText("agent-label", local ? "Claude Code" : "Scripted demo");
+  setText("agent-label", local ? name : "Scripted demo");
   setText(
     "composer-agent-note",
     local
-      ? "Runs as you · not a sandbox"
+      ? workspace?.agent === "codex"
+        ? "Codex · Runs as you · not a sandbox"
+        : "Runs as you · not a sandbox"
       : "Scripted demo. No model, cloud resource or pull request.",
   );
   setText("composer-status", status.hint);
