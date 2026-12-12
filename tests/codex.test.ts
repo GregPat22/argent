@@ -223,6 +223,25 @@ test("Codex rejects credentials other than ChatGPT and old versions without leak
   }
 });
 
+test("a missing Codex CLI names how to install it and sign in", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "argent-codex-missing-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const store = new Store(join(root, "platform.sqlite"));
+  t.after(() => store.close());
+  const codex = new CodexAgent(store, {
+    executable: join(root, "absent", "codex"),
+    env: { PATH: join(root, "absent"), HOME: root },
+  });
+  await assert.rejects(
+    codex.checkReadiness(new AbortController().signal),
+    (err: Error) =>
+      /Codex CLI not found/.test(err.message) &&
+      /brew install --cask codex/.test(err.message) &&
+      /codex login/.test(err.message) &&
+      /ARGENT_CODEX_PATH/.test(err.message),
+  );
+});
+
 test(
   "Codex rejects bad streams, thread substitution and nonzero exits, and cancels an active process",
   { timeout: 30000 },
