@@ -1,11 +1,13 @@
-# 0021: Readable local workspaces, archive and delete
+# 0021: Readable local workspaces, archive and restore
 
 Status: acceptance criteria for item 15 in the [work queue](../../ROADMAP.md#work-queue).
 [Identify a workspace](#identify-a-workspace) is implemented; see its
 [implementation evidence](#naming-implementation-evidence). The
 [existing archive](0013-local-mvp.md#local-archive-acceptance) removes
-the worktree and keeps the branch. The folded Archived group, Restore and
-Delete are planned, and Delete waits for its security review.
+the worktree and keeps the branch, and the
+[folded Archived group](#archived-group-implementation-evidence) is
+implemented, as is [Restore](#restore-implementation-evidence). There is
+no separate Delete ([12 December decision](../DECISIONS.md#removing-a-workspace-is-archive-then-restore--12-december-2026)).
 
 ## Identify a workspace
 
@@ -54,7 +56,7 @@ What `main` does:
 Not yet shown: a desktop walkthrough of creating and renaming in the built
 app, and the remaining exit evidence below.
 
-## Choose whether to keep the branch
+## Archive and restore
 
 Archive keeps the local branch and conversation. After confirmed removal,
 show the entry only in a collapsed Archived group. Restore attaches a new
@@ -64,53 +66,120 @@ record. A missing, moved or already checked-out branch blocks restore; never
 reset it, take over another checkout or create a substitute. Record the new
 worktree identity before accepting a turn.
 
-Delete removes the entry and the local branch Argent created, plus the
-managed worktree if it still exists. Keep remote branches and pull requests
-untouched. Show the repository, actual branch, base and what will be removed.
-List commits reachable from the branch but not the current base, by short ID
-and subject. If the list cannot be established or displayed in full, refuse
-deletion. Require explicit confirmation for those commits, separate from
-discarding uncommitted or ignored files. Cancel leaves everything intact.
+Argent offers no separate Delete. It never deletes a branch it created; the
+branch stays in the repository, where a person can delete it with Git.
 
-## Branch deletion review criteria
+### Archived group implementation evidence
 
-- Resolve the stored repository and creation identity server-side. Never use
-  a submitted path, display name or prefix as proof of ownership. Refuse an
-  missing or unknown base, the base branch itself, or a branch in another
-  worktree. Record the full local base ref at creation; never infer it from
-  the source checkout's later HEAD. For an archived entry, require the same
-  repository, ref and recorded tip as for Restore before offering deletion.
-  Entries without sufficient evidence require manual cleanup.
-- Bind consent to the workspace, repository, branch and exact branch and base
-  tips. Recheck before removal. A changed comparison needs a fresh preview;
-  verify the base tip and delete the branch at its expected old object ID
-  in one ref transaction. Both must be direct local branch refs; refuse
-  symbolic refs without following them.
-- Apply the existing archive ownership, directory, contents and idle-writer
-  checks before removing a worktree. Persist the lifecycle claim and event
-  together before mutation; exclude competing turns, checks and lifecycle
-  actions. Use trusted hook-free Git and no shell.
-- Remove the entry only after verifying the intended removals. A crash
-  between worktree removal and branch deletion leaves an inspectable entry
-  needing attention. Restart, Refresh and repeated requests must not replay
-  an uncertain deletion. A local process acting as the developer remains
-  outside Argent's control; document remaining races in implementation review.
+What `main` does:
+
+- Each repository in the sidebar lists its active workspaces, then a folded
+  **Archived** group with a count, shown only when that repository has a
+  confirmed archive. An archive still awaiting inspection stays in the main
+  list, where it needs a person.
+- The group is closed by default. It opens on its own only when the
+  workspace in view is inside it, for example right after archiving it, and
+  otherwise keeps the open or closed state the person chose while the list
+  refreshes. The collapsed rail hides it. Search (Cmd+K) still finds
+  archived workspaces.
+- Selecting an archived entry shows its conversation and kept branch as
+  before.
+- Right-clicking a workspace in the sidebar (or using the context-menu key)
+  opens it and shows the workspace menu's Rename, Archive, Copy worktree
+  path, Restore and New workspace entries beside the pointer. Each entry
+  only forwards to the matching workspace-menu action and is shown and
+  enabled exactly when that action is, so an archived workspace offers
+  Restore instead of Archive and nothing can be used while the service is
+  offline.
+
+Tests: a renderer model test separates confirmed archives from ones awaiting
+inspection, and a renderer test archives a workspace and follows it into the
+open fold, then checks that the person's choice survives refreshes. Both
+fail if archived workspaces stay in the main list. A renderer test
+right-clicks a row and archives that workspace from its menu, then checks
+the entries offered for an archived workspace and while offline; it fails
+if right-click is not wired. The desktop workspace walkthrough archives a
+clean worktree through a real right-click on its row and checks that the
+row is then only inside the open fold.
+
+### Restore evidence recorded
+
+What `main` records for Restore:
+
+- **Base branch.** At creation Argent records the full local ref the
+  repository was on (for example `refs/heads/main`). It is recorded only for
+  a direct `refs/heads/` branch that passes Git's ref-format check and whose
+  tip is the base commit. A detached HEAD, a branch ref that is itself
+  symbolic (it is never followed) or a tip that moved after HEAD was read
+  records nothing. The record is never inferred later from the repository's
+  current HEAD.
+- **Archived tip.** Archive records the branch tip it verified, with the
+  archive intent and before Git removes the worktree, so a restart that
+  finds the intent can still read the expected tip. The confirmed archive
+  carries the same tip.
+
+Workspaces created or archived before this have neither record. The base
+branch was recorded for a Delete that is no longer planned; it stays as a
+record of where a workspace started.
+
+Tests: creation records `refs/heads/main` and a nested branch name; a
+detached HEAD and a symbolic branch ref record nothing; a stored value that
+is not a branch ref is refused on read; an invalid tip is refused; the tip
+is stored with the intent and shown only after the archive is confirmed;
+an older database gains both columns empty.
+
+### Restore implementation evidence
+
+What `main` does:
+
+- **Restore workspace** appears in the workspace menu and on right-click for
+  a confirmed archive. It asks no confirmation, because it removes nothing.
+- Before any change, the service refuses with the reason, and changes
+  nothing, when: the archive has no recorded tip (it predates the record) or
+  still needs attention; the repository folder is missing, moved or no
+  longer a Git repository; the branch is missing, is now a symbolic ref, has
+  moved from the recorded tip, or is checked out in another folder; or a
+  folder already exists where the worktree goes. It never resets or moves
+  the branch, takes over another checkout or creates a substitute.
+- It then records a restore intent, creates the worktree at its old path on
+  the kept branch without checkout, confirms the directory and its
+  registration, fills the files from the branch tip without naming a commit
+  (so the branch cannot move), and confirms the branch, tip and
+  registration again. Only then does one transaction record the new
+  worktree identity, move that archive's records to a history table and
+  return the entry to the active list. The same entry can later be archived
+  and restored again.
+- An outcome that cannot be confirmed leaves the entry stopped with
+  **Restore needs attention**, in the main list and as a reason that needs
+  a person. Restart, Refresh and repeated requests never repeat it.
+- The conversation continues: the entry keeps its ID, history, agent
+  session and worktree path.
+- Hook-free Argent Git commands and no shell, as for archive.
+
+Tests: a full archive, restore, archive and restore round trip across a
+restart, checking the branch, tip, files, clean status, runs and the
+recorded history; each refusal above leaves the entry, records and folder
+untouched and the same entry restores once the cause is undone; an archive
+without a tip or still needing attention is not restored; an unconfirmed
+restore needs attention, blocks turns and is never repeated. The tip check
+and moving the archive records were each disabled once and the tests
+failed. Renderer tests restore from the right-click menu and show the
+reason for a restore needing attention. The desktop workspace walkthrough
+archives and then restores a workspace through real right-clicks and checks
+its worktree, branch and tip on disk.
 
 ## Exit evidence
 
 Exercise temporary Git repositories through the service: create concurrently,
-rename and reopen, archive and restore, then delete a fully merged branch.
-Repeat with two unmerged commits and check both IDs in the preview; advance
-the branch after confirmation and verify the new tip survives. Include dirty
-and ignored files, a second checkout, missing ownership evidence, a busy
-workspace and interruption after each removal. Verify disk, refs and stored
-state independently of the response. Move only the base after preview; the
-workspace branch must survive. Replace an archived branch at a different
-tip; both the replacement and entry must survive. Run an approved check
-and open its result in the desktop on both a new and a legacy workspace.
+rename and reopen, archive and restore. Include dirty and ignored files, a
+second checkout, missing ownership evidence, a busy workspace and
+interruption after each step. Verify disk, refs and stored state
+independently of the response. Replace an archived branch at a different
+tip; restore must refuse and both the replacement and entry must survive.
+Run an approved check and open its result in the desktop on both a new and
+a legacy workspace.
 
 In the desktop, review a renamed workspace containing an unpushed commit.
 Someone who wants to resume tomorrow must be able to identify Archive, find
-the folded entry and restore it; someone choosing Delete must be able to name
-the branch and commit they would lose before confirming. Record the actual
-implementation security review and test evidence before closing item 15.
+the folded entry and restore it. Record the actual implementation security
+review of Restore and test evidence before closing item 15.

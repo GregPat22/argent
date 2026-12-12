@@ -117,6 +117,16 @@ test("Needs you: the first matching reason, in the spec's order", () => {
       1,
     ],
     [
+      workspace("one", {
+        archiveStatus: "archived",
+        restoreNeedsAttention: true,
+        state: "stopped",
+      }),
+      summary(),
+      "Restore needs inspection",
+      1,
+    ],
+    [
       workspace(),
       summary({ agent: agent("failed"), check: check("completed", "failed") }),
       "Claude Code failed",
@@ -342,5 +352,6 @@ test("a commit, publication or archive still in flight raises no banner until it
     "archiveWorkspace",
     "commitStagedChanges",
     "publishDraft",
+    "restoreWorkspace",
   ]);
 });

@@ -1,0 +1,181 @@
+import { lstat, mkdir, realpath } from "node:fs/promises";
+import { join } from "node:path";
+import {
+  DomainError,
+  UncertainExecutionError,
+  type Workspace,
+} from "./domain.js";
+import { git } from "./git.js";
+import { checkId } from "./local-checks.js";
+import { inspectRepository } from "./local-worktree.js";
+import {
+  directoryIdentity,
+  worktreeIdentity,
+} from "./local-worktree-identity.js";
+import type { Store } from "./store.js";
+import { CLEAN_COMMIT_LIMITS } from "./workspace-changes.js";
+
+const refuse = (message: string) => new DomainError(409, message);
+
+async function text(
+  cwd: string,
+  args: string[],
+  signal: AbortSignal,
+): Promise<string> {
+  return (await git(cwd, args, 1 << 20, signal)).toString("utf8").trim();
+}
+
+/**
+ * Brings an archived workspace back: a new managed worktree on the branch
+ * that archive kept, at the tip archive recorded. It never resets or moves
+ * the branch, takes over another checkout or creates a substitute; anything
+ * that no longer matches the archive record refuses before Git changes.
+ */
+export async function restoreLocalWorkspace(
+  store: Store,
+  rootPath: string,
+  id: string,
+  disconnected?: AbortSignal,
+): Promise<Workspace> {
+  checkId(id);
+  const workspace = store.getWorkspace(id);
+  const local = workspace.local;
+  if (workspace.provider !== "local-worktree" || !local)
+    throw refuse("Only a local worktree can be restored");
+  // A retry after a confirmed restore returns the restored entry.
+  if (!workspace.archiveStatus && !workspace.restoreNeedsAttention)
+    return workspace;
+  if (workspace.restoreNeedsAttention)
+    throw refuse(
+      "Restore already requested. Inspect the branch and worktree before taking further action.",
+    );
+  if (workspace.archiveStatus !== "archived")
+    throw refuse(
+      "This archive still needs attention, so it cannot be restored. Inspect the branch and worktree.",
+    );
+  const tip = local.archivedTip;
+  if (!tip)
+    throw refuse(
+      `This workspace was archived before Argent recorded its branch tip, so it cannot be restored here. Its branch ${local.branch} is kept in the repository.`,
+    );
+  const deadline = AbortSignal.timeout(CLEAN_COMMIT_LIMITS.timeoutMs);
+  const signal = disconnected
+    ? AbortSignal.any([disconnected, deadline])
+    : deadline;
+  const root = await realpath(rootPath);
+  if (local.worktreePath !== join(root, id))
+    throw refuse("Worktree is outside Argent's data directory");
+  try {
+    const repository = await inspectRepository(local.repositoryPath);
+    if (repository.path !== local.repositoryPath) throw new Error("moved");
+  } catch {
+    throw refuse(
+      `The repository ${local.repositoryPath} is missing, moved or no longer a Git repository. Restore refused; nothing was changed.`,
+    );
+  }
+  const ref = `refs/heads/${local.branch}`;
+  const symbolic = await git(
+    local.repositoryPath,
+    ["symbolic-ref", "-q", ref],
+    1 << 20,
+    signal,
+  )
+    .then(() => true)
+    .catch((error: unknown) => {
+      if (error instanceof UncertainExecutionError) throw error;
+      return false;
+    });
+  if (symbolic)
+    throw refuse(
+      `The branch ${local.branch} is now a symbolic reference. Restore refused; nothing was changed.`,
+    );
+  let current: string;
+  try {
+    current = await text(
+      local.repositoryPath,
+      ["rev-parse", "--verify", "-q", `${ref}^{commit}`],
+      signal,
+    );
+  } catch (error) {
+    if (error instanceof UncertainExecutionError) throw error;
+    throw refuse(
+      `The branch ${local.branch} no longer exists. Restore refused; nothing was changed.`,
+    );
+  }
+  if (current !== tip)
+    throw refuse(
+      `The branch ${local.branch} moved since it was archived (it was ${tip.slice(0, 7)}, now ${current.slice(0, 7)}). Restore refused; nothing was changed.`,
+    );
+  const listing = await text(
+    local.repositoryPath,
+    ["worktree", "list", "--porcelain", "-z"],
+    signal,
+  );
+  if (listing.split("\0").includes(`branch ${ref}`))
+    throw refuse(
+      `The branch ${local.branch} is checked out in another folder. Restore refused; nothing was changed.`,
+    );
+  const occupied = await lstat(local.worktreePath).then(
+    () => true,
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return false;
+      throw error;
+    },
+  );
+  if (occupied)
+    throw refuse(
+      "A folder already exists where this workspace would be restored. Restore refused; nothing was changed.",
+    );
+  signal.throwIfAborted();
+  // From here the response socket is not the owner. An uncertain outcome is
+  // recorded and never repeated, like archive.
+  store.beginRestore(id, tip);
+  try {
+    await mkdir(local.worktreePath, { mode: 0o700 });
+    const created = await directoryIdentity(local.worktreePath);
+    await git(
+      local.repositoryPath,
+      [
+        "worktree",
+        "add",
+        "--quiet",
+        "--no-checkout",
+        "--",
+        local.worktreePath,
+        local.branch,
+      ],
+      1 << 20,
+      deadline,
+    );
+    const registration = await worktreeIdentity(root, id, local, deadline);
+    if ((await directoryIdentity(local.worktreePath)) !== created)
+      throw new Error("directory replaced");
+    // Fill the files from the branch tip; with no commit named this never
+    // moves the branch.
+    await git(
+      local.worktreePath,
+      ["reset", "--hard", "--quiet"],
+      1 << 20,
+      deadline,
+    );
+    if (
+      (await text(
+        local.worktreePath,
+        ["symbolic-ref", "--short", "HEAD"],
+        deadline,
+      )) !== local.branch ||
+      (await text(
+        local.worktreePath,
+        ["rev-parse", "--verify", "HEAD^{commit}"],
+        deadline,
+      )) !== tip ||
+      (await worktreeIdentity(root, id, local, deadline)) !== registration
+    )
+      throw new Error("restored worktree does not match");
+    return store.finishRestore(id, registration);
+  } catch {
+    throw refuse(
+      "Restore outcome needs attention. Inspect the branch and worktree before taking further action.",
+    );
+  }
+}

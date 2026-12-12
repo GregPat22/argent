@@ -47,6 +47,8 @@ import {
   type RunStatus,
   type Workspace,
   type Page,
+  GIT_OBJECT_ID,
+  isBaseRef,
 } from "./domain.js";
 import type { SummaryAgentRun } from "./workspace-summary.js";
 import { TOOL_REQUESTS, type ToolRequest } from "./adapters.js";
@@ -117,6 +119,7 @@ function readWorkspace(row: Row): Workspace {
     provider: row.provider as Workspace["provider"],
     state: row.state as Workspace["state"],
     ...(row.commit_pending ? { commitNeedsAttention: true as const } : {}),
+    ...(row.restore_pending ? { restoreNeedsAttention: true as const } : {}),
     ...(row.archive_status
       ? {
           archiveStatus: row.archive_status as NonNullable<
@@ -143,13 +146,28 @@ function readWorkspace(row: Row): Workspace {
       workspace.symbol = element.symbol;
     }
     if (typeof row.display_name === "string") workspace.name = row.display_name;
+    if (row.base_ref !== null && row.base_ref !== undefined) {
+      if (!isBaseRef(row.base_ref))
+        throw new DomainError(409, "Invalid workspace base record");
+      workspace.local.baseRef = row.base_ref;
+    }
+    if (row.archived_tip !== null && row.archived_tip !== undefined) {
+      if (
+        typeof row.archived_tip !== "string" ||
+        !GIT_OBJECT_ID.test(row.archived_tip)
+      )
+        throw new DomainError(409, "Invalid archive record");
+      workspace.local.archivedTip = row.archived_tip;
+    }
   }
   return workspace;
 }
 
-const WORKSPACE_SELECT = `SELECT w.*, l.repository_path, l.branch, l.base_sha, l.worktree_path, l.element, l.display_name,
+const WORKSPACE_SELECT = `SELECT w.*, l.repository_path, l.branch, l.base_sha, l.worktree_path, l.element, l.display_name, l.base_ref,
+  (SELECT branch_tip FROM local_archive_events WHERE workspace_id = w.id AND status = 'archived') AS archived_tip,
   (SELECT status FROM local_archive_events WHERE workspace_id = w.id ORDER BY sequence DESC LIMIT 1) AS archive_status,
-  EXISTS(SELECT 1 FROM pending_local_commits WHERE workspace_id = w.id) AS commit_pending
+  EXISTS(SELECT 1 FROM pending_local_commits WHERE workspace_id = w.id) AS commit_pending,
+  EXISTS(SELECT 1 FROM pending_local_restores WHERE workspace_id = w.id) AS restore_pending
   FROM workspaces w LEFT JOIN local_worktrees l ON l.workspace_id = w.id`;
 
 // Additive migrations for databases created before local execution existed.
@@ -242,6 +260,8 @@ export class Store {
       // Readable names (spec 0021). Both stay NULL on older workspaces.
       addColumn(this.db, "local_worktrees", "element TEXT");
       addColumn(this.db, "local_worktrees", "display_name TEXT");
+      // Restore and Delete evidence (spec 0021). NULL on older workspaces.
+      addColumn(this.db, "local_worktrees", "base_ref TEXT");
       this.db.exec(`CREATE TABLE IF NOT EXISTS local_archive_events (
         sequence INTEGER PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES local_worktrees(workspace_id),
         status TEXT NOT NULL CHECK(status IN ('needs_attention','archived')),
@@ -252,6 +272,30 @@ export class Store {
         WHEN NEW.state = 'running' AND EXISTS (SELECT 1 FROM local_archive_events WHERE workspace_id = NEW.id)
         BEGIN SELECT RAISE(ABORT,'Workspace is archived or awaiting archive inspection'); END;
       `);
+      // The branch tip verified at archive; NULL for archives recorded before it.
+      addColumn(this.db, "local_archive_events", "branch_tip TEXT");
+      // Restore (spec 0021). A restore of archive round N is recorded as an
+      // intent, then as restored; on completion that round's archive events
+      // move to the history table, so the entry can be archived again.
+      this.db.exec(`CREATE TABLE IF NOT EXISTS local_restore_events (
+        sequence INTEGER PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES local_worktrees(workspace_id),
+        round INTEGER NOT NULL CHECK(round >= 0),
+        status TEXT NOT NULL CHECK(status IN ('needs_attention','restored')),
+        branch_tip TEXT NOT NULL, created_at INTEGER NOT NULL,
+        UNIQUE(workspace_id,round,status)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS local_archive_history (
+        workspace_id TEXT NOT NULL REFERENCES local_worktrees(workspace_id),
+        round INTEGER NOT NULL, status TEXT NOT NULL, discard_changes INTEGER NOT NULL,
+        created_at INTEGER NOT NULL, branch_tip TEXT,
+        PRIMARY KEY(workspace_id,round,status)
+      ) STRICT;
+      CREATE VIEW IF NOT EXISTS pending_local_restores AS
+        SELECT i.workspace_id FROM local_restore_events i WHERE i.status='needs_attention'
+        AND NOT EXISTS (SELECT 1 FROM local_restore_events r WHERE r.workspace_id=i.workspace_id AND r.round=i.round AND r.status='restored');
+      CREATE TRIGGER IF NOT EXISTS local_restore_stays_stopped BEFORE UPDATE OF state ON workspaces
+        WHEN NEW.state='running' AND EXISTS(SELECT 1 FROM pending_local_restores WHERE workspace_id=NEW.id)
+        BEGIN SELECT RAISE(ABORT,'Restore needs inspection'); END;`);
       this.db.exec(`CREATE TABLE IF NOT EXISTS local_commit_events (
         sequence INTEGER PRIMARY KEY, workspace_id TEXT NOT NULL REFERENCES local_worktrees(workspace_id),
         review_id TEXT NOT NULL, commit_sha TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('needs_attention','committed')),
@@ -394,6 +438,8 @@ export class Store {
   ): Workspace {
     const element =
       local.element === undefined ? undefined : elementName(local.element);
+    if (local.baseRef !== undefined && !isBaseRef(local.baseRef))
+      throw new DomainError(409, "Invalid workspace base record");
     if (
       local.element !== undefined &&
       (!element || local.branch !== managedBranch(id, local.element))
@@ -414,8 +460,8 @@ export class Store {
       this.db
         .prepare(
           `INSERT INTO local_worktrees (workspace_id, repository_path, branch,
-          base_sha, worktree_path, agent_session_id, creation_identity, element, display_name)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          base_sha, worktree_path, agent_session_id, creation_identity, element, display_name, base_ref)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         )
         .run(
           id,
@@ -427,6 +473,7 @@ export class Store {
           creationIdentity,
           element?.slug ?? null,
           element?.name ?? null,
+          local.baseRef ?? null,
         );
       return this.getWorkspace(id);
     });
@@ -710,7 +757,10 @@ export class Store {
     identity: string,
     generation: number,
     discardChanges: boolean,
+    branchTip: string,
   ): void {
+    if (!GIT_OBJECT_ID.test(branchTip))
+      throw new DomainError(409, "Invalid archive record");
     this.transaction(() => {
       if (
         this.archiveIdentity(id) !== identity ||
@@ -723,9 +773,9 @@ export class Store {
         .run(id);
       this.db
         .prepare(
-          "INSERT INTO local_archive_events(workspace_id,status,discard_changes,created_at) VALUES (?,'needs_attention',?,?)",
+          "INSERT INTO local_archive_events(workspace_id,status,discard_changes,created_at,branch_tip) VALUES (?,'needs_attention',?,?,?)",
         )
-        .run(id, Number(discardChanges), Date.now());
+        .run(id, Number(discardChanges), Date.now(), branchTip);
     });
   }
 
@@ -733,12 +783,110 @@ export class Store {
     return this.transaction(() => {
       const inserted = this.db
         .prepare(
-          `INSERT INTO local_archive_events(workspace_id,status,discard_changes,created_at)
-        SELECT workspace_id,'archived',discard_changes,? FROM local_archive_events WHERE workspace_id = ? AND status = 'needs_attention'`,
+          `INSERT INTO local_archive_events(workspace_id,status,discard_changes,created_at,branch_tip)
+        SELECT workspace_id,'archived',discard_changes,?,branch_tip FROM local_archive_events WHERE workspace_id = ? AND status = 'needs_attention'`,
         )
         .run(Date.now(), id);
       if (!inserted.changes)
         throw new DomainError(409, "Missing archive intent");
+      return this.getWorkspace(id);
+    });
+  }
+
+  /** How many times this entry has been restored: the current archive round. */
+  private restoreRound(id: string): number {
+    return this.db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM local_restore_events WHERE workspace_id = ? AND status = 'restored'",
+      )
+      .get(id)!.n as number;
+  }
+
+  /**
+   * Fence a restore before any Git change. A restart sees the outstanding
+   * intent and never repeats it; the entry stays archived and stopped.
+   */
+  beginRestore(id: string, branchTip: string): void {
+    if (!GIT_OBJECT_ID.test(branchTip))
+      throw new DomainError(409, "Invalid archive record");
+    this.transaction(() => {
+      const workspace = this.getWorkspace(id);
+      if (
+        workspace.provider !== "local-worktree" ||
+        workspace.archiveStatus !== "archived" ||
+        workspace.local?.archivedTip !== branchTip
+      )
+        throw new DomainError(409, "Workspace changed. Refresh and try again.");
+      if (workspace.restoreNeedsAttention)
+        throw new DomainError(
+          409,
+          "Restore already requested. Inspect the branch and worktree before taking further action.",
+        );
+      if (workspace.commitNeedsAttention)
+        throw new DomainError(
+          409,
+          "Local commit outcome needs attention. Inspect the branch before continuing.",
+        );
+      if (this.publicationStatus(id)?.status === "needs_attention")
+        throw new DomainError(
+          409,
+          "Publication outcome needs attention. Open publication status.",
+        );
+      if (
+        this.db
+          .prepare(
+            `SELECT id FROM runs WHERE workspace_id = ? AND (status IN ${ACTIVE} OR status = 'needs_attention')`,
+          )
+          .get(id)
+      )
+        throw new DomainError(409, "Workspace has active or uncertain work");
+      this.db
+        .prepare(
+          "INSERT INTO local_restore_events(workspace_id,round,status,branch_tip,created_at) VALUES (?,?,'needs_attention',?,?)",
+        )
+        .run(id, this.restoreRound(id), branchTip, Date.now());
+    });
+  }
+
+  /**
+   * Record a verified restore: the new worktree's identity replaces the old
+   * one before any turn is accepted, this round's archive events move to the
+   * history, and the entry returns to the active list.
+   */
+  finishRestore(id: string, creationIdentity: string): Workspace {
+    if (!/^[0-9a-f]{64}$/.test(creationIdentity))
+      throw new DomainError(409, "Invalid worktree creation record");
+    return this.transaction(() => {
+      const round = this.restoreRound(id);
+      const intent = this.db
+        .prepare(
+          "SELECT 1 FROM local_restore_events WHERE workspace_id = ? AND round = ? AND status = 'needs_attention'",
+        )
+        .get(id, round);
+      if (!intent) throw new DomainError(409, "Missing restore intent");
+      this.db
+        .prepare(
+          `INSERT INTO local_archive_history(workspace_id,round,status,discard_changes,created_at,branch_tip)
+          SELECT workspace_id,?,status,discard_changes,created_at,branch_tip FROM local_archive_events WHERE workspace_id = ?`,
+        )
+        .run(round, id);
+      this.db
+        .prepare("DELETE FROM local_archive_events WHERE workspace_id = ?")
+        .run(id);
+      this.db
+        .prepare(
+          `INSERT INTO local_restore_events(workspace_id,round,status,branch_tip,created_at)
+          SELECT workspace_id,round,'restored',branch_tip,? FROM local_restore_events WHERE workspace_id = ? AND round = ? AND status = 'needs_attention'`,
+        )
+        .run(Date.now(), id, round);
+      this.db
+        .prepare(
+          "UPDATE local_worktrees SET creation_identity = ? WHERE workspace_id = ?",
+        )
+        .run(creationIdentity, id);
+      this.db
+        .prepare("UPDATE workspaces SET state = 'running' WHERE id = ?")
+        .run(id);
       return this.getWorkspace(id);
     });
   }
