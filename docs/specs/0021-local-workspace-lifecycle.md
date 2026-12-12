@@ -114,3 +114,40 @@ Someone who wants to resume tomorrow must be able to identify Archive, find
 the folded entry and restore it; someone choosing Delete must be able to name
 the branch and commit they would lose before confirming. Record the actual
 implementation security review and test evidence before closing item 15.
+
+## Planned regression cases
+
+Planned: these cases turn the exit evidence above into test observations for
+the folded Archived group, Restore and Delete. None can run yet, because their
+entry points do not exist. Each case runs through the service on a temporary
+Git repository with a local bare remote, and reads the result from Git, the
+disk and a reopened store, not from the response alone.
+
+**Records the cases depend on.** On main `dff3b75`, the worktree record keeps
+the base commit (`baseSha`) but not the full base ref, and archive checks the
+branch tip before it finishes but does not store it. Restore and Delete both
+need the recorded tip, and Delete needs the base ref. Workspaces created or
+archived before these are recorded lack that evidence, so the review criteria
+above route them to manual cleanup (case 11).
+
+| #   | Case                                                               | Must hold afterwards                                                                                                                        |
+| --- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Archive, reopen the store, Restore                                 | The same entry is active again on a new worktree of the kept branch at its recorded tip; the new worktree identity is stored before a turn. |
+| 2   | Restore when the branch is missing, moved or checked out elsewhere | Nothing is created, reset or taken over; the branch ref and the other checkout are unchanged; the entry stays archived.                     |
+| 3   | Delete a fully merged branch                                       | Worktree, local branch and entry are gone; the remote's branches are unchanged.                                                             |
+| 4   | Delete with two unmerged commits                                   | The preview lists both short IDs and subjects; without their confirmation nothing is removed; Cancel changes nothing.                       |
+| 5   | The branch advances after confirmation                             | Deletion is refused at the ref update; the new tip survives; a fresh preview is required.                                                   |
+| 6   | Only the base moves after the preview                              | Deletion is refused; the workspace branch survives.                                                                                         |
+| 7   | An archived branch is replaced at a different tip                  | Restore and Delete are refused; the replacement branch and the entry survive.                                                               |
+| 8   | Dirty and ignored files                                            | Their bytes survive the default refusal; discarding them is a confirmation separate from the unmerged commits.                              |
+| 9   | Symbolic refs, the base branch itself, an unknown base             | Refused without following the symbolic ref; no ref changes.                                                                                 |
+| 10  | A turn, check, commit or publication is active or uncertain        | Refused; the store records no lifecycle claim.                                                                                              |
+| 11  | No recorded base ref or archived tip                               | Restore and Delete are refused with the manual-cleanup reason; nothing changes.                                                             |
+| 12  | The service is killed after the worktree removal                   | After restart the entry needs attention and the branch still exists; Refresh and a repeated request remove nothing more.                    |
+| 13  | The service is killed after the branch deletion                    | After restart the entry needs attention; a repeated request deletes nothing and recreates nothing.                                          |
+| 14  | Concurrent Delete and Restore of one entry                         | Exactly one lifecycle claim is stored; the other request is refused.                                                                        |
+
+Cases 12 and 13 stop a real service process at an explicit fixture signal, as
+the [crash fixtures in spec 0014](0014-ci-test-determinism.md) do. The desktop
+review in the exit evidence stays a human observation: record which entry the
+person opens, what they read and what they choose.
