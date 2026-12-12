@@ -2231,6 +2231,11 @@ It checks the executable version and ChatGPT sign-in outside the repository
 before accepting a new desktop submission and again before dispatch. It uses
 the standard CLI home for authentication, omits provider credentials from
 the environment and requests the OpenAI provider with ChatGPT login.
+A desktop app opened from the Finder has a minimal `PATH`, so the adapter
+also looks where Homebrew and the official installers put the CLI, the same
+places as for Claude Code. When no CLI is found, the refusal names an
+install command (`brew install --cask codex`), `codex login` with ChatGPT
+and `ARGENT_CODEX_PATH`.
 The CLI receives the task on stdin. The adapter passes the stored thread
 UUID to `exec resume` and never picks the most recent session.
 
@@ -2256,7 +2261,10 @@ file, the same diff hash across its two turns and no test result.
 - Claude Code completed both turns with `haiku` requested.
 - Codex CLI 0.177.1 completed both turns with the CLI default. The stream
   supplied no model identity. A separate `gpt-5.5` request failed before
-  writing the note. The cause was undetermined. The successful trial began
+  writing the note. The cause was undetermined. The same day, the model
+  list the CLI had cached for the signed-in account did not include
+  `gpt-5.5` and did include the three suggestions the picker offers. This
+  is a likely cause, not a confirmed one. The successful trial began
   in a new workspace with an explicit choice of the default.
 - Offline fixtures covered model arguments, upgrade of existing Claude
   sessions, rejected credentials, retry, cancellation, corrupt and mismatched
