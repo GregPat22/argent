@@ -200,6 +200,66 @@ test("an archived workspace leaves the main list for its repository's Archived f
   assert.equal(fold()!.open, true);
 });
 
+test("right-clicking a row opens that workspace's actions, which forward to the header's", async () => {
+  const { element, sent, poll } = await launch();
+  const list = element("workspace-list");
+  const row = (id: string) =>
+    list.find((node) => node.dataset.workspaceId === id)!;
+  const menu = element("row-menu");
+  const items = () =>
+    menu.children.filter((child) => child.tagName === "BUTTON");
+  const labels = () => items().map((item) => item.text.trim());
+  let prevented = false;
+  row("two").fire("contextmenu", {
+    clientX: 40,
+    clientY: 120,
+    currentTarget: row("two"),
+    preventDefault() {
+      prevented = true;
+    },
+  });
+  await settle();
+  await settle();
+  assert.equal(prevented, true);
+  assert.equal(menu.popoverOpen, true);
+  assert.deepEqual(labels(), [
+    "Rename workspace…",
+    "Archive workspace…",
+    "Copy worktree path",
+    "New workspace from this repository",
+  ]);
+  assert.equal(
+    menu.children.filter((child) => child.tagName === "HR").length,
+    1,
+  );
+  // The right-clicked workspace is now the one in view, so each action applies to it.
+  assert.equal(element("workspace-state").textContent !== "Archived", true);
+  items()[1]!.click();
+  assert.equal(menu.popoverOpen, false);
+  assert.equal(element("archive-dialog").open, true);
+  assert.match(element("archive-target").textContent, /argent\/two/);
+  element("archive-confirm").click();
+  await settle();
+  assert.deepEqual(sent, [["two", false]]);
+  // An archived workspace offers no Archive or Copy path, as in the header.
+  await poll();
+  row("two").fire("contextmenu", { clientX: 1, clientY: 1 });
+  await settle();
+  assert.deepEqual(labels(), [
+    "Rename workspace…",
+    "New workspace from this repository",
+  ]);
+  // Without the service, its entries are shown but cannot be used.
+  await poll(false);
+  row("one").fire("contextmenu", { clientX: 1, clientY: 1 });
+  await settle();
+  await settle();
+  const rename = items().find((item) => item.text.includes("Rename"))!;
+  assert.equal(rename.disabled, true);
+  rename.fire("click");
+  assert.equal(element("rename-dialog").open, false);
+});
+
 test("switching workspace or disconnecting cancels the original archive confirmation", async () => {
   const { element, poll, sent } = await launch();
   element("workspace-archive").click();

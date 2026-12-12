@@ -21,6 +21,7 @@ import {
 import type { Workspace } from "../src/domain.js";
 import { attention, type Attention } from "./attention.js";
 import { lineText } from "./cards.js";
+import { openRowMenu } from "./row-menu.js";
 import { state } from "./state.js";
 
 let signature = "";
@@ -120,7 +121,11 @@ function workspaceRow(workspace: Workspace): HTMLElement {
       class: `workspace-row${workspace.state === "stopped" ? " is-stopped" : ""}`,
       data: { workspaceId: workspace.id },
       attrs: { type: "button" },
-      on: { click: () => actions.selectWorkspace(workspace.id) },
+      on: {
+        click: () => actions.selectWorkspace(workspace.id),
+        contextmenu: (event) =>
+          void openRowMenu(workspace.id, event as MouseEvent),
+      },
     },
     mark,
     ...(workspace.symbol

@@ -1260,6 +1260,13 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   margin-left: auto;
   anchor-name: --workspace-menu;
 }
+/* Opened at the pointer by a right-click on a sidebar row (ui/row-menu.ts). */
+#row-menu {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  min-width: 250px;
+}
 #workspace-menu {
   position-anchor: --workspace-menu;
   position-area: bottom span-left;
