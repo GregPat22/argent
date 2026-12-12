@@ -72,8 +72,10 @@ the operative engineering instructions.
 ## Verify and review
 
 Run `npm run check` before reporting completion. It checks strict types,
-formatting, compilation and all unit/process tests. For code changes, add tests
-that exercise observable behavior and relevant failure paths. Documentation-only
+formatting, compilation and all unit/process tests. The
+[testing guide](docs/testing.md) covers focused runs, debugging a failure and
+the desktop smoke test. For code changes, add tests that exercise observable
+behavior and relevant failure paths. Documentation-only
 changes need accurate examples, working internal links and review of the actual
 diff; avoid tests that merely repeat prose or implementation details.
 

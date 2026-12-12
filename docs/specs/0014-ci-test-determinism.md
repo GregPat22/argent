@@ -518,3 +518,35 @@ not reduce the Git work, which the desktop app also does when it reviews a
 candidate or reads a check's freshness. Fewer Git processes per operation would
 change the trusted-Git rules in [spec 0013](0013-local-mvp.md) and need their
 own acceptance criteria and security review; that is not part of item 18.
+
+## Test sensitivity check, 12 December 2026
+
+A passing suite shows only that no test noticed a defect. To learn whether the
+tests for the most important local rules would notice one, each rule was broken
+on purpose in an otherwise unchanged main `dff3b75`, its focused tests were
+run, and the file was restored. The procedure is in the
+[testing guide](../testing.md#3-show-that-a-test-catches-the-mistake-it-is-for).
+
+**Baseline.** An Apple Silicon Mac with eight cores (Node 22.19.0, npm
+10.9.3, Git 2.42.0). `npm ci --ignore-scripts --no-audit --no-fund`, then
+`npm run check`: 898 tests passed, 0 failed or skipped, in 355 s. Desktop
+smoke passed all four suites in development and again from the extracted
+unsigned archive, after its checksum, contents and notices were verified as in
+CI.
+
+| Deliberate defect                                                            | Result                                                                                                                                   |
+| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| A check whose freshness cannot be read reports `current`                     | Caught: an uncommitted tracked edit read `current` instead of `stale`.                                                                   |
+| A nonzero setup exit no longer stops the test phase                          | Caught by both setup-failure tests (check and run).                                                                                      |
+| Freshness ignores the head commit and tree comparison                        | Not caught, and safe: the review identity it still compares hashes the same commit and tree.                                             |
+| A worker whose lease expired is requeued instead of marked `needs_attention` | Caught: the killed-worker process test found the run never reached `needs_attention`.                                                    |
+| Archive skips the clean-commit check unless discard is chosen                | Caught: instead of the keep-or-discard refusal, Git's own refusal to remove a dirty worktree left the archive needing attention.         |
+| Starting a publication ignores an earlier intent with the same request       | Not caught, and safe: the service returns the earlier record first, and a racing request finds the workspace stopped and starts no push. |
+
+The two undetected changes remove a second guard whose rule another guard
+still enforces, so no test was added. Both conclusions come from reading the
+code (`src/local-command-review.ts`, `src/workspace-changes.ts`,
+`src/local-publication.ts` and `beginPublication` in `src/store.ts`), not from
+a further test; no test makes two publication requests race past the first
+check. This covers the six rules listed, not every rule; it does not certify
+a real signed-in CLI or GitHub.

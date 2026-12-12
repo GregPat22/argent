@@ -194,10 +194,14 @@ before live repository access.
 
 Tests use temporary on-disk databases and real child processes: they kill API and
 worker processes, race claims and check the durable history. They need permission
-to listen on loopback and spawn processes, and they call no billable API. Test
-files run serially so process startup on a busy machine doesn't eat into short
-test leases. `desktop:smoke` needs a macOS GUI session and checks that the
-renderer has no Node access and that the service survives the app exiting.
+to listen on loopback and spawn processes, and they call no billable API. Four
+test files run at once, each in its own process
+([item 18](specs/0014-ci-test-determinism.md#parallel-test-files-item-18)). To
+run one file, rebuild and use
+`node --test --test-concurrency=1 dist/tests/<name>.test.js`; the
+[testing guide](testing.md) covers focused runs and debugging. `desktop:smoke`
+needs a macOS GUI session and checks that the renderer has no Node access and
+that the service survives the app exiting.
 
 ### Project layout
 

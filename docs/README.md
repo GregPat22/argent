@@ -64,6 +64,8 @@ The [native application icon contract](specs/0004-desktop-prototype.md#native-ap
 tracks the silver A on black for macOS bundles and development Dock icons.
 
 - [README quick start](../README.md#quick-start) and [local development reference](local-development.md).
+- [Testing and debugging](testing.md): the baseline, focused runs, showing a test
+  catches its mistake, debugging a failure and checking the desktop app.
 - [Contributing](../CONTRIBUTING.md): how to scope, implement, verify and review work.
 - [Engineering instructions](../AGENTS.md): mandatory repository rules, for people
   and coding agents.
