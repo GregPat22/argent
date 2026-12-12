@@ -70,6 +70,8 @@ export interface Workspace {
   state: "running" | "stopped";
   commitNeedsAttention?: true;
   archiveStatus?: "archived" | "needs_attention";
+  /** A restore was started and its outcome could not be confirmed. */
+  restoreNeedsAttention?: true;
   createdAt: number;
   local?: LocalWorktree;
   /** Display name a person can change; local workspaces only. */

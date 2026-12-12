@@ -70,6 +70,8 @@ export function attention(
     return needs(1, "Draft publication needs inspection");
   if (workspace.archiveStatus === "needs_attention")
     return needs(1, "Archive needs inspection");
+  if (workspace.restoreNeedsAttention)
+    return needs(1, "Restore needs inspection");
   if (agent?.status === "failed") return needs(2, name + " failed");
   if (
     check &&

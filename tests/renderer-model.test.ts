@@ -68,18 +68,22 @@ test("workspaces group by repository, keeping order and labelling demos", () => 
   );
 });
 
-test("a confirmed archive folds away; one awaiting inspection stays in the list", () => {
+test("a confirmed archive folds away; an archive or restore awaiting inspection stays in the list", () => {
   const archived = { ...workspace("old", "/repos/api", "stopped") };
   archived.archiveStatus = "archived";
   const inspecting = { ...workspace("stuck", "/repos/api", "stopped") };
   inspecting.archiveStatus = "needs_attention";
   const only = { ...workspace("gone", "/repos/web", "stopped") };
   only.archiveStatus = "archived";
+  const restoring = { ...workspace("back", "/repos/api", "stopped") };
+  restoring.archiveStatus = "archived";
+  restoring.restoreNeedsAttention = true;
   const groups = groupWorkspaces([
     archived,
     workspace("live", "/repos/api"),
     inspecting,
     only,
+    restoring,
   ]);
   assert.deepEqual(
     groups.map((group) => [
@@ -88,7 +92,7 @@ test("a confirmed archive folds away; one awaiting inspection stays in the list"
       group.archived.map((item) => item.id),
     ]),
     [
-      ["api", ["live", "stuck"], ["old"]],
+      ["api", ["live", "stuck", "back"], ["old"]],
       ["web", [], ["gone"]],
     ],
   );

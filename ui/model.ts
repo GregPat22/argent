@@ -96,6 +96,7 @@ export function isLocal(workspace: Workspace | undefined): boolean {
 }
 export function archiveLabel(workspace: Workspace | undefined): string {
   if (workspace?.commitNeedsAttention) return "Commit needs attention";
+  if (workspace?.restoreNeedsAttention) return "Restore needs attention";
   if (workspace?.archiveStatus === "archived") return "Archived";
   if (workspace?.archiveStatus === "needs_attention")
     return "Archive needs attention";
@@ -123,7 +124,10 @@ export interface WorkspaceGroup {
   key: string;
   label: string;
   demo: boolean;
-  /** Workspaces in the main list, including an archive that needs a person. */
+  /**
+   * Workspaces in the main list, including an archive or restore that needs
+   * a person.
+   */
   items: Workspace[];
   /** Workspaces whose archive is confirmed, shown in a folded group. */
   archived: Workspace[];
@@ -158,7 +162,7 @@ export function groupWorkspaces(
       };
       groups.set(key, group);
     }
-    (workspace.archiveStatus === "archived"
+    (workspace.archiveStatus === "archived" && !workspace.restoreNeedsAttention
       ? group.archived
       : group.items
     ).push(workspace);

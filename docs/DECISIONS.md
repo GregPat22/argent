@@ -71,6 +71,24 @@ Record the reason and evidence here when a choice is resolved.
 
 ## Engineering decisions
 
+### Removing a workspace is Archive, then Restore — 12 December 2026
+
+Accepted by the maintainers. It revises the removal part of the
+[5 December entry](#the-first-release-and-the-order-after-it--5-december-2026).
+
+- **Archive is the only removal.** It removes the worktree, keeps the branch
+  and the conversation, and moves the entry into its repository's folded
+  Archived group. **Restore** brings the same entry back on its kept branch
+  with its conversation. There is no separate Delete, and Argent never
+  deletes a branch it created; a person can delete one with Git.
+- **Both are one obvious action.** They are in the workspace menu and on a
+  right-click on the workspace in the sidebar. Restore asks no
+  confirmation because it removes nothing; it refuses, changing nothing,
+  when the branch or repository no longer match the archive.
+- The security review planned for branch deletion is replaced by one for
+  Restore. The [workspace lifecycle spec](specs/0021-local-workspace-lifecycle.md)
+  records the criteria and evidence.
+
 ### The order before the release and its go-ahead — 8 December 2026
 
 Accepted by the maintainers. It revises the order in the
@@ -142,7 +160,8 @@ gives the order; an item's number is its name, not its place.
   chemical elements (settled 8 December), with a mark drawn from the name, such as an
   element's symbol; a person can rename it. **Archive** moves a workspace into
   a folded group; **Delete** removes its worktree, its branch and its entry,
-  and first names any commits not merged into the base.
+  and first names any commits not merged into the base (revised 12 December:
+  [no separate Delete; Archive, then Restore](#removing-a-workspace-is-archive-then-restore--12-december-2026)).
 - **Merging what was checked.** Argent merges only the commit shown in the
   confirmation, so GitHub refuses the merge if the pull request changed after
   the person reviewed it. A missing, failed or stale check for that commit is a

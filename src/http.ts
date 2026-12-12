@@ -18,6 +18,7 @@ import { inspectArtifact } from "./artifacts.js";
 import { createLocalWorkspace } from "./local-worktree.js";
 import { commitStagedChanges, reviewStagedCommit } from "./local-commit.js";
 import { archiveLocalWorkspace } from "./local-archive.js";
+import { restoreLocalWorkspace } from "./local-restore.js";
 import { checkId } from "./local-checks.js";
 import { SUMMARY_LIMIT, summarizeWorkspace } from "./workspace-summary.js";
 import { inspectWorkspaceChanges } from "./workspace-changes.js";
@@ -616,6 +617,38 @@ export function makeServer(
               options.worktreeRoot,
               parts[1]!,
               body.discardChanges,
+              controller.signal,
+            ),
+          );
+        } finally {
+          response.off("close", abort);
+        }
+      } else if (
+        parts[0] === "workspaces" &&
+        parts.length === 3 &&
+        parts[2] === "restore" &&
+        method === "POST"
+      ) {
+        if (!options.worktreeRoot)
+          throw new DomainError(
+            409,
+            "Local execution is not enabled in this service",
+          );
+        const body = await readBody(request);
+        if (url.searchParams.size || Object.keys(body).length)
+          throw new DomainError(400, "Expected an empty restore request");
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        response.once("close", abort);
+        try {
+          if (response.destroyed) controller.abort();
+          send(
+            response,
+            200,
+            await restoreLocalWorkspace(
+              store,
+              options.worktreeRoot,
+              parts[1]!,
               controller.signal,
             ),
           );
