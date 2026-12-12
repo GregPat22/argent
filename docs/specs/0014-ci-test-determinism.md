@@ -476,3 +476,45 @@ The fixture must run the normal worker pool until the healthy job completes,
 using its existing 15-second observation limit to bound the wait. It must
 confirm that the healthy check passed, that the unreadable job stayed queued
 with its events intact, and that only its own workspace stayed blocked.
+
+## Parallel test files (item 18)
+
+[Defect T6](0020-cockpit.md#trial-defect-verification) measured one
+`npm run check` at about 16.5 minutes. Work-queue item 18 is done when one
+check is measured before and after on the same machine and takes less time,
+and every test that ran before still runs.
+
+**Cause.** The test runner ran the 64 test files one at a time
+(`--test-concurrency=1`). In a serial run on 10 December 2026 at main
+`6b8f114`, the processor was busy for 715 s of the 869 s the tests took,
+summed across all eight cores, so less than one core was busy on average. Most
+of the time was spent waiting for short-lived Git processes: each Argent Git
+command first starts a separate process that reads the repository's filter
+configuration, and one local-check test starts about 1,400 Git processes.
+Type checking also ran twice, once in `npm run typecheck` and again in the
+build's `tsc`.
+
+**Change.** `npm test` runs four test files at once, and `npm run check` no
+longer runs a separate type check: the build's `tsc` uses the same strict
+configuration and stops the check on the first type error before any test runs.
+A deliberate type error confirmed this. Every test file still runs in its own
+process. No test, assertion, deadline or product code changes.
+
+**Evidence, 12 December 2026.** Same Apple Silicon Mac (eight cores, Node
+22.19.0), with no other test run active, one run after another:
+
+| Run                                 | `npm run check` | Tests                           |
+| ----------------------------------- | --------------- | ------------------------------- |
+| Unchanged main `6b8f114`            | 929 s           | 898 passed, 0 failed or skipped |
+| Four test files at once, first run  | 323 s           | 898 passed, 0 failed or skipped |
+| Four test files at once, second run | 324 s           | 898 passed, 0 failed or skipped |
+
+The three runs reported the same 898 test names. On 10 December, trial runs of
+the tests alone took 304 s with four files at once and 335 s with seven, so
+four was kept. Hosted CI runs the same command on its Linux runner.
+
+**Limits and next step.** Running files in parallel shortens the wait but does
+not reduce the Git work, which the desktop app also does when it reviews a
+candidate or reads a check's freshness. Fewer Git processes per operation would
+change the trusted-Git rules in [spec 0013](0013-local-mvp.md) and need their
+own acceptance criteria and security review; that is not part of item 18.
