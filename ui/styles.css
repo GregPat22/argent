@@ -621,6 +621,7 @@ kbd {
 .rail .sidebar-empty,
 .rail .load-more,
 .rail .row-meta,
+.rail .archived-fold,
 .rail .add-repository kbd {
   display: none;
 }
@@ -910,6 +911,31 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
 .row-meta {
   color: var(--faint);
   font-size: 11px;
+}
+/* Confirmed archives of one repository, folded below its active rows. */
+.archived-fold {
+  margin-top: 2px;
+}
+.archived-summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--faint);
+  font-size: 12px;
+  font-weight: 600;
+}
+.archived-summary:hover {
+  color: var(--sterling-dim);
+}
+.archived-summary:focus-visible {
+  outline: 2px solid var(--line-strong);
+  outline-offset: -2px;
+}
+.archived-count {
+  font-variant-numeric: tabular-nums;
 }
 /* The workspace's element symbol, assigned at creation and kept on rename. */
 .row-symbol {

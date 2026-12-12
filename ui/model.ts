@@ -123,10 +123,18 @@ export interface WorkspaceGroup {
   key: string;
   label: string;
   demo: boolean;
+  /** Workspaces in the main list, including an archive that needs a person. */
   items: Workspace[];
+  /** Workspaces whose archive is confirmed, shown in a folded group. */
+  archived: Workspace[];
 }
 
-/** Groups workspaces by repository, newest group first, keeping input order. */
+/**
+ * Groups workspaces by repository, newest group first, keeping input order.
+ * A confirmed archive leaves the main list for the group's Archived fold; an
+ * archive still awaiting inspection stays in the main list, where it needs
+ * a person.
+ */
 export function groupWorkspaces(
   workspaces: readonly Workspace[],
 ): WorkspaceGroup[] {
@@ -146,10 +154,14 @@ export function groupWorkspaces(
               .replace(/^https:\/\//, ""),
         demo: !workspace.local,
         items: [],
+        archived: [],
       };
       groups.set(key, group);
     }
-    group.items.push(workspace);
+    (workspace.archiveStatus === "archived"
+      ? group.archived
+      : group.items
+    ).push(workspace);
   }
   return Array.from(groups.values());
 }

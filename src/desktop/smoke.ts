@@ -2079,6 +2079,16 @@ export async function runDesktopSmoke(
       ),
     "clean worktree archived",
   );
+  // The archived entry leaves the main list for the repository's Archived
+  // fold, which opens because the archived workspace is still in view.
+  await until(
+    () =>
+      js(
+        `(() => { const fold = document.querySelector('#workspace-list details.archived-fold'); return !!fold && fold.open && !!fold.querySelector('[data-workspace-id="${parallel.id}"]') && !document.querySelector('#workspace-list .repo-group > .repo-rows [data-workspace-id="${parallel.id}"]'); })()`,
+      ),
+    "archived workspace folded",
+  );
+  await capture("archived-fold");
   assert.equal(existsSync(parallel.local!.worktreePath), false);
   assert.equal(
     execFileSync(

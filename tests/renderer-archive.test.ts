@@ -167,6 +167,39 @@ test("archive confirmation identifies its branch, resets discard, and sends once
   ]);
 });
 
+test("an archived workspace leaves the main list for its repository's Archived fold", async () => {
+  const { element, workspaces, poll } = await launch();
+  const list = element("workspace-list");
+  const fold = () => list.find((node) => node.tagName === "DETAILS");
+  const row = (id: string) =>
+    list.find((node) => node.dataset.workspaceId === id)!;
+  const inFold = (id: string) => !!fold()?.find((node) => node === row(id));
+  assert.equal(fold(), undefined);
+  element("workspace-archive").click();
+  element("archive-confirm").click();
+  await settle();
+  await poll();
+  // The selected workspace moved into the fold, which opened to keep it in view.
+  assert.equal(inFold("one"), true);
+  assert.equal(inFold("two"), false);
+  assert.equal(fold()!.open, true);
+  assert.match(fold()!.text, /Archived\s+1/);
+  // Closed by the person while another workspace is in view, it stays closed.
+  row("two").click();
+  await settle();
+  fold()!.open = false;
+  fold()!.fire("toggle");
+  workspaces.find((w) => w.id === "two")!.name = "Renamed";
+  await poll();
+  assert.equal(inFold("one"), true);
+  assert.equal(fold()!.open, false);
+  fold()!.open = true;
+  fold()!.fire("toggle");
+  workspaces.find((w) => w.id === "two")!.name = "Renamed again";
+  await poll();
+  assert.equal(fold()!.open, true);
+});
+
 test("switching workspace or disconnecting cancels the original archive confirmation", async () => {
   const { element, poll, sent } = await launch();
   element("workspace-archive").click();

@@ -109,6 +109,88 @@ function updateRow(workspace: Workspace, entry: Row, now: number): void {
   );
 }
 
+/** One workspace's row; its glyph and reason are filled by `updateRow`. */
+function workspaceRow(workspace: Workspace): HTMLElement {
+  const mark = glyph("ready");
+  const reason = h("span", { class: "row-reason" });
+  reason.hidden = true;
+  const row = h(
+    "button",
+    {
+      class: `workspace-row${workspace.state === "stopped" ? " is-stopped" : ""}`,
+      data: { workspaceId: workspace.id },
+      attrs: { type: "button" },
+      on: { click: () => actions.selectWorkspace(workspace.id) },
+    },
+    mark,
+    ...(workspace.symbol
+      ? [
+          h("span", {
+            class: "row-symbol",
+            text: workspace.symbol,
+            attrs: { "aria-hidden": "true" },
+          }),
+        ]
+      : []),
+    h(
+      "span",
+      { class: "row-text" },
+      h("span", { class: "row-label", text: rowLabel(workspace) }),
+      reason,
+    ),
+  );
+  if (workspace.state === "stopped")
+    row.append(
+      h("span", {
+        class: "row-meta",
+        text: archiveLabel(workspace) || "Stopped",
+      }),
+    );
+  rows.set(workspace.id, { row, glyph: mark, kind: "ready", reason });
+  return h("li", {}, row);
+}
+
+/** Repository groups whose Archived fold the person opened. */
+const openFolds = new Set<string>();
+
+/**
+ * Archived workspaces of one repository, folded by default. The fold opens
+ * on its own only when the workspace in view is inside it, for example just
+ * after archiving it, so the selection never disappears from the sidebar.
+ */
+function archivedFold(
+  key: string,
+  archived: readonly Workspace[],
+): HTMLElement | false {
+  if (!archived.length) return false;
+  const list = h("ul", { class: "repo-rows" });
+  for (const workspace of archived) list.append(workspaceRow(workspace));
+  const fold = h(
+    "details",
+    {
+      class: "archived-fold",
+      data: { fold: key },
+      on: {
+        toggle: () => {
+          if (fold.open) openFolds.add(key);
+          else openFolds.delete(key);
+        },
+      },
+    },
+    h(
+      "summary",
+      { class: "archived-summary" },
+      h("span", { text: "Archived" }),
+      h("span", { class: "archived-count", text: String(archived.length) }),
+    ),
+    list,
+  );
+  fold.open =
+    openFolds.has(key) ||
+    archived.some((workspace) => workspace.id === state.selectedWorkspace);
+  return fold;
+}
+
 export function renderSidebar(): void {
   const list = byId("workspace-list");
   // Selection, glyphs and reasons are kept out of the structure: they change
@@ -126,46 +208,10 @@ export function renderSidebar(): void {
       const items = h("ul", {
         class: "repo-rows",
       });
-      for (const workspace of group.items) {
-        const mark = glyph("ready");
-        const reason = h("span", { class: "row-reason" });
-        reason.hidden = true;
-        const row = h(
-          "button",
-          {
-            class: `workspace-row${workspace.state === "stopped" ? " is-stopped" : ""}`,
-            data: { workspaceId: workspace.id },
-            attrs: { type: "button" },
-            on: { click: () => actions.selectWorkspace(workspace.id) },
-          },
-          mark,
-          ...(workspace.symbol
-            ? [
-                h("span", {
-                  class: "row-symbol",
-                  text: workspace.symbol,
-                  attrs: { "aria-hidden": "true" },
-                }),
-              ]
-            : []),
-          h(
-            "span",
-            { class: "row-text" },
-            h("span", { class: "row-label", text: rowLabel(workspace) }),
-            reason,
-          ),
-        );
-        if (workspace.state === "stopped")
-          row.append(
-            h("span", {
-              class: "row-meta",
-              text: archiveLabel(workspace) || "Stopped",
-            }),
-          );
-        rows.set(workspace.id, { row, glyph: mark, kind: "ready", reason });
-        items.append(h("li", {}, row));
-      }
-      const first = group.items[0]!;
+      for (const workspace of group.items)
+        items.append(workspaceRow(workspace));
+      const folded = archivedFold(group.key, group.archived);
+      const first = group.items[0] ?? group.archived[0]!;
       const head = h(
         "div",
         { class: "repo-head" },
@@ -205,6 +251,7 @@ export function renderSidebar(): void {
           },
           head,
           items,
+          folded,
         ),
       );
     }

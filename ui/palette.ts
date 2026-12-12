@@ -14,7 +14,7 @@ interface Entry {
 function entries(): Entry[] {
   const list: Entry[] = [];
   for (const group of groupWorkspaces(state.workspaces))
-    for (const workspace of group.items)
+    for (const workspace of [...group.items, ...group.archived])
       list.push({
         label: `${group.label} / ${rowLabel(workspace)}`,
         detail:
