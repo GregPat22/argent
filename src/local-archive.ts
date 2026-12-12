@@ -145,7 +145,13 @@ export async function archiveLocalWorkspace(
   }
   // From this point the response socket is not the owner. A disconnected
   // client may read the receipt; it can never redispatch an uncertain removal.
-  store.beginArchive(id, original, generation, discardChanges);
+  store.beginArchive(
+    id,
+    original,
+    generation,
+    discardChanges,
+    head.toString().trim(),
+  );
   try {
     // Run in the validated linked worktree's Git config context.
     await git(

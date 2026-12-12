@@ -11,6 +11,7 @@ import { untrackedManifest } from "./worktree-evidence.js";
 import type { WorkspaceAdapter } from "./adapters.js";
 import {
   GIT_OBJECT_ID,
+  isBaseRef,
   localAgent,
   type LocalAgent,
   DomainError,
@@ -109,6 +110,44 @@ export async function inspectRepository(path: unknown): Promise<{
   return { path: real, head };
 }
 
+/**
+ * The local branch the repository is on, recorded only when it is a direct
+ * `refs/heads/` ref whose tip is the base commit. A detached HEAD, a symbolic
+ * branch ref or a tip that moved since HEAD was read records nothing, and a
+ * later Restore or Delete then has no base evidence to rely on.
+ */
+async function baseRefAt(
+  repositoryPath: string,
+  head: string,
+): Promise<string | undefined> {
+  try {
+    const ref = await text(repositoryPath, [
+      "symbolic-ref",
+      "-q",
+      "--no-recurse",
+      "HEAD",
+    ]);
+    if (!isBaseRef(ref)) return undefined;
+    await git(repositoryPath, ["check-ref-format", ref]);
+    const symbolic = await git(repositoryPath, ["symbolic-ref", "-q", ref])
+      .then(() => true)
+      .catch((error: unknown) => {
+        if (error instanceof UncertainExecutionError) throw error;
+        return false;
+      });
+    if (symbolic) return undefined;
+    const tip = await text(repositoryPath, [
+      "rev-parse",
+      "--verify",
+      `${ref}^{commit}`,
+    ]);
+    return tip === head ? ref : undefined;
+  } catch (error) {
+    if (error instanceof UncertainExecutionError) throw error;
+    return undefined;
+  }
+}
+
 function inside(root: string, path: string): boolean {
   const child = relative(root, path);
   return child !== "" && !child.startsWith("..") && !isAbsolute(child);
@@ -184,9 +223,17 @@ export async function createLocalWorkspace(
       "Repository and Argent's data directory must not contain each other",
     );
   const id = randomUUID();
+  const baseRef = await baseRefAt(repository.path, repository.head);
   const { element, release } = await reserveName(store, repository.path);
   try {
-    return await createReserved(store, root, repository, id, element, agent);
+    return await createReserved(
+      store,
+      root,
+      { ...repository, baseRef },
+      id,
+      element,
+      agent,
+    );
   } finally {
     release();
   }
@@ -195,7 +242,7 @@ export async function createLocalWorkspace(
 async function createReserved(
   store: Store,
   root: string,
-  repository: { path: string; head: string },
+  repository: { path: string; head: string; baseRef: string | undefined },
   id: string,
   element: ElementName,
   agent: LocalAgent,
@@ -208,6 +255,7 @@ async function createReserved(
     baseSha: repository.head,
     worktreePath,
     element: element.slug,
+    ...(repository.baseRef ? { baseRef: repository.baseRef } : {}),
   };
   // Git also accepts an existing empty directory. Reserve it ourselves first.
   await mkdir(worktreePath, { mode: 0o700 });
