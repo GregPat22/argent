@@ -518,3 +518,46 @@ not reduce the Git work, which the desktop app also does when it reviews a
 candidate or reads a check's freshness. Fewer Git processes per operation would
 change the trusted-Git rules in [spec 0013](0013-local-mvp.md) and need their
 own acceptance criteria and security review; that is not part of item 18.
+
+## A late poll after a commit, 12 December 2026
+
+**Failure.** Hosted CI for a documentation-only change (pull request #110,
+base main `dff3b75`) failed the desktop smoke test's `workspace` suite right
+after the stage "staged commit recorded": the harness opened the workspace
+menu, chose Archive, and the archive confirmation was not open. The same job
+passed on main `dff3b75`, and three local runs of the suite passed.
+
+**Cause.** The renderer runs one poll at a time. A poll that reads the
+workspace list while the service holds a commit intent sees
+`commitNeedsAttention`. If the commit completes before that poll finishes, the
+Commit dialog reports "Created commit" first, and the poll then renders what it
+read: Archive and Commit are disabled, and an archive confirmation opened in
+that moment closes, until the next poll. The person sees the old state for up
+to about a second; nothing unsafe is allowed. Archive already drops a poll in
+flight after its own request; the commit path did not.
+
+**Evidence.** Sampling the Archive item every 50 ms after "Created commit",
+with a diagnostic 1.5 s delay inside the commit intent and a 1.5 s delay on a
+poll that read it, showed Archive disabled while Rename stayed enabled. A
+second diagnostic made the poll that read the intent render just after "Created
+commit" and kept it for 2.5 s: the `workspace` suite then failed at the same
+assertion as hosted CI in both runs. Neither diagnostic is part of the change.
+
+**Acceptance.**
+
+1. After a commit through the Commit dialog, the renderer reads the workspace
+   again and drops any poll still in flight before it shows "Created commit".
+   A failed read leaves the next poll to correct the view.
+2. A renderer test holds a poll that read the pending intent, completes the
+   commit, then releases the poll: Archive stays enabled and its confirmation
+   opens. The test fails without the change.
+3. With the second diagnostic applied, the `workspace` smoke suite passes.
+
+**Validation, 12 December 2026.** The renderer test failed on main `dff3b75`
+(Archive disabled) and passes with the change; the archive, cockpit, refresh
+and attention renderer files pass. With the second diagnostic, the
+`workspace` suite passed three runs out of three. `npm run check` passed 899
+tests with none failed or skipped, and desktop smoke passed all four suites in
+development and from the extracted unsigned archive. Hosted CI must confirm
+the change; a passing run cannot show that no other intermittent failure
+remains.
