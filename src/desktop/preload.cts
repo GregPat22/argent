@@ -55,6 +55,7 @@ const bridge: DesktopBridge = {
     invoke("commitStagedChanges", [id, details, expected]),
   archiveWorkspace: (id, discardChanges) =>
     invoke("archiveWorkspace", [id, discardChanges]),
+  restoreWorkspace: (id) => invoke("restoreWorkspace", [id]),
   renameWorkspace: (id, name) => invoke("renameWorkspace", [id, name]),
   listRuns: (workspace, before) => invoke("listRuns", [workspace, before]),
   createRun: (workspace, task, maxRuntimeMs, key, permissionMode, options) =>

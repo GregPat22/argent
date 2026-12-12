@@ -136,6 +136,13 @@ function renderHeader(): void {
   enable("workspace-rename", state.connected && !state.mutationBusy);
   show("workspace-archive", !!local && !workspace?.archiveStatus);
   enable("workspace-archive", canArchive(workspace));
+  show(
+    "workspace-restore",
+    !!local &&
+      workspace?.archiveStatus === "archived" &&
+      !workspace.restoreNeedsAttention,
+  );
+  enable("workspace-restore", state.connected && !state.mutationBusy);
   if (
     dialog("archive-dialog").open &&
     (archiving !== workspace?.id || !canArchive(workspace))
@@ -837,6 +844,24 @@ byId("archive-confirm").addEventListener("click", () => {
   void mutate(async () => {
     const updated = await api().archiveWorkspace(workspace.id, discard);
     epoch++; // An older in-flight poll may still hold the pre-archive state.
+    state.workspaces = merge(state.workspaces, [updated]);
+  });
+});
+// Restore changes nothing the person could lose, so it asks no confirmation.
+byId("workspace-restore").addEventListener("click", () => {
+  byId("workspace-menu").hidePopover?.();
+  const workspace = currentWorkspace();
+  if (
+    !workspace?.local ||
+    workspace.archiveStatus !== "archived" ||
+    workspace.restoreNeedsAttention ||
+    !state.connected ||
+    state.mutationBusy
+  )
+    return;
+  void mutate(async () => {
+    const updated = await api().restoreWorkspace(workspace.id);
+    epoch++; // An older in-flight poll may still hold the archived state.
     state.workspaces = merge(state.workspaces, [updated]);
   });
 });

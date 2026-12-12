@@ -8,6 +8,7 @@ export const OPERATIONS: ReadonlySet<string> = new Set([
   "commitStagedChanges",
   "publishDraft",
   "archiveWorkspace",
+  "restoreWorkspace",
 ]);
 
 /**

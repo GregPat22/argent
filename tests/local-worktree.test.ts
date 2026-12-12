@@ -215,6 +215,8 @@ test("a local workspace is a new branch in a private worktree at HEAD", async (t
   assert.equal(workspace.repository, f.repo);
   assert.match(workspace.local!.branch, /^argent\/[a-z]+$/);
   assert.equal(workspace.local!.baseSha, head);
+  assert.equal(workspace.local!.baseRef, "refs/heads/main");
+  assert.equal(workspace.local!.archivedTip, undefined);
   assert.equal(
     workspace.local!.worktreePath,
     join(realpathSync(f.worktrees), workspace.id),
@@ -242,6 +244,8 @@ test("archive removes the registered worktree and retains its branch, history an
   const result = await archiveLocalWorkspace(f.store, f.worktrees, w.id, false);
   assert.equal(result.archiveStatus, "archived");
   assert.equal(result.state, "stopped");
+  assert.equal(result.local!.archivedTip, head);
+  assert.equal(result.local!.baseRef, "refs/heads/main");
   assert.equal(existsSync(worktreePath), false);
   assert.equal(existsSync(sibling.local!.worktreePath), true);
   assert.equal(sh(f.repo, "rev-parse", branch), head);
@@ -269,6 +273,83 @@ test("archive removes the registered worktree and retains its branch, history an
   } finally {
     reopened.close();
   }
+});
+
+test("the base branch is recorded only when it is a direct local branch at the base commit", async (t) => {
+  const f = fixture(t);
+  const head = sh(f.repo, "rev-parse", "HEAD");
+  sh(f.repo, "checkout", "-q", "--detach");
+  const detached = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  assert.equal(detached.local!.baseSha, head);
+  assert.equal(detached.local!.baseRef, undefined);
+  sh(f.repo, "checkout", "-q", "-b", "feature/base");
+  const named = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  assert.equal(named.local!.baseRef, "refs/heads/feature/base");
+  // A branch ref that is itself symbolic is never followed or recorded.
+  sh(f.repo, "symbolic-ref", "refs/heads/alias", "refs/heads/feature/base");
+  sh(f.repo, "symbolic-ref", "HEAD", "refs/heads/alias");
+  const aliased = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  assert.equal(aliased.local!.baseRef, undefined);
+  sh(f.repo, "symbolic-ref", "HEAD", "refs/heads/main");
+  // The record survives a restart and is refused if it is not a branch ref.
+  const reopened = new Store(join(f.root, "db.sqlite"));
+  t.after(() => reopened.close());
+  assert.equal(
+    reopened.getWorkspace(named.id).local!.baseRef,
+    "refs/heads/feature/base",
+  );
+  const db = new DatabaseSync(join(f.root, "db.sqlite"));
+  t.after(() => db.close());
+  for (const bad of [
+    "refs/tags/v1",
+    "HEAD",
+    "refs/heads/a..b",
+    "refs/heads/",
+  ]) {
+    db.prepare(
+      "UPDATE local_worktrees SET base_ref = ? WHERE workspace_id = ?",
+    ).run(bad, named.id);
+    assert.throws(() => reopened.getWorkspace(named.id), /base record/, bad);
+  }
+});
+
+test("an archive records its tip with the intent, so a restart can still read it", async (t) => {
+  const f = fixture(t);
+  const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  assert.throws(
+    () =>
+      f.store.beginArchive(
+        w.id,
+        f.store.archiveIdentity(w.id),
+        f.store.archiveWriterGeneration(w.id),
+        false,
+        "not a commit",
+      ),
+    /archive record/,
+  );
+  f.store.beginArchive(
+    w.id,
+    f.store.archiveIdentity(w.id),
+    f.store.archiveWriterGeneration(w.id),
+    false,
+    w.local!.baseSha,
+  );
+  const db = new DatabaseSync(join(f.root, "db.sqlite"));
+  t.after(() => db.close());
+  assert.equal(
+    db
+      .prepare(
+        "SELECT branch_tip FROM local_archive_events WHERE workspace_id = ? AND status = 'needs_attention'",
+      )
+      .get(w.id)!.branch_tip,
+    w.local!.baseSha,
+  );
+  // Not yet confirmed: no archived tip is shown.
+  assert.equal(f.store.getWorkspace(w.id).local!.archivedTip, undefined);
+  assert.equal(
+    f.store.finishArchive(w.id).local!.archivedTip,
+    w.local!.baseSha,
+  );
 });
 
 test("archive preserves staged, unstaged, untracked and ignored files by default; explicit discard retains the commit", async (t) => {
@@ -382,6 +463,7 @@ test("archive fences active work and a writer which finishes during inspection, 
     f.store.archiveIdentity(w.id),
     f.store.archiveWriterGeneration(w.id),
     false,
+    w.local!.baseSha,
   );
   const reopened = new Store(join(f.root, "db.sqlite"));
   try {
@@ -877,6 +959,20 @@ test("an existing database gains the local execution columns", async (t) => {
   const run = store.getRun("00000000-0000-4000-8000-000000000001");
   assert.equal(run.simulation, true);
   assert.equal(run.permissionMode, "edits");
+  // Restore and Delete evidence starts empty on entries that predate it.
+  const columns = (table: string) => {
+    const db = new DatabaseSync(path);
+    try {
+      return db
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .map((column) => column.name);
+    } finally {
+      db.close();
+    }
+  };
+  assert.ok(columns("local_worktrees").includes("base_ref"));
+  assert.ok(columns("local_archive_events").includes("branch_tip"));
 });
 
 test("cancel waits for a SIGTERM-resistant descendant after the CLI exits", async (t) => {
