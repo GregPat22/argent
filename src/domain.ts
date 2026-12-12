@@ -10,6 +10,23 @@ export type RunStatus =
 /** A full Git object ID: SHA-1 (40 hex digits) or SHA-256 (64). */
 export const GIT_OBJECT_ID = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
 
+/**
+ * A full local branch ref as recorded at workspace creation. The shape check
+ * here is a store invariant; Git's own `check-ref-format` runs before recording.
+ */
+export function isBaseRef(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    value.length <= 1024 &&
+    /^refs\/heads\/[^\0-\x20\x7f~^:?*[\\]+$/.test(value) &&
+    !value.endsWith("/") &&
+    !value.endsWith(".lock") &&
+    !value.includes("..") &&
+    !value.includes("//") &&
+    !value.includes("@{")
+  );
+}
+
 export type WorkspaceProvider = "local-simulation" | "local-worktree";
 
 /** Real local execution details; present only for `local-worktree` workspaces. */
@@ -20,6 +37,14 @@ export interface LocalWorktree {
   worktreePath: string;
   /** Element slug fixed at creation (`silver`); absent on older workspaces. */
   element?: string;
+  /**
+   * The full local branch ref the repository was on at creation
+   * (`refs/heads/main`), when its tip was the base commit. Absent on older
+   * workspaces and when the repository was on a detached HEAD.
+   */
+  baseRef?: string;
+  /** The branch tip verified when the worktree was archived. */
+  archivedTip?: string;
 }
 
 export function isCodexThread(value: unknown): value is string {

@@ -126,8 +126,9 @@ both builds and the time of a single check for item 14.
 
 Item 15 follows the [local workspace lifecycle contract](docs/specs/0021-local-workspace-lifecycle.md).
 Readable names, their branches, rename and the folded Archived group are
-implemented; restore, Delete and the security review of branch deletion
-remain open.
+implemented, and new workspaces and archives record the base branch and
+archived tip that Restore and Delete need; restore, Delete and the security
+review of branch deletion remain open.
 
 ## L1.4 progress
 
