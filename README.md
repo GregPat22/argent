@@ -82,10 +82,9 @@ records a pull request opened through Argent and merged by a maintainer.
 Review by exception is in the app and stays after its
 [real-work trial](docs/specs/0020-cockpit.md#real-work-trial-5-december-2026).
 The [follow-up](docs/specs/0020-cockpit.md#trial-defect-verification) records the fixes and their verification.
-Before the signed macOS download come faster checks of this repository,
-Codex and its models, readable workspace names, an Archived group and
-deletion, and shipping from Argent through commit, pull request and a merge of
-the exact commit Argent checked, then clean-up. The checked-links experiment
+Before the signed macOS download come Codex and its models, readable
+workspace names, an Archived group and deletion, and shipping from Argent
+through commit, pull request and a merge of the exact commit Argent checked, then clean-up. The checked-links experiment
 follows the release. A link grants no access and carries no messages between agents.
 Cursor and OpenCode come later.
 Laptop-independent work starts on a host you own, followed by optional managed

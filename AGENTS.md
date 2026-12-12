@@ -65,7 +65,7 @@ address, never a personal one.
   itself; rules are named by what enforces them (guidance, check, gate,
   prevention control) and Argent offers no prevention control; review by
   exception ships with the first release and was kept after its trial; before
-  the release come faster checks of this repository, Codex and its models,
+  the release come Codex and its models,
   readable workspace names and removal, shipping from Argent up to a merge of
   the exact checked commit, and setting the simulated cloud work aside, and the
   release starts on the maintainers' go-ahead; checked links between workspaces (L2) are a planned experiment
