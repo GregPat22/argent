@@ -29,12 +29,23 @@ async function launch(pending = false) {
   const requests: unknown[] = [];
   let tick: (() => void) | undefined;
   let connected = true;
+  // While set, a workspace list keeps what it read until this settles.
+  const list: { held?: Promise<void> } = {};
   const bridge = {
     status: async () => ({ connected }),
-    listWorkspaces: async () => ({
-      items: workspaces.map((w) => ({ ...w })),
-      nextCursor: null,
+    listWorkspaces: async () => {
+      const items = workspaces.map((w) => ({ ...w }));
+      if (list.held) await list.held;
+      return { items, nextCursor: null };
+    },
+    getWorkspace: async (id: string) => ({
+      ...workspaces.find((w) => w.id === id)!,
     }),
+    reviewStagedCommit: async () => ({
+      files: [{ path: "staged.txt", status: "added", binary: true }],
+      identity: "staged review",
+    }),
+    commitStagedChanges: async () => ({ commitSha: "c".repeat(40) }),
     listRuns: async () => ({ items: [], nextCursor: null }),
     latestCheck: async (id: string) => {
       requests.push(["latestCheck", id]);
@@ -103,6 +114,7 @@ async function launch(pending = false) {
     requests,
     workspaces,
     storage,
+    list,
     async poll(value = connected) {
       connected = value;
       assert.ok(tick);
@@ -267,4 +279,33 @@ test("switching workspace closes a rename without sending it", async () => {
   element("rename-form").fire("submit");
   await settle();
   assert.deepEqual(renames, []);
+});
+
+test("a poll that read the workspace during a commit cannot block Archive after the commit is reported", async () => {
+  const { element, workspaces, list, poll } = await launch();
+  element("workspace-commit").click();
+  element("commit-author").value = "Fixture";
+  element("commit-email").value = "fixture@example.invalid";
+  element("commit-message").value = "Record staged changes";
+  element("commit-review").click();
+  await settle();
+  // The service holds the commit intent while a poll reads the workspace;
+  // that poll's answer arrives late.
+  workspaces[0]!.commitNeedsAttention = true;
+  let answer!: () => void;
+  list.held = new Promise<void>((resolve) => (answer = resolve));
+  await poll();
+  // The commit completes, and the dialog reports it.
+  delete workspaces[0]!.commitNeedsAttention;
+  delete list.held;
+  element("commit-confirm").click();
+  await settle();
+  assert.match(element("commit-status").textContent, /^Created commit c+\.$/);
+  answer();
+  await settle();
+  await settle();
+  assert.equal(element("workspace-archive").disabled, false);
+  element("commit-close").click();
+  element("workspace-archive").click();
+  assert.equal(element("archive-dialog").open, true);
 });

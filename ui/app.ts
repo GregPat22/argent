@@ -462,6 +462,19 @@ async function readSummaries(version: number): Promise<void> {
   }
 }
 
+// A poll in flight may have read the workspace while a mutation was pending;
+// its late answer would undo the newer state, as archive also prevents.
+async function rereadWorkspace(id: string): Promise<void> {
+  try {
+    const updated = await api().getWorkspace(id);
+    epoch++;
+    state.workspaces = merge(state.workspaces, [updated]);
+    render();
+  } catch {
+    // The next poll reads again.
+  }
+}
+
 async function mutate(action: () => Promise<void>): Promise<void> {
   if (state.mutationBusy) return;
   state.mutationBusy = true;
@@ -583,6 +596,7 @@ Object.assign(actions, {
   resolveRun,
   focusComposer,
   noteCommit,
+  rereadWorkspace,
   notePublication,
 });
 

@@ -123,6 +123,8 @@ async function execute(confirm: boolean) {
     if (confirm && expected) {
       const receipt = await api().commitStagedChanges(id, input, expected);
       actions.noteCommit(id, receipt.commitSha);
+      // A poll in flight may still hold the pending commit intent.
+      await actions.rereadWorkspace(id);
       if (valid())
         setText("commit-status", `Created commit ${receipt.commitSha}.`);
       void actions.refresh();
