@@ -37,6 +37,11 @@ export const actions = {
   /** A commit made through Argent's Commit dialog in this window. */
   noteCommit: (_workspaceId: string, _sha: string): void => {},
   /**
+   * Read a workspace again after a mutation whose response is not the
+   * workspace, and drop any poll still holding what it read before.
+   */
+  rereadWorkspace: async (_id: string): Promise<void> => {},
+  /**
    * A publication action ended. A successful one hands over the receipt the
    * service returned; an uncertain one asks for the receipt to be read.
    */
