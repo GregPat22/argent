@@ -97,6 +97,30 @@ fail if archived workspaces stay in the main list. The desktop workspace
 walkthrough archives a clean worktree and checks that the row is only inside
 the open fold.
 
+### Restore and Delete evidence recorded
+
+What `main` records for Restore and Delete, which are not built yet:
+
+- **Base branch.** At creation Argent records the full local ref the
+  repository was on (for example `refs/heads/main`). It is recorded only for
+  a direct `refs/heads/` branch that passes Git's ref-format check and whose
+  tip is the base commit. A detached HEAD, a branch ref that is itself
+  symbolic (it is never followed) or a tip that moved after HEAD was read
+  records nothing. The record is never inferred later from the repository's
+  current HEAD.
+- **Archived tip.** Archive records the branch tip it verified, with the
+  archive intent and before Git removes the worktree, so a restart that
+  finds the intent can still read the expected tip. The confirmed archive
+  carries the same tip.
+
+Workspaces created or archived before this have neither record.
+
+Tests: creation records `refs/heads/main` and a nested branch name; a
+detached HEAD and a symbolic branch ref record nothing; a stored value that
+is not a branch ref is refused on read; an invalid tip is refused; the tip
+is stored with the intent and shown only after the archive is confirmed;
+an older database gains both columns empty.
+
 ## Branch deletion review criteria
 
 - Resolve the stored repository and creation identity server-side. Never use
