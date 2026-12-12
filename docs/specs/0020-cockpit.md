@@ -1539,4 +1539,5 @@ Regressions exercised on 6 December 2026 against the trial follow-up base
   checkouts. These timings cover the configured commands, excluding Argent's
   queue and outer verification checkout. The trial's two-check measurement
   alone does not establish a contention penalty. This pass retains the tests
-  and their serial execution.
+  and their serial execution. [Item 18](0014-ci-test-determinism.md#parallel-test-files-item-18)
+  later ran the test files in parallel.

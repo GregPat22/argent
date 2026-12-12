@@ -43,7 +43,7 @@ recorded revision.
 | [0011 GitHub device sign-in pilot](specs/0011-github-device-pilot.md)                     | Implemented opt-in read-only pilot, not connected to the desktop.                    |
 | [0012 Portable history](specs/0012-portable-history.md)                                   | Implemented offline export and read-only restore, with commands.                     |
 | [0013 Local MVP](specs/0013-local-mvp.md)                                                 | L1 exit evidence complete. Covers CLI readiness and same-boot agent recovery.        |
-| [0014 CI test determinism](specs/0014-ci-test-determinism.md)                             | Timing, browser isolation and service teardown.                                      |
+| [0014 CI test determinism](specs/0014-ci-test-determinism.md)                             | Timing, browser isolation, service teardown and parallel test files.                 |
 | [0015 Desktop restyle](specs/0015-desktop-restyle.md)                                     | Implemented: one conversation per workspace, direct composer, hallmark record.       |
 | 0016 Website restyle, 0017 Website SEO                                                    | Maintained with the website's source, outside this repository.                       |
 | [0018 Judging-changes report](specs/0018-judging-changes-report.md)                       | Implemented and retained after the real-task trial.                                  |
