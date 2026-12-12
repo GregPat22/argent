@@ -89,13 +89,22 @@ What `main` does:
   archived workspaces.
 - Selecting an archived entry shows its conversation and kept branch as
   before. There is no Restore or Delete yet.
+- Right-clicking a workspace in the sidebar (or using the context-menu key)
+  opens it and shows the workspace menu's Rename, Archive, Copy worktree
+  path and New workspace entries beside the pointer. Each entry only
+  forwards to the matching workspace-menu action and is shown and enabled
+  exactly when that action is, so an archived workspace offers no Archive
+  and nothing can be used while the service is offline.
 
 Tests: a renderer model test separates confirmed archives from ones awaiting
 inspection, and a renderer test archives a workspace and follows it into the
 open fold, then checks that the person's choice survives refreshes. Both
-fail if archived workspaces stay in the main list. The desktop workspace
-walkthrough archives a clean worktree and checks that the row is only inside
-the open fold.
+fail if archived workspaces stay in the main list. A renderer test
+right-clicks a row and archives that workspace from its menu, then checks
+the entries offered for an archived workspace and while offline; it fails
+if right-click is not wired. The desktop workspace walkthrough archives a
+clean worktree through a real right-click on its row and checks that the
+row is then only inside the open fold.
 
 ### Restore and Delete evidence recorded
 
