@@ -57,14 +57,14 @@ its renderer is sandboxed and never sees credentials. See
 [ARCHITECTURE.md](../ARCHITECTURE.md) for the state machine, trust boundaries and
 the planned cloud design.
 
-| Layer         | Technology                                                    |
-| ------------- | ------------------------------------------------------------- |
-| Runtime       | Node.js 22.19.x, strict TypeScript, ESM                       |
-| Desktop       | Electron 45.2.3 with a sandboxed renderer and a narrow bridge |
-| Persistence   | Built-in `node:sqlite`, WAL, full synchronous commits         |
-| Tests         | Node test runner, real multi-process crash/reconnect tests    |
-| Planned cloud | PostgreSQL plus an isolated workspace provider (E2B is first) |
-| Agents        | Claude Code through its official CLI. Codex is planned.       |
+| Layer         | Technology                                                     |
+| ------------- | -------------------------------------------------------------- |
+| Runtime       | Node.js 22.19.x, strict TypeScript, ESM                        |
+| Desktop       | Electron 45.2.3 with a sandboxed renderer and a narrow bridge  |
+| Persistence   | Built-in `node:sqlite`, WAL, full synchronous commits          |
+| Tests         | Node test runner, real multi-process crash/reconnect tests     |
+| Planned cloud | PostgreSQL plus an isolated workspace provider (E2B is first)  |
+| Agents        | Claude Code through its official CLI. Codex is in development. |
 
 `node:sqlite` is experimental in the tested Node release. The current engine is
 built for a single trusted host on loopback, not for multi-tenant production.
@@ -93,7 +93,27 @@ npm run start:worker   # terminal 2
 
 The demo uses its own disposable token; never reuse it for a real deployment.
 
+## Trying Codex in development
+
+Use the official Codex CLI (minimum 0.177.1). Run `codex login` and choose
+ChatGPT. Check `codex login status` in Terminal. If the desktop cannot find
+the executable, set `ARGENT_CODEX_PATH` to its absolute path before launching
+`npm run desktop`. A running service keeps its original environment. Finish
+active work before stopping and restarting that service.
+
+Choose Codex when creating a local workspace. Start with **Codex default**.
+Suggestions and typed model names are requests. A rejected request fails the
+turn. **Edits only** disables shell tools, which can limit file discovery.
+Review the [permission limits](specs/0013-local-mvp.md#l16-codex-and-model-choice)
+before allowing commands.
+
 ## Local API
+
+For the desktop service integration in development, local `POST /workspaces`
+accepts `agent` alongside `source: "local"` and `path`. Use `"codex"` or
+`"claude-code"` (default). `POST /runs` takes the workspace's agent and accepts
+`options.model` plus Claude-only `options.effort`. Omit the model for the CLI
+default. Send either `options` or the legacy `claudeOptions` field, never both.
 
 The desktop's local service has configuration review and approval endpoints,
 used by the desktop's Commands dialog; see the

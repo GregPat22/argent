@@ -53,12 +53,16 @@ export class Worker {
       const adapters = real
         ? this.local!
         : { workspace: this.workspaces, agent: this.agent };
+      if (real && workspace.agent !== run.agent)
+        throw new DomainError(409, "Agent mismatch");
+      const agent = run.agent === "codex" ? this.local?.codex : adapters.agent;
+      if (!agent) throw new DomainError(409, "Codex is not configured");
       const directory = await adapters.workspace.prepare(
         workspace,
         controller.signal,
       );
       controller.signal.throwIfAborted();
-      const iterator = adapters.agent
+      const iterator = agent
         .execute(run, directory, controller.signal)
         [Symbol.asyncIterator]();
       let reportedModel: string | undefined;

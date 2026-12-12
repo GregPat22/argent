@@ -1,3 +1,4 @@
+import { agentName } from "./agent.js";
 // Pure presentation logic: no DOM access, unit tested in Node.
 import type {
   PermissionMode,
@@ -297,7 +298,7 @@ export function permissionAfterSend(): PermissionMode {
 export function agentMeta(run: RunView): string {
   return run.simulation
     ? `Scripted demo · ${limitLabel(run.maxRuntimeMs)} limit`
-    : `Claude Code · ${run.permissionMode === "full" ? "full access" : "edits only"} · ${limitLabel(run.maxRuntimeMs)} limit`;
+    : `${agentName(run.agent)} · ${run.permissionMode === "full" ? "full access" : "edits only"} · ${limitLabel(run.maxRuntimeMs)} limit`;
 }
 
 /** One line of a unified diff, with its line numbers in the old and new file. */

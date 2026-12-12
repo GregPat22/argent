@@ -1,3 +1,4 @@
+import { agentName } from "./agent.js";
 // The workspace conversation: every run is one turn, oldest first.
 import type { RunView } from "../src/domain.js";
 import { actions } from "./actions.js";
@@ -294,7 +295,7 @@ function turnElement(run: RunView): Rendered {
     Math.max(0, record.events.length - EVENT_PAGE_SIZE);
   const turn = turnFrom(record.events.slice(start, start + EVENT_PAGE_SIZE));
   const summary = turnFrom(record.events);
-  const agent = run.simulation ? "Scripted demo" : "Claude Code";
+  const agent = run.simulation ? "Scripted demo" : agentName(run.agent);
   const working = isWorking(run.status);
   const meta = h(
     "div",

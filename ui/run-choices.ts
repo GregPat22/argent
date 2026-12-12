@@ -1,17 +1,51 @@
-import type { ClaudeOptions, Effort } from "../src/domain.js";
-import { assign, byId, enable, setText, show } from "./dom.js";
-import { state } from "./state.js";
+import type { RunOptions, Effort } from "../src/domain.js";
+import { assign, byId, enable, setText, show, h, setAttr } from "./dom.js";
+import { agentName } from "./agent.js";
+import { state, currentWorkspace } from "./state.js";
 
-const aliases = ["haiku", "sonnet", "opus", "fable"];
+// Suggestions only. The CLI decides what the signed-in account may use.
+const suggestions = {
+  "claude-code": ["haiku", "sonnet", "opus", "fable"],
+  codex: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"],
+};
+const selectedAgent = (prefix: string) =>
+  prefix === "welcome"
+    ? state.welcomeAgent
+    : (currentWorkspace()?.agent ?? "claude-code");
 const dialog = () => byId<HTMLDialogElement>("model-dialog");
 let editingWorkspace: string | null = null;
 
 export function renderChoices(
   prefix: string,
-  choice: ClaudeOptions,
+  choice: RunOptions,
   disabled: boolean,
 ) {
   const model = choice.model ?? "";
+  const agent = selectedAgent(prefix);
+  const name = agentName(agent);
+  const aliases = suggestions[agent];
+  const group = byId<HTMLOptGroupElement>(prefix + "-suggestions");
+  if (group.dataset.agent !== agent) {
+    group.dataset.agent = agent;
+    group.label = name;
+    group.replaceChildren(
+      ...aliases.map((value) =>
+        h("option", {
+          attrs: { value },
+          text:
+            agent === "codex"
+              ? value.replace("gpt", "GPT")
+              : value[0]!.toUpperCase() + value.slice(1),
+        }),
+      ),
+    );
+    setText(
+      prefix + "-default",
+      agent === "codex" ? "Codex default" : "Claude default",
+    );
+    setAttr(byId(prefix + "-model"), "aria-label", name + " model");
+  }
+  show(prefix + "-effort-chip", agent !== "codex");
   const named = byId<HTMLOptionElement>(prefix + "-named");
   const custom = !!model && !aliases.includes(model);
   assign(named, "hidden", !custom);
@@ -24,11 +58,21 @@ export function renderChoices(
     choice.effort ?? "",
   );
   enable(prefix + "-model", !disabled);
-  enable(prefix + "-effort", !disabled);
+  enable(prefix + "-effort", !disabled && agent !== "codex");
 }
 
 export function wireChoices(render: () => void) {
-  function save(key: string, choice: ClaudeOptions) {
+  const picker = byId<HTMLSelectElement>("welcome-agent");
+  picker.addEventListener("change", () => {
+    if (picker.disabled) return;
+    const agent = picker.value === "codex" ? "codex" : "claude-code";
+    if (agent !== state.welcomeAgent) {
+      state.welcomeAgent = agent;
+      state.choices.delete("");
+      render();
+    }
+  });
+  function save(key: string, choice: RunOptions) {
     if (choice.model || choice.effort) state.choices.set(key, choice);
     else state.choices.delete(key);
     render();
@@ -42,6 +86,13 @@ export function wireChoices(render: () => void) {
       const choice = { ...state.choices.get(key) };
       if (model.value === "@custom") {
         editingWorkspace = key;
+        const agent = selectedAgent(prefix);
+        setText(
+          "model-dialog-title",
+          "Choose a " + agentName(agent) + " model",
+        );
+        byId<HTMLInputElement>("model-name").placeholder =
+          agent === "codex" ? "e.g. gpt-6.2-sol" : "e.g. claude-sonnet-4-6";
         byId<HTMLInputElement>("model-name").value = choice.model ?? "";
         setText("model-error", "");
         render();
@@ -86,8 +137,10 @@ export function wireChoices(render: () => void) {
 export function renderComposerChoices(
   local: boolean,
   disabled: boolean,
-  pending: ClaudeOptions | undefined,
+  pending: RunOptions | undefined,
 ) {
+  assign(byId<HTMLSelectElement>("welcome-agent"), "value", state.welcomeAgent);
+  enable("welcome-agent", !state.mutationBusy && !state.pending);
   show("agent-chip", !local);
   show("chat-choices", local);
   renderChoices(

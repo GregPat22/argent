@@ -1,3 +1,4 @@
+import { agentName } from "./agent.js";
 // The attention rule (spec 0020, "The attention rule"): each local workspace
 // is in exactly one state, Needs you, Working or Ready for a decision, with
 // one reason line. Everything here comes from the workspace record and its
@@ -44,6 +45,7 @@ export function attention(
 ): Attention | null {
   if (!isLocal(workspace) || !summary) return null;
   const { agent, check, publication } = summary;
+  const name = agentName(workspace.agent);
   const at = Math.max(
     workspace.createdAt,
     agent ? (agent.endedAt ?? agent.createdAt) : 0,
@@ -68,7 +70,7 @@ export function attention(
     return needs(1, "Draft publication needs inspection");
   if (workspace.archiveStatus === "needs_attention")
     return needs(1, "Archive needs inspection");
-  if (agent?.status === "failed") return needs(2, "Claude Code failed");
+  if (agent?.status === "failed") return needs(2, name + " failed");
   if (
     check &&
     checkFailed(check) &&
@@ -85,10 +87,10 @@ export function attention(
   });
   if (agent && isWorking(agent.status))
     return agent.status === "queued"
-      ? working("Claude Code queued")
+      ? working(name + " queued")
       : agent.status === "cancelling"
-        ? working("Stopping Claude Code")
-        : working(`Claude Code working · ${minutes(agent.createdAt, now)}`);
+        ? working("Stopping " + name)
+        : working(`${name} working · ${minutes(agent.createdAt, now)}`);
   if (check && isWorking(check.status)) {
     const commit = { commit: check.headSha };
     return check.status === "queued"
@@ -121,7 +123,7 @@ export function attention(
         reason: [{ commit: agent.headSha }, " recorded · not tested"],
       });
     else if (agent.status === "cancelled")
-      lines.push({ at: agent.endedAt, reason: ["Claude Code cancelled"] });
+      lines.push({ at: agent.endedAt, reason: [name + " cancelled"] });
   }
   if (check?.endedAt) {
     const commit = { commit: check.headSha };

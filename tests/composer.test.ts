@@ -14,7 +14,7 @@ type Created = [
   number,
   string,
   string | undefined,
-  import("../src/domain.js").ClaudeOptions?,
+  import("../src/domain.js").RunOptions?,
 ];
 
 // The composer sends straight to the service; these tests drive the compiled
@@ -65,10 +65,14 @@ async function launch(
           items: hasWorkspace ? [{ ...workspace }] : [],
           nextCursor: null,
         }),
-        createLocalWorkspace: async () => {
+        createLocalWorkspace: async (
+          _from?: string,
+          agent?: Workspace["agent"],
+        ) => {
           folderPicks++;
           if (cancelPicker) return null;
           hasWorkspace = true;
+          if (agent) workspace = { ...workspace, agent };
           return { ...workspace };
         },
         getWorkspace: async () => ({ ...workspace }),
@@ -210,6 +214,7 @@ test("full access needs one confirmation per workspace and resets after each sen
   assert.equal(toggle.textContent, "Edits only");
   toggle.click();
   assert.equal(ui.element("full-access-confirm").popoverOpen, true);
+  assert.equal(ui.element("codex-access-note").hidden, true);
   assert.equal(toggle.textContent, "Edits only", "not granted until allowed");
   ui.element("full-access-allow").click();
   assert.equal(toggle.textContent, "Full access");
@@ -359,4 +364,32 @@ test("a typed model and effort reach the workspace submission; a demo hides the 
   assert.equal(ui.created[0]?.[5]?.effort, "low");
   const demo = await launch({ local: false });
   assert.equal(demo.element("chat-choices").hidden, true);
+});
+
+test("switching to Codex drops the Claude model and effort before the first send", async () => {
+  const ui = await launch({ firstLaunch: true });
+  for (const [id, value] of [
+    ["welcome-model", "opus"],
+    ["welcome-effort", "high"],
+    ["welcome-agent", "codex"],
+  ] as const) {
+    ui.element(id).value = value;
+    ui.element(id).fire("change");
+  }
+  assert.equal(ui.element("welcome-model").value, "");
+  assert.equal(ui.element("welcome-effort-chip").hidden, true);
+  assert.match(ui.element("welcome-suggestions").text, /GPT-/);
+  assert.doesNotMatch(ui.element("welcome-suggestions").text, /Opus/);
+  ui.element("welcome-model").value = "gpt-6.2-sol";
+  ui.element("welcome-model").fire("change");
+  ui.element("welcome-input").value = "Check the change";
+  ui.element("welcome-form").fire("submit");
+  await settle();
+  assert.equal(ui.created[0]?.[5]?.model, "gpt-6.2-sol");
+  assert.equal(ui.created[0]?.[5]?.effort, undefined);
+  assert.equal(ui.element("chat-effort-chip").hidden, true);
+  assert.equal(ui.element("chat-model").value, "gpt-6.2-sol");
+  assert.match(ui.element("composer-input").placeholder, /Codex/);
+  assert.match(ui.element("details-agent").text, /Codex/);
+  assert.equal(ui.element("codex-access-note").hidden, false);
 });

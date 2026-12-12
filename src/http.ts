@@ -80,6 +80,7 @@ export interface ServerOptions {
   instanceId?: string;
   recoveryOwner?: RecoveryOwner | undefined;
   checkClaudeReadiness?: () => Promise<void>;
+  checkCodexReadiness?: () => Promise<void>;
   /** Identity of the code this service runs; the desktop refuses another build. */
   build?: string;
   onStop?: () => void;
@@ -104,7 +105,7 @@ export function makeServer(
       );
   }
   const expected = createHash("sha256").update(`Bearer ${token}`).digest();
-  let readiness: Promise<void> | undefined;
+  const readiness = new Map<string, Promise<void>>();
   const server = createServer((request, response) => {
     void (async () => {
       // Deny browser-origin requests: M0 is an operator API with no CORS surface.
@@ -441,9 +442,19 @@ export function makeServer(
           send(
             response,
             201,
-            await createLocalWorkspace(store, options.worktreeRoot, body.path),
+            await createLocalWorkspace(
+              store,
+              options.worktreeRoot,
+              body.path,
+              body.agent,
+            ),
           );
         } else {
+          if (body.agent !== undefined)
+            throw new DomainError(
+              400,
+              "Simulated workspaces have no agent choice",
+            );
           send(response, 201, store.createWorkspace(body.repository));
         }
       } else if (
@@ -797,7 +808,13 @@ export function makeServer(
           throw new DomainError(400, "workspaceId is required");
         const workspaceId = body.workspaceId;
         const key = request.headers["idempotency-key"];
-        if (options.checkClaudeReadiness) {
+        if (body.agent !== undefined)
+          throw new DomainError(400, "The agent belongs to the workspace");
+        if (body.options !== undefined && body.claudeOptions !== undefined)
+          throw new DomainError(400, "Conflicting run options");
+        const choices =
+          body.options === undefined ? body.claudeOptions : body.options;
+        if (options.checkClaudeReadiness || options.checkCodexReadiness) {
           const inspect = () =>
             store.inspectRunSubmission(
               workspaceId,
@@ -805,17 +822,24 @@ export function makeServer(
               key,
               body.maxRuntimeMs,
               body.permissionMode,
-              body.claudeOptions,
+              choices,
             );
-          const { real, previous } = inspect();
+          const { agent, previous } = inspect();
           if (previous) return send(response, 202, publicRun(previous));
-          if (real) {
-            // Share only an in-flight probe. An accepted run keeps its receipt across sign-out.
-            readiness ??= options.checkClaudeReadiness().finally(() => {
-              readiness = undefined;
-            });
+          if (agent) {
+            const probe =
+              agent === "codex"
+                ? options.checkCodexReadiness
+                : options.checkClaudeReadiness;
+            if (!probe)
+              throw new DomainError(409, "Agent unavailable in this service");
+            // Only share concurrent probes for the same CLI.
+            const pending =
+              readiness.get(agent) ??
+              probe().finally(() => readiness.delete(agent));
+            readiness.set(agent, pending);
             try {
-              await readiness;
+              await pending;
             } catch (error) {
               const accepted = inspect().previous;
               if (accepted) return send(response, 202, publicRun(accepted));
@@ -834,7 +858,7 @@ export function makeServer(
               body.maxRuntimeMs,
               undefined,
               body.permissionMode,
-              body.claudeOptions,
+              choices,
             ),
           ),
         );

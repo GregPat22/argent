@@ -1304,6 +1304,15 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   max-height: 22vh;
   font-size: 16px;
 }
+.agent-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 11px;
+  color: var(--sterling-dim);
+}
+
 .welcome-actions {
   display: flex;
   align-items: center;

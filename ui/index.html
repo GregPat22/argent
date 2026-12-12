@@ -209,7 +209,7 @@
                 <dd id="details-mode"></dd>
               </div>
             </dl>
-            <p class="details-note">
+            <p class="details-note" id="details-agent">
               Local, not a sandbox: Claude Code runs as you.
             </p>
             <button id="details-copy-path" class="button small">
@@ -371,6 +371,16 @@
             class="composer welcome-composer"
             aria-label="Start a conversation"
           >
+            <div class="agent-choice">
+              <label class="chip select-chip" title="Agent for this workspace">
+                <select id="welcome-agent" aria-label="Workspace agent">
+                  <option value="claude-code">Claude Code</option>
+                  <option value="codex">Codex</option>
+                </select>
+                <span class="icon icon-chevron-down" aria-hidden="true"></span>
+              </label>
+              <span>For this workspace · Runs as you · Not a sandbox</span>
+            </div>
             <label class="sr-only" for="welcome-input">First message</label>
             <textarea
               id="welcome-input"
@@ -380,22 +390,29 @@
             ></textarea>
             <div class="welcome-actions">
               <div class="run-choices" id="welcome-choices">
-                <label class="chip select-chip" title="Claude Code model">
+                <label
+                  class="chip select-chip"
+                  id="welcome-model-chip"
+                  title="Model for this message"
+                >
                   <select aria-label="Claude Code model" id="welcome-model">
                     <button type="button">
                       <selectedcontent></selectedcontent>
                     </button>
-                    <option value="">Claude default</option>
-                    <option value="haiku">Haiku</option>
-                    <option value="sonnet">Sonnet</option>
-                    <option value="opus">Opus</option>
-                    <option value="fable">Fable</option>
+                    <option id="welcome-default" value="">
+                      Claude default
+                    </option>
+                    <optgroup
+                      id="welcome-suggestions"
+                      label="Claude Code"
+                    ></optgroup>
                     <option id="welcome-named" hidden></option>
                     <option value="@custom">Other model…</option>
                   </select>
                   <span class="icon icon-chevron-down" aria-hidden="true"></span
                 ></label>
                 <label
+                  id="welcome-effort-chip"
                   class="chip select-chip"
                   title="Requested reasoning effort"
                 >
@@ -514,16 +531,22 @@
                       <span id="agent-label">Claude Code</span>
                     </span>
                     <div class="run-choices" id="chat-choices">
-                      <label class="chip select-chip" title="Claude Code model">
+                      <label
+                        class="chip select-chip"
+                        id="chat-model-chip"
+                        title="Model for this message"
+                      >
                         <select aria-label="Claude Code model" id="chat-model">
                           <button type="button">
                             <selectedcontent></selectedcontent>
                           </button>
-                          <option value="">Claude default</option>
-                          <option value="haiku">Haiku</option>
-                          <option value="sonnet">Sonnet</option>
-                          <option value="opus">Opus</option>
-                          <option value="fable">Fable</option>
+                          <option id="chat-default" value="">
+                            Claude default
+                          </option>
+                          <optgroup
+                            id="chat-suggestions"
+                            label="Claude Code"
+                          ></optgroup>
                           <option id="chat-named" hidden></option>
                           <option value="@custom">Other model…</option>
                         </select>
@@ -533,6 +556,7 @@
                         ></span
                       ></label>
                       <label
+                        id="chat-effort-chip"
                         class="chip select-chip"
                         title="Requested reasoning effort"
                       >
@@ -610,9 +634,13 @@
                   >
                     <strong id="full-access-title">Allow full access?</strong>
                     <p>
-                      For the next message, Claude Code may run any command as
+                      For the next message, this agent may run any command as
                       you without asking, with your network and credentials. It
                       goes back to edits only after you send.
+                      <span id="codex-access-note" hidden>
+                        Codex runs without your user config or user and project
+                        command rules.
+                      </span>
                     </p>
                     <div class="confirm-actions">
                       <button
@@ -1219,19 +1247,21 @@
             ><span class="icon icon-terminal" aria-hidden="true"></span
           ></span>
           <div>
-            <strong>Claude Code</strong>
+            <strong>Claude Code and Codex</strong>
             <p>
-              Runs the official <span class="mono">claude</span> CLI with your
-              own sign-in. Argent never reads or stores it and never passes
-              API-key variables, so a missing sign-in fails instead of billing
-              an API account.
+              Use the official <span class="mono">claude</span> or
+              <span class="mono">codex</span> CLI with your own sign-in. Argent
+              never reads or stores it and never passes API-key variables, so a
+              missing sign-in fails instead of billing an API account.
             </p>
           </div>
-          <span class="tag tag-live">Available</span>
+          <span class="tag">Local</span>
         </div>
         <p class="settings-note">
-          Sign in once with <span class="mono">claude</span> in a terminal.
-          Codex, Cursor and OpenCode are planned and not connected.
+          Sign in once with <span class="mono">claude</span> in a terminal. For
+          Codex, run <span class="mono">codex login</span> and choose ChatGPT.
+          Each workspace keeps its agent. Model availability depends on your
+          plan. Cursor and OpenCode are planned and not connected.
         </p>
       </section>
       <section class="settings-section" aria-labelledby="settings-local">
@@ -1243,7 +1273,9 @@
           </li>
           <li>
             Claude Code runs as you, with your files, network and credentials.
-            It is not a sandbox. Edits only is the default for every message.
+            It is not a sandbox. The same applies to Codex. Edits only is the
+            default for every message. In this mode Codex can apply patches, but
+            shell tools are disabled, which can limit file discovery.
           </li>
           <li>
             Workspaces, runs and records are saved here. Runs keep going when
@@ -1435,9 +1467,9 @@
         <h2 id="stop-dialog-title">Stop the local service?</h2>
         <p>
           Stopping interrupts active work. After restarting the service, you can
-          check an interrupted Claude Code run’s original process group.
-          Interrupted checks and run commands keep their workspaces blocked.
-          Worktrees and history stay saved.
+          check an interrupted agent run’s original process group. Interrupted
+          checks and run commands keep their workspaces blocked. Worktrees and
+          history stay saved.
         </p>
         <div class="dialog-actions">
           <button type="button" class="button" data-close-dialog>

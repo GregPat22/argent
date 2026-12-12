@@ -47,7 +47,8 @@ const bridge: DesktopBridge = {
   consentCandidate: (id, expected, key) =>
     invoke("consentCandidate", [id, expected, key]),
   createWorkspace: (repository) => invoke("createWorkspace", [repository]),
-  createLocalWorkspace: (from) => invoke("createLocalWorkspace", [from]),
+  createLocalWorkspace: (from, agent) =>
+    invoke("createLocalWorkspace", [from, agent]),
   reviewStagedCommit: (id, details) =>
     invoke("reviewStagedCommit", [id, details]),
   commitStagedChanges: (id, details, expected) =>
