@@ -1,0 +1,391 @@
+import assert from "node:assert/strict";
+import { test, type TestContext } from "node:test";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import {
+  readConnection,
+  isServiceAlive,
+} from "../src/desktop/service-client.js";
+import { tmpdir } from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
+import { LocalWorkspace, ScriptedAgent } from "../src/adapters.js";
+import { DesktopClient } from "../src/desktop/bridge.js";
+import type { Workspace, RunView, Page } from "../src/domain.js";
+import { CodexAgent } from "../src/codex.js";
+import {
+  createLocalWorkspace,
+  LocalWorktreeWorkspace,
+} from "../src/local-worktree.js";
+import { Store } from "../src/store.js";
+import { Worker } from "../src/worker.js";
+import { git } from "./local-check-fixture.js";
+
+const thread = "11111111-2222-4333-8444-555555555555";
+
+function fixture(t: TestContext) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "argent-codex-")));
+  const executable = join(root, "fake.cjs");
+  const database = join(root, "store.sqlite");
+  const repo = join(root, "repo"),
+    worktrees = join(root, "worktrees");
+  const scenario = join(root, "scenario");
+  const record = join(root, "record");
+  const mode = (value: string) => writeFileSync(scenario, value);
+  mode("ok");
+  writeFileSync(
+    executable,
+    `#!${process.execPath}
+const fs=require("node:fs");
+const mode=fs.readFileSync(${JSON.stringify(scenario)},"utf8");
+const args=process.argv.slice(2);
+if(args[0]==="--version"){
+ if(process.cwd()!=="/") process.exit(2);
+ console.log(mode==="old"?"codex-cli 0.1.0":"codex-cli 0.177.1");process.exit(0);
+}
+if(args.join(" ")==="login status"){
+ if(process.cwd()!=="/") process.exit(2);
+ console.error(mode==="key"?"Logged in using an API key: private":mode==="out"?"Not logged in":"Logged in using ChatGPT");
+ process.exit(mode==="out"?1:0);
+}
+const input=fs.readFileSync(0,"utf8");
+fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({args,input,cwd:process.cwd(),env:Object.keys(process.env)}));
+const emit=(type,extra={})=>console.log(JSON.stringify({type,...extra}));
+console.error("private diagnostic");
+if(mode==="malformed"){console.log("{");process.exit(0);}
+emit("thread.started",{thread_id:mode==="mismatch"?"dddddddd-2222-4333-8444-555555555555":"${thread}"});
+if(mode==="notice") emit("item.completed",{item:{type:"error",message:"private diagnostic"}});
+emit("turn.started");
+if(mode==="hang"){setInterval(()=>{},1000);}
+else{
+ fs.writeFileSync("result.txt",input);
+ emit("item.completed",{item:{type:"file_change",status:"completed"}});
+ emit("item.completed",{item:{type:"agent_message",text:"finished"}});
+ if(mode!=="missing")emit(mode==="failure"?"turn.failed":"turn.completed");
+ if(mode==="exit")process.exitCode=1;
+}
+`,
+    { mode: 0o700 },
+  );
+  mkdirSync(repo);
+  git(repo, "init", "-q", "--initial-branch=main");
+  git(repo, "commit", "--allow-empty", "-qm", "start");
+  const stores: Store[] = [];
+  const open = () => {
+    const store = new Store(database);
+    stores.push(store);
+    const codex = new CodexAgent(store, {
+      executable,
+      env: {
+        PATH: process.env.PATH,
+        HOME: root,
+        OPENAI_API_KEY: "forbidden",
+        GH_TOKEN: "forbidden",
+        CODEX_HOME: "forbidden",
+        CLAUDE_CONFIG_DIR: "forbidden",
+      },
+    });
+    const scripted = new ScriptedAgent(0);
+    const worker = new Worker(store, new LocalWorkspace(root), scripted, 2000, {
+      workspace: new LocalWorktreeWorkspace(store, worktrees),
+      agent: scripted,
+      codex,
+    });
+    return { store, codex, worker };
+  };
+  t.after(() => {
+    for (const store of stores) store.close();
+    rmSync(root, { recursive: true, force: true });
+  });
+  return {
+    database,
+    root,
+    executable,
+    repo,
+    worktrees,
+    mode,
+    open,
+    read: () =>
+      JSON.parse(readFileSync(record, "utf8")) as {
+        cwd: string;
+        args: string[];
+        input: string;
+        env: string[];
+      },
+  };
+}
+
+test("Codex keeps its own thread, stdin, permissions, model and independent evidence across service instances", async (t) => {
+  const f = fixture(t),
+    { store, worker } = f.open();
+  await assert.rejects(
+    createLocalWorkspace(store, f.worktrees, f.repo, "unknown"),
+    /Choose/,
+  );
+  const workspace = await createLocalWorkspace(
+    store,
+    f.worktrees,
+    f.repo,
+    "codex",
+  );
+  const { id } = workspace;
+  assert.equal(workspace.agent, "codex");
+  assert.throws(
+    () =>
+      store.createRun(id, "hi", "effort", undefined, undefined, "edits", {
+        effort: "high",
+      }),
+    /effort/,
+  );
+  const input = "literal $(exit 9) task";
+  const run = store.createRun(id, input, "key", undefined, undefined, "full", {
+    model: "gpt-test",
+  });
+  assert.equal(store.events(run.id)[0]!.data.agent, "codex");
+  assert.equal(await worker.tick(), true);
+  assert.equal(store.getRun(run.id).status, "completed");
+  const first = f.read();
+  assert.equal(first.cwd, workspace.local!.worktreePath);
+  assert.equal(first.input, input);
+  assert.ok(!first.args.includes(input));
+  for (const name of [
+    "GH_TOKEN",
+    "OPENAI_API_KEY",
+    "CODEX_HOME",
+    "CLAUDE_CONFIG_DIR",
+  ])
+    assert.ok(!first.env.includes(name));
+  assert.deepEqual(first.args.slice(-3), ["--model", "gpt-test", "-"]);
+  assert.ok(first.args.includes("danger-full-access"));
+  assert.ok(first.args.includes('forced_login_method="chatgpt"'));
+  assert.ok(first.args.includes("--ignore-user-config"));
+  const events = JSON.stringify(store.events(run.id));
+  assert.match(events, /finished/);
+  assert.doesNotMatch(events, /private diagnostic|reportedModel/);
+  const evidence = store.evidence(run.id);
+  assert.ok(
+    evidence.kind === "worktree-record" &&
+      evidence.changedFiles === 1 &&
+      !evidence.tested,
+  );
+  const again = f.open();
+  assert.equal(again.store.getWorkspace(id).agent, "codex");
+  assert.equal(again.store.getRun(run.id).model, "gpt-test");
+  assert.equal(
+    again.store.createRun(id, input, "key", undefined, undefined, "full", {
+      model: "gpt-test",
+    }).id,
+    run.id,
+  );
+  assert.throws(
+    () => again.store.createRun(id, input, "key", undefined, undefined, "full"),
+    /different payload/,
+  );
+  f.mode("notice");
+  const next = again.store.createRun(id, "follow-up", "follow");
+  await again.worker.tick();
+  assert.equal(again.store.getRun(next.id).status, "completed");
+  const { args } = f.read();
+  assert.ok(!args.includes("--model"));
+  for (const option of [
+    "shell_tool",
+    "unified_exec",
+    "hooks",
+    "plugins",
+    "apps",
+  ])
+    assert.equal(args[args.indexOf(option) - 1], "--disable");
+  assert.ok(args.includes("workspace-write"));
+  assert.deepEqual(args.slice(-3), ["resume", thread, "-"]);
+  assert.deepEqual(store.agentSession(id), { id: thread, started: true });
+});
+
+test("Codex rejects credentials other than ChatGPT and old versions without leaking diagnostics", async (t) => {
+  const f = fixture(t),
+    { codex } = f.open();
+  const probe = () => codex.checkReadiness(new AbortController().signal);
+  await probe();
+  for (const mode of ["key", "out", "old"]) {
+    f.mode(mode);
+    await assert.rejects(
+      probe(),
+      (err: Error) =>
+        !err.message.includes("private") &&
+        (mode === "old" ? /Update codex/ : /ChatGPT/).test(err.message),
+    );
+  }
+});
+
+test(
+  "Codex rejects bad streams, thread substitution and nonzero exits, and cancels an active process",
+  { timeout: 30000 },
+  async (t) => {
+    const f = fixture(t),
+      { store, worker } = f.open();
+    const { id } = await createLocalWorkspace(
+      store,
+      f.worktrees,
+      f.repo,
+      "codex",
+    );
+    for (const mode of [
+      "malformed",
+      "failure",
+      "mismatch",
+      "missing",
+      "exit",
+      "hang",
+    ]) {
+      f.mode(mode);
+      const run = store.createRun(id, "test", mode, 10000);
+      const tick = worker.tick();
+      if (mode === "hang") {
+        while (
+          !store
+            .events(run.id)
+            .some((event) => event.data.message === "Session resumed.") &&
+          store.getRun(run.id).status === "running"
+        )
+          await delay(20);
+        store.cancel(run.id);
+      }
+      await tick;
+      assert.equal(
+        store.getRun(run.id).status,
+        mode === "hang" ? "cancelled" : "failed",
+        mode,
+      );
+      assert.throws(() => store.evidence(run.id));
+      assert.doesNotMatch(
+        JSON.stringify(store.events(run.id)),
+        /private diagnostic/,
+      );
+    }
+    assert.equal(store.agentSession(id).id, thread);
+    const db = new DatabaseSync(f.database);
+    try {
+      db.prepare(
+        "UPDATE local_worktrees SET agent_session_id = ? WHERE workspace_id = ?",
+      ).run("--last", id);
+    } finally {
+      db.close();
+    }
+    f.mode("ok");
+    const invalid = store.createRun(id, "do not dispatch", "corrupt");
+    await worker.tick();
+    assert.equal(store.getRun(invalid.id).status, "failed");
+    assert.equal(
+      f.read().input,
+      "test",
+      "a corrupt ID cannot select another conversation",
+    );
+  },
+);
+
+test(
+  "desktop probes the workspace agent, rejects sign-out before enqueue and keeps accepted requests idempotent",
+  { timeout: 30000 },
+  async (t) => {
+    const f = fixture(t);
+    const service = join(f.root, "service");
+    const old = process.env.ARGENT_CODEX_PATH;
+    const oldClaude = process.env.ARGENT_CLAUDE_PATH;
+    process.env.ARGENT_CODEX_PATH = f.executable;
+    process.env.ARGENT_CLAUDE_PATH = join(f.root, "missing");
+    const client = new DesktopClient(service, async () => f.repo);
+    async function request<T>(name: string, ...args: unknown[]) {
+      const result = await client.call(name, args);
+      if (!result.ok) throw Error(result.error);
+      return result.value as T;
+    }
+    try {
+      await request("startService");
+      const workspace = await request<Workspace>(
+        "createLocalWorkspace",
+        undefined,
+        "codex",
+      );
+      const other = await request<Workspace>(
+        "createLocalWorkspace",
+        workspace.id,
+        "claude-code",
+      );
+      assert.equal(workspace.agent, "codex");
+      assert.equal(other.agent, "claude-code");
+      await assert.rejects(
+        request("createLocalWorkspace", workspace.id, "unknown"),
+        /Choose/,
+      );
+      const submit = (id: string) =>
+        request<RunView>("createRun", id, "write", 15000, "first", "edits", {
+          model: "gpt-test",
+        });
+      await assert.rejects(submit(other.id), /Claude Code CLI not found/);
+      f.mode("out");
+      await assert.rejects(submit(workspace.id), /codex login/);
+      assert.equal(
+        (await request<Page<RunView>>("listRuns", workspace.id)).items.length,
+        0,
+      );
+      f.mode("ok");
+      const accepted = await submit(workspace.id);
+      let current = accepted;
+      while (current.status === "queued" || current.status === "running") {
+        await delay(50);
+        current = await request<RunView>("getRun", accepted.id);
+      }
+      assert.equal(current.status, "completed");
+      assert.equal(current.agent, "codex");
+      assert.equal(current.model, "gpt-test");
+      f.mode("out");
+      assert.equal((await submit(workspace.id)).id, accepted.id);
+      assert.equal(
+        (await request<Page<RunView>>("listRuns", workspace.id)).items.length,
+        1,
+      );
+    } finally {
+      if (old === undefined) delete process.env.ARGENT_CODEX_PATH;
+      else process.env.ARGENT_CODEX_PATH = old;
+      if (oldClaude === undefined) delete process.env.ARGENT_CLAUDE_PATH;
+      else process.env.ARGENT_CLAUDE_PATH = oldClaude;
+      const connection = readConnection(service);
+      if (connection) {
+        await request("stopService");
+        const until = Date.now() + 5000;
+        while (Date.now() < until && (await isServiceAlive(connection)))
+          await delay(50);
+        assert.equal(await isServiceAlive(connection), false);
+      }
+    }
+  },
+);
+
+test("pre-Codex workspaces, queued turns and sessions keep Claude Code on upgrade", async (t) => {
+  const f = fixture(t);
+  const old = new Store(f.database);
+  const { id } = await createLocalWorkspace(old, f.worktrees, f.repo);
+  old.markAgentSessionStarted(id);
+  const session = old.agentSession(id);
+  const run = old.createRun(id, "kept task", "legacy");
+  old.close();
+  const db = new DatabaseSync(f.database);
+  try {
+    db.exec(
+      "ALTER TABLE workspaces DROP COLUMN local_agent; ALTER TABLE runs DROP COLUMN local_agent;",
+    );
+  } finally {
+    db.close();
+  }
+  const { store } = f.open();
+  assert.equal(store.getWorkspace(id).agent, "claude-code");
+  assert.deepEqual(store.agentSession(id), session);
+  assert.equal(store.getRun(run.id).agent, "claude-code");
+  assert.equal(store.createRun(id, "kept task", "legacy").id, run.id);
+});

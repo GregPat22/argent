@@ -11,6 +11,8 @@ import { untrackedManifest } from "./worktree-evidence.js";
 import type { WorkspaceAdapter } from "./adapters.js";
 import {
   GIT_OBJECT_ID,
+  localAgent,
+  type LocalAgent,
   DomainError,
   UncertainExecutionError,
   requireString,
@@ -166,7 +168,9 @@ export async function createLocalWorkspace(
   store: Store,
   worktreeRoot: string,
   path: unknown,
+  requestedAgent?: unknown,
 ): Promise<Workspace> {
+  const agent = localAgent(requestedAgent);
   const repository = await inspectRepository(path);
   mkdirSync(worktreeRoot, { recursive: true, mode: 0o700 });
   const root = realpathSync(worktreeRoot);
@@ -182,7 +186,7 @@ export async function createLocalWorkspace(
   const id = randomUUID();
   const { element, release } = await reserveName(store, repository.path);
   try {
-    return await createReserved(store, root, repository, id, element);
+    return await createReserved(store, root, repository, id, element, agent);
   } finally {
     release();
   }
@@ -194,6 +198,7 @@ async function createReserved(
   repository: { path: string; head: string },
   id: string,
   element: ElementName,
+  agent: LocalAgent,
 ): Promise<Workspace> {
   const branch = managedBranch(id, element.slug);
   const worktreePath = join(root, id);
@@ -235,6 +240,7 @@ async function createReserved(
       randomUUID(),
       Date.now(),
       registration,
+      agent,
     );
   } catch (error) {
     if (error instanceof UncertainExecutionError) throw error;

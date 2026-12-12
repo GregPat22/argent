@@ -20,6 +20,8 @@ import {
   requireInteger,
   requireString,
   type Workspace,
+  localAgent,
+  type LocalAgent,
 } from "../domain.js";
 import type {
   BridgeReply,
@@ -194,6 +196,8 @@ export class DesktopClient {
   constructor(
     private readonly directory: string,
     private readonly chooseDirectory: ChooseDirectory = async () => null,
+    private readonly chooseAgent: () => Promise<LocalAgent | null> = async () =>
+      "claude-code",
   ) {}
 
   async call(method: unknown, args: unknown): Promise<BridgeReply> {
@@ -301,8 +305,13 @@ export class DesktopClient {
           repository: str(0, "repository", 250),
         });
       case "createLocalWorkspace": {
-        if (args.length > 1)
+        if (args.length > 2)
           throw new DomainError(400, "Unexpected workspace arguments");
+        const agent =
+          args[1] === undefined
+            ? await this.chooseAgent()
+            : localAgent(args[1]);
+        if (!agent) return null;
         let path: string | null;
         if (args[0] === undefined) {
           path = await this.chooseDirectory();
@@ -322,6 +331,7 @@ export class DesktopClient {
         return send(connection, "/workspaces", "POST", {
           source: "local",
           path,
+          agent,
         });
       }
       case "workspaceChanges": {
@@ -707,7 +717,7 @@ export class DesktopClient {
             workspaceId: str(0, "workspaceId", 128),
             task: str(1, "task"),
             maxRuntimeMs: requireInteger(args[2], "maxRuntimeMs", 100, 7200000),
-            claudeOptions: args[5],
+            options: args[5],
             permissionMode: args[4] === undefined ? "edits" : args[4],
           },
           str(3, "idempotency key", 128),

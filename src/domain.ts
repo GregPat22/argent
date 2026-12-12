@@ -22,7 +22,23 @@ export interface LocalWorktree {
   element?: string;
 }
 
+export function isCodexThread(value: unknown): value is string {
+  return (
+    typeof value === "string" &&
+    /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(value)
+  );
+}
+
+export type LocalAgent = "claude-code" | "codex";
+
+export function localAgent(value: unknown): LocalAgent {
+  if (value === undefined || value === "claude-code") return "claude-code";
+  if (value === "codex") return value;
+  throw new DomainError(400, "Choose Claude Code or Codex");
+}
+
 export interface Workspace {
+  agent?: LocalAgent;
   id: string;
   repository: string;
   provider: WorkspaceProvider;
@@ -56,12 +72,12 @@ export interface ObservedAgentContext {
 
 export const effortLevels = ["low", "medium", "high", "xhigh", "max"] as const;
 export type Effort = (typeof effortLevels)[number];
-export interface ClaudeOptions {
+export interface RunOptions {
   model?: string;
   effort?: Effort;
 }
 
-export function claudeOptions(value: unknown): ClaudeOptions {
+export function runOptions(value: unknown): RunOptions {
   if (value === undefined) return {};
   if (
     !value ||
@@ -69,7 +85,7 @@ export function claudeOptions(value: unknown): ClaudeOptions {
     Array.isArray(value) ||
     Object.keys(value).some((key) => key !== "model" && key !== "effort")
   )
-    throw new DomainError(400, "Invalid Claude Code options");
+    throw new DomainError(400, "Invalid run options");
   const { model, effort } = value as Record<string, unknown>;
   if (
     model !== undefined &&
@@ -88,7 +104,8 @@ export function claudeOptions(value: unknown): ClaudeOptions {
   };
 }
 
-export interface Run extends ClaudeOptions {
+export interface Run extends RunOptions {
+  agent?: LocalAgent;
   id: string;
   workspaceId: string;
   task: string;

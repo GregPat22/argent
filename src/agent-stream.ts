@@ -63,22 +63,29 @@ function parse(line: Buffer): StreamEvent {
 export async function* readAgentEvents(
   source: AsyncIterable<Buffer>,
 ): AsyncIterable<StreamEvent> {
+  for await (const line of eventLines(source, "Claude Code")) yield parse(line);
+}
+
+export async function* eventLines(
+  source: AsyncIterable<Buffer>,
+  agent: string,
+): AsyncIterable<Buffer> {
   let pending = Buffer.alloc(0);
   let total = 0;
   for await (const chunk of source) {
     total += chunk.length;
     if (total > MAX_STREAM_BYTES)
-      throw new DomainError(409, "Claude Code output exceeds its byte limit");
+      throw new DomainError(409, `${agent} output exceeds its byte limit`);
     pending = Buffer.concat([pending, chunk]);
     for (;;) {
       const end = pending.indexOf(10);
       if ((end < 0 ? pending.length : end) > MAX_EVENT_BYTES)
-        throw new DomainError(409, "Claude Code event exceeds its byte limit");
+        throw new DomainError(409, `${agent} event exceeds its byte limit`);
       if (end < 0) break;
       const line = pending.subarray(0, end);
       pending = pending.subarray(end + 1);
-      if (line.toString("utf8").trim()) yield parse(line);
+      if (line.toString("utf8").trim()) yield line;
     }
   }
-  if (pending.length) yield parse(pending);
+  if (pending.length) yield pending;
 }

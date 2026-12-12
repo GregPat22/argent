@@ -3,7 +3,7 @@
 Recorded 7 November 2026, based on main `ffbeef2`.
 The [L1 exit walkthrough](#exit-evidence-for-l1) covers local execution,
 checks and a human-merged draft. The local MVP is available from source.
-Signed distribution is next in the [work queue](../../ROADMAP.md#work-queue).
+[Codex and model choice](#l16-codex-and-model-choice) precede signed distribution in the [work queue](../../ROADMAP.md#work-queue).
 The dated slice criteria and validation notes below describe their recorded revisions.
 
 ## Product decision
@@ -21,14 +21,11 @@ usable product, and it exercises the agent, transcript, cancellation, diff,
 check and pull-request contracts that [M1](0002-cloud-mvp.md) reuses later. The
 cloud lifecycle, custody and GitHub pilot work stays as implemented.
 
-The first public release of the local MVP runs Claude Code through its official
-CLI. Codex and its per-run model picker (L1.6) are an update after that
-release, decided on 10 November 2026; since
-[5 December 2026](../DECISIONS.md#the-first-release-and-the-order-after-it--5-december-2026) they are the first update, before
-checked links (L2): each workspace then chooses its agent, and
-each run can choose a model that the agent offers under the developer's own
-sign-in, so the same desktop runs Claude models through Claude Code and GPT
-models through Codex. Cursor and OpenCode remain later targets.
+The [8 December decision](../DECISIONS.md#the-order-before-the-release-and-its-go-ahead--8-december-2026)
+places Claude Code and Codex before the first public release, with checked
+links (L2) afterwards. Each workspace chooses one official CLI and each run
+can request a model from that agent under the developer's own sign-in.
+Cursor and OpenCode remain later targets.
 
 ## User journey
 
@@ -77,8 +74,7 @@ absent. Model aliases and a typed model identifier are supported. Effort is
 one of the levels accepted by Claude Code. The service validates and stores
 the requested pair before dispatch. Retrying an uncertain submission keeps
 the same choices. Requested values remain distinct from the model Claude
-Code reports. Scripted workspaces do not offer model controls. The Codex
-adapter and its own model selection remain later work.
+Code reports. Scripted workspaces do not offer model controls. The [Codex adapter and model picker](#l16-codex-and-model-choice) are in development.
 
 On 3 December 2026, the native walkthrough at `2999673` selected Sonnet and
 high effort from the composer and observed both on the saved local run. A
@@ -2198,11 +2194,34 @@ contract revises the table accordingly.
 
 ### L1.6 Codex and model choice
 
-The first update after the first public release, before checked links (L2),
-and not a condition of the release. The same controls through Codex's official CLI. The create-workspace dialog
-offers both agents, and the task dialog a per-run model choice for either agent,
-following [agent and model choice](#agent-and-model-choice). A developer can then
-run Claude and GPT models side by side in separate workspaces.
+In development before the first release. Choose an agent in the welcome
+composer or when creating an additional workspace, then a model for each
+message. The [agent and model contract](#agent-and-model-choice) applies to both
+CLIs. Model suggestions are examples, independent of account entitlements.
+
+#### Acceptance for the Codex integration (in development)
+
+- Choose the agent once when creating a local workspace. Existing workspaces
+  and runs retain Claude Code. A follow-up uses only the saved agent and
+  thread, even after restart. A missing or mismatched thread must fail.
+- Probe the selected CLI outside the repository. Require ChatGPT sign-in for
+  Codex and refuse API-key, unknown or missing sign-in. Never send provider
+  variables, save probe output or fall back to another agent.
+- Offer agent-specific model suggestions, a typed identifier and the CLI
+  default. Keep Claude effort choices separate. Persist the requested model
+  with the run. Only CLI-reported model metadata can populate the observed
+  model. Retrying an accepted submission must return the original receipt.
+- Use stdin, bounded JSONL, the managed worktree and existing group cleanup.
+  Request no interactive approvals. In Edits only disable command tools.
+  Workspace-write alone permits commands and is insufficient. Full access is
+  explicit per message. A successful turn requires a matching thread, a
+  completed turn, a clean process exit and independent worktree inspection.
+  Malformed output, failed turns and cancellation produce no success evidence.
+- Review two workspaces with different agents. Switch from a Claude effort
+  request to a Codex task and back. Verify the agent, model, permissions,
+  history and draft attribution for each, including after a changed commit.
+  Exercise missing sign-in and cancellation using offline fixtures. Record a
+  real task with each agent separately before closing the milestone.
 
 ## Exit evidence for L1
 
@@ -2220,13 +2239,12 @@ records the draft for `05b126b`. On 27 November 2026 a maintainer merged that
 pull request, #76, as main `cfceae8`. Before the merge it also received a
 commit that brought it up to date with main; Argent's evidence record covers
 the reviewed commit `05b126b`, not that update. With this merge the L1 exit
-evidence below is complete, and the signed release (work-queue item 9) is next.
+evidence below was complete. The [work queue](../../ROADMAP.md#work-queue) lists the remaining prerequisites for distribution.
 
 Automated tests for every slice, a recorded desktop walkthrough, and maintainers
 completing real tasks on this repository through Argent: two workspaces running in
 parallel without interference, and at least one pull request created through
-Argent and merged by a person. This gates the first public release, which ships
-with Claude Code. The [judging-changes report](0018-judging-changes-report.md)
+Argent and merged by a person. This gates the first public release alongside L1.6. The [judging-changes report](0018-judging-changes-report.md)
 precedes the release in the work queue and has its own exit evidence. L1.6 has its own evidence: at least one real task completed
 with each of Claude Code and Codex.
 
