@@ -68,6 +68,13 @@ async function launch(pending = false) {
       w.name = name;
       return { ...w, local: { ...w.local! } };
     },
+    restoreWorkspace: async (id: string) => {
+      sent.push(["restore", id]);
+      const w = workspaces.find((w) => w.id === id)!;
+      delete w.archiveStatus;
+      w.state = "running";
+      return { ...w };
+    },
     archiveWorkspace: async (id: string, discard: boolean) => {
       sent.push([id, discard]);
       const w = workspaces.find((w) => w.id === id)!;
@@ -241,14 +248,30 @@ test("right-clicking a row opens that workspace's actions, which forward to the 
   element("archive-confirm").click();
   await settle();
   assert.deepEqual(sent, [["two", false]]);
-  // An archived workspace offers no Archive or Copy path, as in the header.
+  // An archived workspace offers Restore instead of Archive or Copy path.
   await poll();
   row("two").fire("contextmenu", { clientX: 1, clientY: 1 });
   await settle();
   assert.deepEqual(labels(), [
     "Rename workspace…",
+    "Restore workspace",
     "New workspace from this repository",
   ]);
+  // Restore asks nothing and brings the entry back to the main list.
+  items()[1]!.click();
+  await settle();
+  assert.deepEqual(sent, [
+    ["two", false],
+    ["restore", "two"],
+  ]);
+  assert.equal(element("workspace-state").textContent === "Archived", false);
+  assert.equal(
+    list.find((node) => node.tagName === "DETAILS"),
+    undefined,
+  );
+  row("two").fire("contextmenu", { clientX: 1, clientY: 1 });
+  await settle();
+  assert.equal(labels().includes("Archive workspace…"), true);
   // Without the service, its entries are shown but cannot be used.
   await poll(false);
   row("one").fire("contextmenu", { clientX: 1, clientY: 1 });

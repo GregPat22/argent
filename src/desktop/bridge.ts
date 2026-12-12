@@ -685,6 +685,29 @@ export class DesktopClient {
           throw new DomainError(502, "Archive outcome could not be confirmed");
         return workspace;
       }
+      case "restoreWorkspace": {
+        if (args.length !== 1 || !uuid(args[0]))
+          throw new DomainError(400, "Expected a workspace");
+        const workspace = (await send(
+          connection,
+          `/workspaces/${id()}/restore`,
+          "POST",
+          {},
+          undefined,
+          REVIEW_LIMITS.timeoutMs + 10000,
+        )) as Workspace | null;
+        if (
+          !workspace ||
+          workspace.id !== args[0] ||
+          workspace.provider !== "local-worktree" ||
+          workspace.state !== "running" ||
+          !workspace.local ||
+          workspace.archiveStatus ||
+          workspace.restoreNeedsAttention
+        )
+          throw new DomainError(502, "Restore outcome could not be confirmed");
+        return workspace;
+      }
       case "renameWorkspace": {
         if (args.length !== 2 || !uuid(args[0]) || typeof args[1] !== "string")
           throw new DomainError(400, "Expected a workspace and a name");

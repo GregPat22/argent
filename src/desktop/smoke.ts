@@ -2133,6 +2133,42 @@ export async function runDesktopSmoke(
     ),
     true,
   );
+  // Restore it the same way: right-click its row in the Archived fold.
+  await rightClick(`#workspace-list [data-workspace-id="${parallel.id}"]`);
+  await until(
+    () =>
+      js(
+        `document.querySelector('#row-menu').matches(':popover-open') && !!document.querySelector('#row-menu [data-for="workspace-restore"]') && !document.querySelector('#row-menu [data-for="workspace-archive"]')`,
+      ),
+    "row menu offers Restore for an archived workspace",
+  );
+  await capture("row-menu-restore");
+  await js(
+    `document.querySelector('#row-menu [data-for="workspace-restore"]').click()`,
+  );
+  await until(
+    () =>
+      js(
+        `!document.querySelector('#workspace-list details.archived-fold') && !!document.querySelector('#workspace-list .repo-rows [data-workspace-id="${parallel.id}"]') && document.querySelector('#workspace-state').textContent !== 'Archived' && !document.querySelector('#composer-input').disabled`,
+      ),
+    "archived workspace restored to the main list",
+  );
+  await capture("restored");
+  assert.equal(existsSync(parallel.local!.worktreePath), true);
+  assert.equal(
+    execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: parallel.local!.worktreePath,
+      encoding: "utf8",
+    }).trim(),
+    committedTip,
+  );
+  assert.equal(
+    execFileSync("git", ["symbolic-ref", "--short", "HEAD"], {
+      cwd: parallel.local!.worktreePath,
+      encoding: "utf8",
+    }).trim(),
+    parallel.local!.branch,
+  );
   console.log(
     `[ARGENT_SMOKE]${JSON.stringify({
       passed: true,
@@ -2140,6 +2176,7 @@ export async function runDesktopSmoke(
       elapsedMs: Date.now() - started,
       simulation: true,
       workspaceArchived: true,
+      workspaceRestored: true,
       welcome: true,
       composerSendsDirectly: true,
       fullAccessConfirmedAndReset: true,
