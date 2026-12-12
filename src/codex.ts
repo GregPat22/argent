@@ -107,7 +107,7 @@ export class CodexAgent implements AgentAdapter {
     if (!command)
       throw new DomainError(
         409,
-        "Codex CLI not found. Install the official codex CLI or set ARGENT_CODEX_PATH to its executable.",
+        "Codex CLI not found. Install the official Codex CLI (for example brew install --cask codex), then run codex login in Terminal and choose ChatGPT. If already installed, set ARGENT_CODEX_PATH to the executable.",
       );
     const env = agentEnvironment(source);
     delete env.CLAUDE_CONFIG_DIR;
