@@ -2223,6 +2223,51 @@ CLIs. Model suggestions are examples, independent of account entitlements.
   Exercise missing sign-in and cancellation using offline fixtures. Record a
   real task with each agent separately before closing the milestone.
 
+#### Execution and limits
+
+The adapter under development targets the official
+[non-interactive CLI](https://developers.openai.com/codex/noninteractive/).
+It checks the executable version and ChatGPT sign-in outside the repository
+before accepting a new desktop submission and again before dispatch. It uses
+the standard CLI home for authentication, omits provider credentials from
+the environment and requests the OpenAI provider with ChatGPT login.
+The CLI receives the task on stdin. The adapter passes the stored thread
+UUID to `exec resume` and never picks the most recent session.
+
+The invocation skips the user configuration and user and project command
+policy files. It requests no hooks, plugins, apps, subagents, web search or
+shell snapshots. Edits only requests `workspace-write` with both shell tools
+and unified execution disabled. Codex can apply patches, but discovering or
+reading files may be limited. Full access requests `danger-full-access` for
+one message and permits commands without prompting. These are CLI settings.
+The [local security model](#security-model) still applies. Argent offers no
+prevention control.
+
+#### Development evidence, 12 December 2026
+
+The implementation recorded at `297784b` was exercised during development
+through the desktop bridge, local service and worker. Two signed-in CLIs
+worked in separate worktrees of a disposable copy of Argent at `0c871fc`
+with no remote. Each created a Markdown note about exact-commit checks in
+Edits only. Each recalled its own unique heading on a follow-up. The note
+was inspected independently. For each workspace Argent recorded one changed
+file, the same diff hash across its two turns and no test result.
+
+- Claude Code completed both turns with `haiku` requested.
+- Codex CLI 0.177.1 completed both turns with the CLI default. The stream
+  supplied no model identity. A separate `gpt-5.5` request failed before
+  writing the note. The cause was undetermined. The successful trial began
+  in a new workspace with an explicit choice of the default.
+- Offline fixtures covered model arguments, upgrade of existing Claude
+  sessions, rejected credentials, retry, cancellation, corrupt and mismatched
+  threads, malformed streams, nonzero exits and draft attribution. The
+  native desktop walkthrough exercised model selection and switching back
+  to Claude Code using a test CLI. These checks do not establish which
+  named Codex models a subscription can use.
+
+The live trials did not exercise Full access, cancellation or publication.
+A successful signed-in run with an explicit Codex model remains unverified.
+
 ## Exit evidence for L1
 
 As of 26 November 2026, main `dfeed26` includes

@@ -6,6 +6,8 @@ evidence needed to finish each milestone.
 
 - [Local MVP walkthrough](specs/0013-local-mvp.md#exit-evidence-for-l1) — local
   Claude Code, exact-commit checks and a draft merged on GitHub.
+- [Codex and model choice](specs/0013-local-mvp.md#l16-codex-and-model-choice) —
+  in development, with CLI requirements, permission limits and signed-in trials.
 - [Claude Code chat controls](specs/0013-local-mvp.md#claude-code-chat-controls) —
   requested model and effort, CLI defaults and the limits of fixture validation.
 - [Review by exception](specs/0020-cockpit.md#real-work-trial-5-december-2026) — workspace

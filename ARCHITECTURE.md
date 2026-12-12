@@ -465,6 +465,14 @@ writes the task to standard input and maps its JSON event stream to bounded log
 events. Completion evidence is the worker's own inspection of the worktree
 (commit, changed files, diff hash), never the agent's statement.
 
+[Codex support](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) is in development.
+The workspace owns the agent choice. The store copies it onto each run at
+enqueue time and defaults existing local rows to Claude Code. The desktop
+service checks readiness for that CLI. The worker refuses a mismatched agent.
+A leased Codex run binds the CLI's thread identifier to the workspace in the
+same transaction as the event. Follow-ups pass that identifier explicitly.
+The worker still collects the worktree record independently of the CLI.
+
 The detached desktop service is both the control plane and the execution host in
 this mode, on the developer's own computer and as the developer. That is a
 deliberate, labelled exception for local use: it is not isolation, and a remote

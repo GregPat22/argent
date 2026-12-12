@@ -89,6 +89,8 @@ the order.
   checks. Readable names (15) follow and may be built alongside Codex in a
   separate worktree; shipping from Argent (16) and setting the simulations
   aside (17) come after. Checked links (11) remain after the release.
+  The [L1.6 specification](specs/0013-local-mvp.md#l16-codex-and-model-choice)
+  records implementation progress and the limits of the CLI trials.
 - **Names are chemical elements only.** Minerals and gems are not used. The
   [workspace lifecycle spec](specs/0021-local-workspace-lifecycle.md) already
   uses chemical elements.
