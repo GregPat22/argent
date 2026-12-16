@@ -93,7 +93,11 @@
           <button id="more-workspaces" class="text-button load-more" hidden>
             Show older workspaces
           </button>
-          <p id="sidebar-empty" class="sidebar-empty">No repositories yet.</p>
+          <div id="sidebar-empty" class="sidebar-empty">
+            <span class="icon icon-folder-git-2" aria-hidden="true"></span>
+            <strong>No repositories yet</strong>
+            <p>Add a local Git repository to create your first workspace.</p>
+          </div>
         </nav>
         <div class="sidebar-foot">
           <button
@@ -299,7 +303,8 @@
               aria-haspopup="dialog"
               hidden
             >
-              Rename workspace…
+              <span class="icon icon-square-pen" aria-hidden="true"></span
+              >Rename workspace…
             </button>
             <hr />
             <button
@@ -308,7 +313,11 @@
               aria-haspopup="dialog"
               hidden
             >
-              Commit staged changes…
+              <span
+                class="icon icon-git-commit-horizontal"
+                aria-hidden="true"
+              ></span
+              >Commit staged changes…
             </button>
             <button
               id="workspace-publication"
@@ -316,7 +325,8 @@
               aria-haspopup="dialog"
               hidden
             >
-              Draft publication status…
+              <span class="icon icon-git-pull-request" aria-hidden="true"></span
+              >Draft publication status…
             </button>
             <button
               id="workspace-archive"
@@ -324,10 +334,12 @@
               aria-haspopup="dialog"
               hidden
             >
-              Archive workspace…
+              <span class="icon icon-archive" aria-hidden="true"></span>Archive
+              workspace…
             </button>
             <button id="workspace-restore" class="menu-item" hidden>
-              Restore workspace
+              <span class="icon icon-archive-restore" aria-hidden="true"></span
+              >Restore workspace
             </button>
             <button id="workspace-lifecycle" class="menu-item">
               Stop workspace
@@ -376,89 +388,86 @@
             width="1536"
             height="1024"
           />
-          <form
-            id="welcome-form"
-            class="composer welcome-composer"
-            aria-label="Start a conversation"
-          >
-            <div class="agent-choice">
-              <label class="chip select-chip" title="Agent for this workspace">
-                <select id="welcome-agent" aria-label="Workspace agent">
-                  <option value="claude-code">Claude Code</option>
-                  <option value="codex">Codex</option>
-                </select>
-                <span class="icon icon-chevron-down" aria-hidden="true"></span>
-              </label>
-              <span>For this workspace · Runs as you · Not a sandbox</span>
+          <div class="welcome-content">
+            <div class="welcome-heading">
+              <img
+                src="./argent-icon.webp"
+                alt="Argent"
+                width="56"
+                height="56"
+              />
+              <h1>What would you like to work on?</h1>
             </div>
-            <label class="sr-only" for="welcome-input">First message</label>
-            <textarea
-              id="welcome-input"
-              rows="2"
-              maxlength="4000"
-              placeholder="What would you like to work on?"
-            ></textarea>
-            <div class="welcome-actions">
-              <div class="run-choices" id="welcome-choices">
-                <label
-                  class="chip select-chip"
-                  id="welcome-model-chip"
-                  title="Model for this message"
+            <form
+              id="welcome-form"
+              class="composer welcome-composer"
+              aria-label="Start a conversation"
+            >
+              <label class="sr-only" for="welcome-input">First message</label>
+              <textarea
+                id="welcome-input"
+                rows="2"
+                maxlength="4000"
+                placeholder="Describe a task or ask a question…"
+                aria-describedby="welcome-hint"
+              ></textarea>
+              <div class="welcome-actions">
+                <div class="run-choices" id="welcome-choices">
+                  <button
+                    id="welcome-model"
+                    class="chip choice-trigger"
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-keyshortcuts="Meta+/ Control+/"
+                    popovertarget="model-picker"
+                  >
+                    <span
+                      id="welcome-brand"
+                      class="agent-brand"
+                      aria-hidden="true"
+                    ></span>
+                    <span id="welcome-model-label"></span
+                    ><span class="choice-detail" id="welcome-detail"></span
+                    ><span
+                      class="icon icon-chevron-down"
+                      aria-hidden="true"
+                    ></span>
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  id="welcome-create"
+                  class="button small"
+                  title="Choose a local repository and keep editing your draft"
                 >
-                  <select aria-label="Claude Code model" id="welcome-model">
-                    <button type="button">
-                      <selectedcontent></selectedcontent>
-                    </button>
-                    <option id="welcome-default" value="">
-                      Claude default
-                    </option>
-                    <optgroup
-                      id="welcome-suggestions"
-                      label="Claude Code"
-                    ></optgroup>
-                    <option id="welcome-named" hidden></option>
-                    <option value="@custom">Other model…</option>
-                  </select>
-                  <span class="icon icon-chevron-down" aria-hidden="true"></span
-                ></label>
-                <label
-                  id="welcome-effort-chip"
-                  class="chip select-chip"
-                  title="Requested reasoning effort"
-                >
-                  <select aria-label="Reasoning effort" id="welcome-effort">
-                    <option value="">Auto effort</option>
-                    <option value="low">Low effort</option>
-                    <option value="medium">Medium effort</option>
-                    <option value="high">High effort</option>
-                    <option value="xhigh">Extra high effort</option>
-                    <option value="max">Max effort</option></select
-                  ><span
-                    class="icon icon-chevron-down"
+                  <span class="icon icon-folder-plus" aria-hidden="true"></span>
+                  Add repository
+                </button>
+                <button type="button" id="welcome-demo" class="button small">
+                  <span
+                    class="icon icon-flask-conical"
                     aria-hidden="true"
-                  ></span
-                ></label>
+                  ></span>
+                  Scripted demo
+                </button>
+                <button
+                  id="welcome-send"
+                  type="submit"
+                  class="send-button"
+                  aria-label="Choose a repository and send"
+                  title="Choose a repository and send (↵)"
+                  disabled
+                >
+                  <span class="icon icon-arrow-up" aria-hidden="true"></span>
+                </button>
               </div>
-              <button type="button" id="welcome-create" class="button small">
-                <span class="icon icon-folder-plus" aria-hidden="true"></span>
-                Add repository
-              </button>
-              <button type="button" id="welcome-demo" class="button small">
-                <span class="icon icon-flask-conical" aria-hidden="true"></span>
-                Scripted demo
-              </button>
-              <button
-                id="welcome-send"
-                type="submit"
-                class="send-button"
-                aria-label="Choose a repository and send"
-                title="Choose a repository and send (↵)"
-                disabled
-              >
-                <span class="icon icon-arrow-up" aria-hidden="true"></span>
-              </button>
-            </div>
-          </form>
+            </form>
+            <p class="welcome-hint" id="welcome-hint">
+              <span class="local-note">Runs as you · Not a sandbox</span>
+              <kbd>↵</kbd> Choose a repository and send
+              <span><kbd>⇧↵</kbd> New line</span>
+            </p>
+          </div>
         </section>
 
         <div id="workspace-content" class="workspace" hidden>
@@ -479,7 +488,7 @@
                     width="40"
                     height="40"
                   />
-                  <h2 id="empty-title">A fresh branch, ready.</h2>
+                  <h2 id="empty-title">Start a conversation</h2>
                   <p id="empty-text"></p>
                 </section>
                 <div
@@ -541,47 +550,26 @@
                       <span id="agent-label">Claude Code</span>
                     </span>
                     <div class="run-choices" id="chat-choices">
-                      <label
-                        class="chip select-chip"
-                        id="chat-model-chip"
-                        title="Model for this message"
+                      <button
+                        id="chat-model"
+                        class="chip choice-trigger"
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-keyshortcuts="Meta+/ Control+/"
+                        popovertarget="model-picker"
                       >
-                        <select aria-label="Claude Code model" id="chat-model">
-                          <button type="button">
-                            <selectedcontent></selectedcontent>
-                          </button>
-                          <option id="chat-default" value="">
-                            Claude default
-                          </option>
-                          <optgroup
-                            id="chat-suggestions"
-                            label="Claude Code"
-                          ></optgroup>
-                          <option id="chat-named" hidden></option>
-                          <option value="@custom">Other model…</option>
-                        </select>
                         <span
-                          class="icon icon-chevron-down"
+                          id="chat-brand"
+                          class="agent-brand"
                           aria-hidden="true"
-                        ></span
-                      ></label>
-                      <label
-                        id="chat-effort-chip"
-                        class="chip select-chip"
-                        title="Requested reasoning effort"
-                      >
-                        <select aria-label="Reasoning effort" id="chat-effort">
-                          <option value="">Auto effort</option>
-                          <option value="low">Low effort</option>
-                          <option value="medium">Medium effort</option>
-                          <option value="high">High effort</option>
-                          <option value="xhigh">Extra high effort</option>
-                          <option value="max">Max effort</option></select
+                        ></span>
+                        <span id="chat-model-label"></span
+                        ><span class="choice-detail" id="chat-detail"></span
                         ><span
                           class="icon icon-chevron-down"
                           aria-hidden="true"
-                        ></span
-                      ></label>
+                        ></span>
+                      </button>
                     </div>
                     <button
                       id="permission-toggle"
@@ -592,7 +580,7 @@
                     >
                       Edits only
                     </button>
-                    <label class="chip select-chip">
+                    <label class="chip select-chip limit-chip">
                       <span class="sr-only">Time limit</span>
                       <select id="limit-select"></select>
                       <span
@@ -600,11 +588,6 @@
                         aria-hidden="true"
                       ></span>
                     </label>
-                    <span
-                      id="composer-status"
-                      class="composer-status"
-                      role="status"
-                    ></span>
                     <button
                       id="composer-start"
                       type="button"
@@ -671,6 +654,11 @@
                 </form>
                 <div class="composer-foot">
                   <span id="composer-agent-note"></span>
+                  <span
+                    id="composer-status"
+                    class="composer-status"
+                    role="status"
+                  ></span>
                   <span class="keys"
                     ><kbd>↵</kbd> send <kbd>⇧↵</kbd> new line</span
                   >
@@ -749,7 +737,9 @@
                     aria-expanded="false"
                     aria-controls="card-roadmap-body"
                   >
-                    <span class="card-title">Roadmap</span
+                    <span class="card-title"
+                      ><span class="icon icon-map" aria-hidden="true"></span
+                      >Roadmap</span
                     ><span class="card-glance"
                       ><span class="tone-dot" aria-hidden="true"></span
                       ><span id="card-roadmap-glance" class="glance-text"></span
@@ -775,7 +765,12 @@
                     aria-expanded="false"
                     aria-controls="card-changes-body"
                   >
-                    <span class="card-title">Changes</span
+                    <span class="card-title"
+                      ><span
+                        class="icon icon-file-diff"
+                        aria-hidden="true"
+                      ></span
+                      >Changes</span
                     ><span class="card-glance"
                       ><span class="tone-dot" aria-hidden="true"></span
                       ><span id="card-changes-glance" class="glance-text"></span
@@ -801,7 +796,12 @@
                     aria-expanded="false"
                     aria-controls="card-evidence-body"
                   >
-                    <span class="card-title">Evidence</span
+                    <span class="card-title"
+                      ><span
+                        class="icon icon-activity"
+                        aria-hidden="true"
+                      ></span
+                      >Evidence</span
                     ><span class="card-glance"
                       ><span class="tone-dot" aria-hidden="true"></span
                       ><span
@@ -836,7 +836,12 @@
                     aria-expanded="false"
                     aria-controls="card-publication-body"
                   >
-                    <span class="card-title">Pull request</span
+                    <span class="card-title"
+                      ><span
+                        class="icon icon-git-pull-request"
+                        aria-hidden="true"
+                      ></span
+                      >Pull request</span
                     ><span class="card-glance"
                       ><span class="tone-dot" aria-hidden="true"></span
                       ><span
@@ -867,7 +872,9 @@
                     aria-expanded="false"
                     aria-controls="card-needs-body"
                   >
-                    <span class="card-title">Needs you</span
+                    <span class="card-title"
+                      ><span class="icon icon-bell" aria-hidden="true"></span
+                      >Needs you</span
                     ><span class="card-glance"
                       ><span class="tone-dot" aria-hidden="true"></span
                       ><span id="card-needs-glance" class="glance-text"></span
@@ -1222,7 +1229,7 @@
         ><input
           id="workspace-search"
           type="search"
-          placeholder="Jump to a workspace or action…"
+          placeholder="Find a workspace, agent or action…"
           autocomplete="off"
           spellcheck="false"
         />
@@ -1251,27 +1258,36 @@
         </button>
       </header>
       <section class="settings-section" aria-labelledby="settings-agent">
-        <h3 id="settings-agent">Agent</h3>
+        <h3 id="settings-agent">Local agents</h3>
         <div class="agent-card">
-          <span class="agent-mark"
-            ><span class="icon icon-terminal" aria-hidden="true"></span
+          <span
+            class="agent-brand"
+            id="settings-claude-code-brand"
+            aria-hidden="true"
           ></span>
           <div>
-            <strong>Claude Code and Codex</strong>
-            <p>
-              Use the official <span class="mono">claude</span> or
-              <span class="mono">codex</span> CLI with your own sign-in. Argent
-              never reads or stores it and never passes API-key variables, so a
-              missing sign-in fails instead of billing an API account.
-            </p>
+            <strong>Claude Code</strong>
+            <p>Run <code>claude</code> in a terminal to sign in.</p>
           </div>
-          <span class="tag">Local</span>
+        </div>
+        <div class="agent-card">
+          <span
+            class="agent-brand"
+            id="settings-codex-brand"
+            aria-hidden="true"
+          ></span>
+          <div>
+            <strong>Codex</strong>
+            <p>Run <code>codex login</code> and choose ChatGPT.</p>
+          </div>
         </div>
         <p class="settings-note">
-          Sign in once with <span class="mono">claude</span> in a terminal. For
-          Codex, run <span class="mono">codex login</span> and choose ChatGPT.
-          Each workspace keeps its agent. Model availability depends on your
-          plan. Cursor and OpenCode are planned and not connected.
+          Each workspace keeps its agent. The official CLI uses your sign-in and
+          determines model access. Argent never stores your CLI sign-in or
+          passes provider API-key variables to agents.
+        </p>
+        <p class="settings-note">
+          Cursor and OpenCode are planned and not connected.
         </p>
       </section>
       <section class="settings-section" aria-labelledby="settings-local">
@@ -1490,28 +1506,44 @@
         </div>
       </div>
     </dialog>
-    <dialog
-      data-keep-open
-      id="model-dialog"
-      aria-labelledby="model-dialog-title"
+    <div
+      popover
+      id="model-picker"
+      class="popover model-picker"
+      role="dialog"
+      aria-label="Model and effort"
     >
-      <form class="dialog-form" id="model-form">
-        <h2 id="model-dialog-title">Choose a Claude model</h2>
-        <label for="model-name">Model identifier</label>
-        <input
-          id="model-name"
-          maxlength="64"
-          required
-          autocomplete="off"
-          placeholder="e.g. claude-sonnet-4-6"
-        />
-        <p id="model-error" role="status"></p>
-        <div class="dialog-actions">
-          <button type="button" class="button" id="model-cancel">Cancel</button
-          ><button type="submit" class="button primary">Use model</button>
+      <div
+        id="agent-options"
+        class="choice-segments"
+        role="radiogroup"
+        aria-label="Workspace agent"
+      ></div>
+      <div id="fixed-agent" class="fixed-agent">
+        <span class="agent-brand" id="fixed-brand" aria-hidden="true"></span
+        ><span id="fixed-name"></span><kbd>⌘/</kbd>
+      </div>
+      <span id="suggestions-note">Suggestions · Access depends on sign-in</span>
+      <div
+        id="model-options"
+        role="radiogroup"
+        aria-label="Model"
+        aria-describedby="model-source"
+      ></div>
+      <div id="effort-section">
+        <div class="effort-heading">
+          <span>Effort</span><span id="effort-description"></span>
         </div>
-      </form>
-    </dialog>
+        <div
+          id="effort-options"
+          class="choice-segments"
+          role="radiogroup"
+          aria-label="Effort"
+          aria-describedby="effort-description"
+        ></div>
+      </div>
+      <span class="sr-only" id="model-source"></span>
+    </div>
     <dialog data-keep-open id="comment-dialog" aria-labelledby="comment-title">
       <form class="dialog-form" id="comment-form">
         <h2 id="comment-title">Comment on this line</h2>
