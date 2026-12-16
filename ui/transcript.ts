@@ -229,6 +229,8 @@ function liveKey(run: RunView): string {
   return JSON.stringify([
     run.status,
     run.simulation,
+    product(run)?.icon,
+    requestedModel(run),
     state.connected,
     run.task,
     record.eventPageStart,
@@ -286,6 +288,17 @@ function keepDisclosures(from: HTMLElement, to: HTMLElement): void {
     if (opened.has(details.className)) details.open = true;
 }
 
+function product(run: RunView) {
+  return run.simulation
+    ? undefined
+    : state.catalog?.[run.agent ?? "claude-code"];
+}
+function requestedModel(run: RunView) {
+  return (
+    product(run)?.models.find((m) => m.id === run.model)?.label ?? run.model
+  );
+}
+
 function turnElement(run: RunView): Rendered {
   const record = turnRecord(run.id);
   const eventControls: HTMLButtonElement[] = [];
@@ -302,6 +315,19 @@ function turnElement(run: RunView): Rendered {
     { class: "message-meta" },
     h("time", { text: clock(run.createdAt) }),
   );
+  if (!run.simulation && (run.model || run.effort)) {
+    const effort = run.effort === "xhigh" ? "extra high" : run.effort;
+    const request = [requestedModel(run), effort && effort + " effort"]
+      .filter(Boolean)
+      .join(" · ");
+    meta.append(
+      h("span", {
+        class: "message-request",
+        text: "Requested " + request,
+        title: run.model ?? "",
+      }),
+    );
+  }
   if (!run.simulation && run.permissionMode === "full")
     meta.append(h("span", { class: "tag tag-attention", text: "Full access" }));
   meta.append(h("span", { text: `${limitLabel(run.maxRuntimeMs)} limit` }));
@@ -322,17 +348,20 @@ function turnElement(run: RunView): Rendered {
     status,
     light,
   );
+  const logo = product(run)?.icon;
   const reply = h(
     "div",
     { class: "reply" },
     h(
       "div",
       { class: "reply-head" },
-      h(
-        "span",
-        { class: `agent-mark${run.simulation ? " demo" : ""}` },
-        icon(run.simulation ? "flask-conical" : "terminal"),
-      ),
+      logo
+        ? h("img", { attrs: { src: logo, alt: "", width: 22, height: 22 } })
+        : h(
+            "span",
+            { class: `agent-mark${run.simulation ? " demo" : ""}` },
+            icon(run.simulation ? "flask-conical" : "terminal"),
+          ),
       h("span", { class: "agent-name", text: agent }),
       statusBox,
     ),
@@ -476,6 +505,8 @@ function signature(run: RunView): string {
   return JSON.stringify([
     run.status,
     run.simulation,
+    product(run)?.icon,
+    requestedModel(run),
     state.connected,
     run.task,
     record.events.length,

@@ -98,6 +98,7 @@ export interface CommandApprovalReceiptView {
 
 export interface DesktopBridge {
   onAttention(listener: (workspaceId: string) => void): void;
+  modelCatalog(): Promise<import("./model-catalog.js").ModelCatalog>;
   status(): Promise<ServiceStatus>;
   startService(): Promise<ServiceStatus>;
   stopService(): Promise<void>;

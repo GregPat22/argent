@@ -1,4 +1,5 @@
 // Cmd+K: jump to a loaded workspace or run one of the few app actions.
+import { agentName } from "./agent.js";
 import { actions } from "./actions.js";
 import { byId, h, icon } from "./dom.js";
 import { archiveLabel, groupWorkspaces, isLocal, rowLabel } from "./model.js";
@@ -8,6 +9,8 @@ interface Entry {
   label: string;
   detail: string;
   symbol: string;
+  agent?: string;
+  shortcut?: string;
   run: () => void;
 }
 
@@ -20,6 +23,7 @@ function entries(): Entry[] {
         detail:
           archiveLabel(workspace) ||
           (workspace.local?.worktreePath ?? workspace.repository),
+        agent: group.demo ? "Demo" : agentName(workspace.agent),
         symbol: group.demo ? "flask-conical" : "git-branch",
         run: () => actions.selectWorkspace(workspace.id),
       });
@@ -28,6 +32,7 @@ function entries(): Entry[] {
     label: "Add a repository",
     detail: "Choose a local Git repository",
     symbol: "folder-plus",
+    shortcut: "⌘O",
     run: () => actions.addRepository(),
   });
   if (current && isLocal(current))
@@ -35,6 +40,7 @@ function entries(): Entry[] {
       label: "New workspace from this repository",
       detail: "A fresh branch and worktree",
       symbol: "plus",
+      shortcut: "⌘N",
       run: () => actions.newWorkspaceFrom(current.id),
     });
   list.push(
@@ -46,7 +52,8 @@ function entries(): Entry[] {
     },
     {
       label: "Settings",
-      detail: "Agent and local service",
+      detail: "Agents and local service",
+      shortcut: "⌘,",
       symbol: "settings-2",
       run: () => actions.openSettings(),
     },
@@ -61,7 +68,11 @@ function renderResults(): void {
   const results = byId("workspace-search-results");
   results.replaceChildren();
   for (const entry of entries()) {
-    if (!`${entry.label} ${entry.detail}`.toLowerCase().includes(query))
+    if (
+      !`${entry.label} ${entry.detail} ${entry.agent ?? ""}`
+        .toLowerCase()
+        .includes(query)
+    )
       continue;
     results.append(
       h(
@@ -81,8 +92,14 @@ function renderResults(): void {
           "span",
           { class: "search-copy" },
           h("span", { class: "search-label", text: entry.label }),
-          h("span", { class: "search-detail", text: entry.detail }),
+          h("span", {
+            class: "search-detail",
+            text: entry.detail,
+            title: entry.detail,
+          }),
         ),
+        entry.agent && h("span", { class: "search-agent", text: entry.agent }),
+        entry.shortcut && h("kbd", { text: entry.shortcut }),
       ),
     );
   }

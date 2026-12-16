@@ -394,10 +394,9 @@ window at 900 and 1,380 px and sits beside the conversation when wide.
 ### Composer and rail interaction acceptance (in development)
 
 - In the welcome and workspace composers, the selected value fits the trigger.
-  Long model identifiers show an ellipsis in the trigger and wrap in the menu.
-  The menu uses the desktop palette. A check identifies the saved choice while
-  hover or arrow navigation can highlight another row. Escape and a click
-  outside dismiss the menu. Choosing with the pointer leaves the trigger quiet.
+  A check identifies the active model. Arrow keys change a radio choice.
+  Escape and a click outside dismiss the picker. Enter returns to the draft
+  without sending it.
 - Tab shows focus on each enabled control. Focusing the message field lights the
   composer edge. Opening a menu respects reduced motion.
 - At the compact desktop size the default welcome actions fit on one row.
@@ -405,9 +404,41 @@ window at 900 and 1,380 px and sits beside the conversation when wide.
   button. Icon-only repository and service controls have hover labels.
 - The native walkthrough uses a fixture CLI. It selects a model by pointer,
   dismisses an effort choice by keyboard and checks the saved run's model.
-  It also checks the runtime picker and a 64-character custom model identifier.
+  It also checks the runtime picker and the absence of manual model entry.
 
 At `f520900` on 3 December 2026, the search glyph sat 4.5 CSS pixels left of
 its button center. At 900 × 620 the welcome send button sat 44 CSS pixels
 below the model control. Both native layout checks require the centers to
 match within one CSS pixel on their respective axes.
+
+### Dashboard and model choice acceptance (in development)
+
+Against main `a103597`, 16 December 2026. A person starting a task needs to
+choose the workspace agent, decide whether to override its defaults and
+know whether choosing a folder will send the draft. A reviewer needs to
+distinguish a recorded change from a verified commit.
+
+- Use one control to open the picker, also reachable with Cmd+/. Allow agent
+  selection only before creating the workspace. Use the installed app's icon
+  when macOS reports a recognized Claude or Codex handler and a terminal
+  glyph otherwise. Keep product names available to assistive technology.
+- Use native radio groups for model and effort. Show the CLI default and
+  [agent-specific choices](0013-local-mvp.md#model-discovery-and-effort-in-development).
+  Switching agents clears both overrides. Switching models preserves compatible
+  effort. A catalog refresh clears a removed effort level from an unsent
+  draft. Retrying an uncertain submission preserves the original request.
+- Keep the message, local execution warning and send action visible at
+  900 × 620 and 1380 × 900. Check intermediate widths with Changes docked.
+  Show requested overrides on the message, separate from the agent's reply.
+- Keep the workspace reason legible, including “not tested”. Verify sidebar,
+  cards, compact header, keyboard search and settings in the native fixture.
+  Motion follows spec 0020, with no idle loop or motion under reduced motion.
+
+On 16 December 2026 against `a103597`, a wider menu covered the middle
+of the workspace draft. Anchoring the menu above the composer restored
+click-to-dismiss in the Electron walkthrough. The fixture also exercised
+pointer selection, the keyboard shortcut, changing effort by arrow key,
+switching agents and preserving the requested model on a saved message.
+The spring curve is local CSS and adds no renderer dependency. The walkthrough
+does not measure task completion time or establish model access. Screen-reader
+use still needs human review.

@@ -633,7 +633,9 @@ function paintCard(key: CardKey, line: Line, animate: boolean): void {
   paintTone(card, line, animate);
   paintGlance(`card-${key}-glance`, line, animate);
   const head = byId(`card-${key}-head`);
-  setAttr(head, "aria-label", cardName(key, line));
+  const label = cardName(key, line);
+  setAttr(head, "aria-label", label);
+  setAttr(head, "title", label);
   setAttr(head, "aria-expanded", String(isOpen(key)));
   setClass(card, "open", isOpen(key));
 }
@@ -642,7 +644,9 @@ function paintStrip(key: StripKey, line: Line): void {
   const chip = byId(`strip-${key}`);
   paintTone(chip, line, false);
   paintGlance(`strip-${key}-text`, line, false);
-  setAttr(chip, "aria-label", `${cardName(key, line)}. Opens the card.`);
+  const label = cardName(key, line);
+  setAttr(chip, "aria-label", `${label}. Opens the card.`);
+  setAttr(chip, "title", label);
   setAttr(chip, "aria-expanded", String(overlay === key));
 }
 

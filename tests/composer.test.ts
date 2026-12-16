@@ -24,6 +24,7 @@ async function launch(
     local?: boolean;
     state?: Workspace["state"];
     firstLaunch?: boolean;
+    catalog?: import("../src/desktop/model-catalog.js").ModelCatalog;
   } = {},
 ) {
   const local = options.local ?? true;
@@ -60,6 +61,7 @@ async function launch(
     crypto: { randomUUID: () => `key-${++keys}` },
     window: {
       argent: {
+        modelCatalog: options.catalog ? async () => options.catalog : undefined,
         status: async () => ({ connected: true }),
         listWorkspaces: async () => ({
           items: hasWorkspace ? [{ ...workspace }] : [],
@@ -127,6 +129,14 @@ async function launch(
     composer,
     created,
     runs,
+    choose(id: string, value: string) {
+      const radio = element(id + "-options").find(
+        (e) => e.getAttribute("value") === value,
+      );
+      assert.ok(radio, id + " option " + value);
+      radio.checked = true;
+      radio.fire("change");
+    },
     get folderPicks() {
       return folderPicks;
     },
@@ -325,10 +335,8 @@ test("a local composer says plainly that work runs as you, in either mode", asyn
 
 test("welcome choices follow a cancelled picker and pin the requested model and effort on retry", async () => {
   const ui = await launch({ firstLaunch: true });
-  ui.element("welcome-model").value = "opus";
-  ui.element("welcome-model").fire("change");
-  ui.element("welcome-effort").value = "xhigh";
-  ui.element("welcome-effort").fire("change");
+  ui.choose("model", "opus");
+  ui.choose("effort", "xhigh");
   ui.element("welcome-input").value = "Check the change";
   ui.cancelPicker(true);
   ui.element("welcome-form").fire("submit");
@@ -347,49 +355,118 @@ test("welcome choices follow a cancelled picker and pin the requested model and 
   assert.deepEqual(ui.created[1], ui.created[0]);
 });
 
-test("a typed model and effort reach the workspace submission; a demo hides the controls", async () => {
+test("a model and effort reach the workspace submission and a demo hides the controls", async () => {
   const ui = await launch();
-  ui.element("chat-model").value = "@custom";
-  ui.element("chat-model").fire("change");
-  ui.element("model-name").value = "--bad";
-  ui.element("model-form").fire("submit");
-  assert.ok(ui.element("model-error").textContent);
-  ui.element("model-name").value = "example.family-v1";
-  ui.element("model-form").fire("submit");
-  ui.element("chat-effort").value = "low";
-  ui.element("chat-effort").fire("change");
+  assert.equal(
+    ui
+      .element("model-options")
+      .find((e) => e.getAttribute("value") === "@custom"),
+    undefined,
+  );
+  ui.choose("model", "sonnet");
+  ui.choose("effort", "low");
   await ui.type("Review");
   await ui.enter();
-  assert.equal(ui.created[0]?.[5]?.model, "example.family-v1");
+  assert.equal(ui.created[0]?.[5]?.model, "sonnet");
   assert.equal(ui.created[0]?.[5]?.effort, "low");
   const demo = await launch({ local: false });
   assert.equal(demo.element("chat-choices").hidden, true);
 });
 
-test("switching to Codex drops the Claude model and effort before the first send", async () => {
+test("switching agents clears both overrides and keeps Codex effort on the first send", async () => {
   const ui = await launch({ firstLaunch: true });
-  for (const [id, value] of [
-    ["welcome-model", "opus"],
-    ["welcome-effort", "high"],
-    ["welcome-agent", "codex"],
-  ] as const) {
-    ui.element(id).value = value;
-    ui.element(id).fire("change");
-  }
+  ui.choose("model", "opus");
+  ui.choose("effort", "high");
+  ui.choose("agent", "codex");
   assert.equal(ui.element("welcome-model").value, "");
-  assert.equal(ui.element("welcome-effort-chip").hidden, true);
-  assert.match(ui.element("welcome-suggestions").text, /GPT-/);
-  assert.doesNotMatch(ui.element("welcome-suggestions").text, /Opus/);
-  ui.element("welcome-model").value = "gpt-6.2-sol";
-  ui.element("welcome-model").fire("change");
+  assert.equal(ui.element("welcome-detail").text, "Default");
+  assert.match(ui.element("model-options").text, /GPT-6.3 Astra/);
+  assert.doesNotMatch(ui.element("model-options").text, /Opus/);
+  ui.choose("model", "gpt-6.2-sol");
+  ui.choose("effort", "medium");
   ui.element("welcome-input").value = "Check the change";
   ui.element("welcome-form").fire("submit");
   await settle();
   assert.equal(ui.created[0]?.[5]?.model, "gpt-6.2-sol");
-  assert.equal(ui.created[0]?.[5]?.effort, undefined);
-  assert.equal(ui.element("chat-effort-chip").hidden, true);
+  assert.equal(ui.created[0]?.[5]?.effort, "medium");
+  assert.equal(ui.element("agent-options").hidden, true);
   assert.equal(ui.element("chat-model").value, "gpt-6.2-sol");
+  assert.equal(ui.element("chat-detail").text, "Medium");
   assert.match(ui.element("composer-input").placeholder, /Codex/);
   assert.match(ui.element("details-agent").text, /Codex/);
   assert.equal(ui.element("codex-access-note").hidden, false);
+  assert.match(ui.element("workspace-list").text, /Codex/);
+  const search = ui.element("workspace-search");
+  ui.element("search-nav").click();
+  search.value = "claude";
+  search.fire("input");
+  assert.equal(ui.element("workspace-search-results").children.length, 0);
+  search.value = "codex";
+  search.fire("input");
+  assert.equal(ui.element("workspace-search-results").children.length, 1);
+  assert.match(ui.element("workspace-search-results").text, /Codex/);
+});
+
+test("model changes remove unsupported effort and Auto omits both overrides on Default", async () => {
+  const ui = await launch({
+    catalog: {
+      "claude-code": {
+        models: [
+          {
+            id: "claude-opus-5-5",
+            label: "Opus 5.5",
+            efforts: ["low", "high"],
+          },
+          { id: "claude-haiku-5-5", label: "Haiku 5.5", efforts: ["low"] },
+        ],
+      },
+      codex: { models: [] },
+    },
+  });
+  ui.choose("model", "claude-opus-5-5");
+  ui.choose("effort", "high");
+  ui.choose("model", "claude-haiku-5-5");
+  assert.equal(ui.element("chat-detail").text, "");
+  assert.doesNotMatch(ui.element("effort-options").text, /High/);
+  ui.choose("effort", "low");
+  ui.choose("model", "");
+  assert.equal(ui.element("chat-detail").text, "Low");
+  ui.choose("effort", "");
+  await ui.type("Use defaults");
+  await ui.enter();
+  assert.equal(ui.created[0]?.[5], undefined);
+});
+
+test("a refreshed catalog cannot leave a hidden effort on a draft or rewrite a retry", async () => {
+  for (const retry of [false, true]) {
+    const model: import("../src/desktop/model-catalog.js").ModelChoice = {
+      id: "claude-opus-5-5",
+      label: "Opus 5.5",
+      efforts: ["high"],
+    };
+    const ui = await launch({
+      catalog: { "claude-code": { models: [model] }, codex: { models: [] } },
+    });
+    ui.choose("model", model.id);
+    ui.choose("effort", "high");
+    await ui.type("Review");
+    if (retry) {
+      ui.failWith(new Error("Disconnected"));
+      await ui.enter();
+      ui.failWith(null);
+    }
+    model.efforts = [];
+    await ui.poll();
+    assert.equal(ui.element("chat-detail").text, retry ? "High" : "");
+    if (retry) {
+      ui.element("pending-retry").click();
+      await settle();
+      assert.deepEqual(ui.created[1], ui.created[0]);
+      assert.equal(ui.created[1]?.[5]?.effort, "high");
+    } else {
+      await ui.enter();
+      assert.equal(ui.created[0]?.[5]?.model, model.id);
+      assert.equal(ui.created[0]?.[5]?.effort, undefined);
+    }
+  }
 });

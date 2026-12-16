@@ -452,6 +452,11 @@ records change.
 
 ## The sidebar: one list of every workspace
 
+The [dashboard refinement in development](0015-desktop-restyle.md#dashboard-and-model-choice-acceptance-in-development)
+lets long reasons wrap and shows the agent beside active local workspace
+names. Search includes the agent. The rail uses the workspace symbol when
+available, with working, attention and stopped indicators over it.
+
 Every workspace row keeps its branch and state glyph and gains one reason
 line from the [attention rule](#the-attention-rule): "Claude Code working ·
 3m", "Checks failed on `7d21f90`", "Draft #124 · `41ab0e2`", "`abc1234`

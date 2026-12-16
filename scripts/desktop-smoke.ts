@@ -50,6 +50,57 @@ for (const suite of suites) {
 
 async function runSuite(suite: (typeof suites)[number]): Promise<void> {
   const directory = realpathSync(mkdtempSync(join(tmpdir(), "argent-native-")));
+  if (suite === "welcome") {
+    const codex = join(directory, ".codex");
+    mkdirSync(codex);
+    writeFileSync(
+      join(codex, "models_cache.json"),
+      JSON.stringify({
+        fetched_at: new Date().toISOString(),
+        models: [
+          "gpt-6.3-astra",
+          "gpt-6.2-sol",
+          "gpt-6.1-terra",
+          "gpt-6-luna",
+        ].map((slug) => ({
+          slug,
+          visibility: "list",
+          supported_reasoning_levels: [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max",
+            "ultra",
+          ].map((effort) => ({ effort })),
+        })),
+      }),
+    );
+    const cache = join(directory, ".claude", "cache", "model-catalog");
+    mkdirSync(cache, { recursive: true });
+    const models = [
+      "claude-opus-5-5",
+      "claude-sonnet-5-5",
+      "claude-fable-5-2",
+      "claude-haiku-5-5",
+    ].map((id) => ({
+      id,
+      section: "main",
+      thinking: {
+        effort_options: ["low", "medium", "high", "xhigh", "max"].map((id) => ({
+          id,
+        })),
+      },
+    }));
+    writeFileSync(
+      join(cache, "fixture-cc.json"),
+      JSON.stringify({
+        version: 2,
+        fetchedAt: Date.now(),
+        catalog: { surface: "cc", config: { models } },
+      }),
+    );
+  }
   // A throwaway repository and a fake Claude Code CLI for the local-workspace flow.
   const repository = join(directory, "repository");
   mkdirSync(repository);

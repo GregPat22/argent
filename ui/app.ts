@@ -252,16 +252,16 @@ function render(): void {
       workspace.archiveStatus
         ? "No messages in this workspace"
         : local
-          ? `A fresh branch, ready.`
-          : "A scripted demo, ready.",
+          ? "Start a conversation"
+          : "Try a scripted demo",
     );
     setText(
       "empty-text",
       workspace.archiveStatus
         ? `Branch ${workspace.local!.branch}`
         : local
-          ? `${agentName(workspace.agent)} works on ${workspace.local!.branch} in its own worktree. Your checkout is not changed. Describe a task below to start.`
-          : "Scripted steps and a checked artifact. No model, no cloud, no repository access. Describe a task below to start.",
+          ? `${agentName(workspace.agent)} works on ${workspace.local!.branch} in its own worktree. Your checkout stays separate.`
+          : "Describe a task to see simulated steps and a sample artifact. This demo uses no model, cloud resources or repository access.",
     );
     renderTranscript();
   }
@@ -976,6 +976,11 @@ document.addEventListener("keydown", (event) => {
   if (document.querySelector("dialog[open], select:open")) return;
   const name = key.key.toLowerCase();
   const shortcuts: Record<string, () => void> = {
+    "/": () => {
+      const prefix = currentWorkspace() ? "chat" : "welcome";
+      if (!currentWorkspace() || isLocal(currentWorkspace()))
+        byId(prefix + "-model").click();
+    },
     k: openPalette,
     o: addRepository,
     n: () =>

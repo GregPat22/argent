@@ -912,77 +912,131 @@ export async function runDesktopSmoke(
         `open ${selector} choices`,
       );
     };
-    await openPicker("#welcome-agent");
-    await clickAtCenter('#welcome-agent option[value="codex"]');
+    const openChoices = async (id: string) => {
+      await clickAtCenter("#" + id + "-model");
+      await until(
+        () =>
+          js(
+            "document.querySelector('#model-picker').matches(':popover-open') && document.activeElement.name==='model-options'",
+          ),
+        "open choices and focus model",
+      );
+    };
+    const closeChoices = async () => {
+      press("Escape");
+      await until(
+        () =>
+          js(
+            "!document.querySelector('#model-picker').matches(':popover-open')",
+          ),
+        "Escape dismisses choices",
+      );
+    };
+    const choose = async (group: string, value: string) => {
+      const selector = `#${group}-options input[value="${value}"]`;
+      await clickAtCenter(selector);
+      await until(
+        () => js(`document.querySelector('${selector}').checked`),
+        "select " + value,
+      );
+    };
     await until(
       () =>
-        js(`document.querySelector('#welcome-agent').value==="codex" &&
-      document.querySelector('#welcome-effort-chip').hidden &&
-      document.querySelector('#welcome-default').textContent==="Codex default"`),
-      "Codex hides Claude effort",
+        js(
+          "!!document.querySelector('#model-options input[value=claude-opus-5-5]')",
+        ),
+      "local catalog ready",
     );
-    await openPicker("#welcome-model");
-    await clickAtCenter('#welcome-model option[value="gpt-6.2-sol"]');
-    await until(
-      () =>
-        js(`document.querySelector('#welcome-model').value==="gpt-6.2-sol"`),
-      "Codex model",
-    );
+    await openChoices("welcome");
+    await choose("agent", "codex");
+    await choose("model", "gpt-6.3-astra");
+    await choose("effort", "high");
+    await delay(430);
     await capture("codex-selection");
-    await openPicker("#welcome-agent");
-    await clickAtCenter('#welcome-agent option[value="claude-code"]');
-    await until(
-      () =>
-        js(
-          `!document.querySelector('#welcome-effort-chip').hidden && document.querySelector('#welcome-model').value===""`,
-        ),
-      "Claude resets Codex choice",
+    assert.ok(
+      await js(`(()=>{
+      const picker=document.querySelector('#model-picker').getBoundingClientRect();
+      const trigger=document.querySelector('#welcome-model').getBoundingClientRect();
+      return Math.abs(picker.left-trigger.left)<2 && Math.abs(picker.bottom-trigger.top+6)<2;
+    })()`),
+      "choices anchor immediately above the trigger",
     );
-    await openPicker("#welcome-model");
-    await clickAtCenter('#welcome-model option[value="sonnet"]');
-    await until(
-      () =>
-        js(
-          `document.querySelector('#welcome-model').value === 'sonnet' && !document.querySelector('#welcome-model').matches(':open')`,
-        ),
-      "choose Sonnet by pointer",
+    assert.ok(
+      await js(`(async()=>{
+      const images=[...document.querySelectorAll('#agent-options img')];
+      await Promise.all(images.map(image=>image.decode()));
+      if(images.length<2)return true;
+      const canvas=document.createElement('canvas');
+      const pixels=images.map(img=>{canvas.getContext('2d').drawImage(img,0,0,32,32);return canvas.toDataURL();});
+      return pixels[0]!==pixels[1];
+    })()`),
+      "installed product icons decode and are distinct",
     );
+    assert.equal(await text("#welcome-detail"), "High");
+    window.setSize(900, 620);
+    await delay(350);
+    await capture("welcome-compact-picker");
+    assert.ok(
+      await js(`(()=>{
+     const box=document.querySelector('#model-picker').getBoundingClientRect();
+     return box.top>=0 && box.bottom<=innerHeight && box.right<=innerWidth && box.left>=0
+    })()`),
+      "welcome picker fits the compact window",
+    );
+    window.setSize(1380, 900);
+    await delay(350);
+    await choose("agent", "claude-code");
+    assert.equal(
+      await js("document.querySelector('#welcome-model').value"),
+      "",
+    );
+    assert.equal(await text("#welcome-detail"), "Default");
+    await choose("model", "claude-sonnet-5-5");
+    await closeChoices();
     assert.equal(
       await js(
-        `getComputedStyle(document.querySelector('#welcome-model').parentElement).outlineStyle`,
+        "document.querySelector('#welcome-model').matches(':focus-visible') || document.activeElement===document.querySelector('#welcome-model')",
       ),
-      "none",
-      "a pointer choice leaves the chip at rest",
+      true,
+    );
+    window.webContents.sendInputEvent({
+      type: "keyDown",
+      keyCode: "/",
+      modifiers: ["meta"],
+    });
+    window.webContents.sendInputEvent({
+      type: "keyUp",
+      keyCode: "/",
+      modifiers: ["meta"],
+    });
+    await until(
+      () => js("document.activeElement.name==='model-options'"),
+      "keyboard shortcut opens the selected model",
     );
     press("Tab");
     await until(
       () =>
         js(
-          `document.querySelector('#welcome-effort').matches(':focus-visible')`,
+          "document.activeElement.name==='effort-options' && document.activeElement.matches(':focus-visible')",
         ),
-      "keyboard focus reaches effort",
+      "Tab reaches effort",
+    );
+    press("Right");
+    await until(
+      () => js("document.querySelector('#welcome-detail').textContent==='Low'"),
+      "arrow chooses effort",
+    );
+    press("Left");
+    press("Return");
+    await until(
+      () =>
+        js(
+          "!document.querySelector('#model-picker').matches(':popover-open') && document.activeElement.id==='welcome-input'",
+        ),
+      "Enter returns to the draft",
     );
     assert.equal(
-      await js(
-        `getComputedStyle(document.querySelector('#welcome-effort').parentElement).outlineStyle`,
-      ),
-      "solid",
-    );
-    window.webContents.sendInputEvent({ type: "keyDown", keyCode: "Space" });
-    window.webContents.sendInputEvent({ type: "char", keyCode: " " });
-    window.webContents.sendInputEvent({ type: "keyUp", keyCode: "Space" });
-    await until(
-      () => js(`document.querySelector('#welcome-effort').matches(':open')`),
-      "open effort choices from keyboard",
-    );
-    press("Down");
-    press("Escape");
-    await until(
-      () => js(`!document.querySelector('#welcome-effort').matches(':open')`),
-      "dismiss without choosing",
-    );
-    assert.equal(
-      await js(`document.querySelector('#welcome-effort').value`),
+      await js("document.querySelector('#effort-options input:checked').value"),
       "",
     );
     const firstMessage = "Inspect this repository";
@@ -1005,44 +1059,66 @@ export async function runDesktopSmoke(
       runs.map((run) => [run.task, run.permissionMode, run.status]),
       [[firstMessage, "edits", "completed"]],
     );
-    assert.equal(runs[0]!.model, "sonnet");
+    assert.equal(runs[0]!.model, "claude-sonnet-5-5");
+    assert.equal(await text(".message-request"), "Requested Sonnet 5.5");
+    await openChoices("chat");
+    assert.equal(
+      await js("document.querySelector('#agent-options').hidden"),
+      true,
+    );
+    await choose("effort", "high");
+    await capture("workspace-picker");
+    await closeChoices();
+    assert.equal(
+      await js("document.querySelector('#chat-model').value"),
+      "claude-sonnet-5-5",
+    );
     await clickAtCenter("#sidebar-toggle");
     await until(
-      () => js(`!!document.querySelector('.rail #chat-model:enabled')`),
+      () => js("!!document.querySelector('.rail #chat-model:enabled')"),
       "rail and follow-up controls ready",
     );
-    await openPicker("#chat-model");
+    await openChoices("chat");
     await capture("model-picker");
+    assert.match(await text("#model-source"), /CLI/);
     await clickAtCenter("#composer-input");
     await until(
-      () => js(`!document.querySelector('#chat-model').matches(':open')`),
-      "clicking the draft dismisses model choices",
+      () =>
+        js("!document.querySelector('#model-picker').matches(':popover-open')"),
+      "draft dismisses choices",
     );
     await openPicker("#limit-select");
     await clickAtCenter('#limit-select option[value="300000"]');
     await until(
-      () => js(`document.querySelector('#limit-select').value === '300000'`),
+      () => js("document.querySelector('#limit-select').value === '300000'"),
       "choose a five minute limit",
     );
-    await openPicker("#chat-model");
-    await clickAtCenter('#chat-model option[value="@custom"]');
+    window.setSize(900, 620);
+    // The native resize can return before the renderer has moved the button.
     await until(
-      () => js(`document.querySelector('#model-dialog').open`),
-      "custom model dialog",
+      () =>
+        js(`(() => {
+          if (innerWidth !== 900 || innerHeight !== 620) return false;
+          const button = document.querySelector('#chat-model');
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })()`),
+      "the compact model trigger is ready for a pointer click",
     );
-    const identifier = "model-" + "x".repeat(58);
-    await js(
-      `document.querySelector('#model-name').value = ${JSON.stringify(identifier)}; document.querySelector('#model-form').requestSubmit()`,
-    );
-    assert.deepEqual(
-      await js(`(() => {
-      const model = document.querySelector('#chat-model');
-      const label = model.querySelector('selectedcontent');
-      return [model.value, label.textContent, label.scrollWidth > label.clientWidth, model.scrollWidth <= model.clientWidth];
+    await openChoices("chat");
+    await choose("model", "claude-opus-5-5");
+    await capture("compact-choices");
+    assert.ok(
+      await js(`(()=>{
+      const panel=document.querySelector('#model-picker');
+      const box=panel.getBoundingClientRect();
+      return box.left>=0 && box.right<=innerWidth && box.top>=0 && box.bottom<=innerHeight &&
+        panel.scrollHeight<=panel.clientHeight && !document.querySelector('#model-name');
     })()`),
-      [identifier, identifier, true, true],
-      "a long identifier stays available in full and fits the trigger with an ellipsis",
+      "the entire picker fits without a text field",
     );
+    await closeChoices();
+    window.setSize(1380, 900);
     const signedOut = join(
       process.env.ARGENT_DESKTOP_DATA_DIR!,
       "fixture-signed-out",
@@ -1236,12 +1312,12 @@ export async function runDesktopSmoke(
   await js(`document.querySelector('#reconnect-inline').click()`);
   await ready();
   window.setSize(1380, 900);
-  assert.equal(
+  assert.deepEqual(
     await js(
-      `Array.from(document.querySelectorAll('#welcome button')).filter(b => b.getClientRects().length).length`,
+      `Array.from(document.querySelectorAll('#welcome button, #welcome select, #welcome input')).filter(b => b.getClientRects().length).map(b=>b.id)`,
     ),
-    3,
-    "welcome shows repository, scripted demo and send actions",
+    ["welcome-model", "welcome-create", "welcome-demo", "welcome-send"],
+    "one picker plus the repository, scripted demo and send actions",
   );
 
   // Bundled fonts, icons and brand images load through the asset allowlist.
@@ -1617,7 +1693,7 @@ export async function runDesktopSmoke(
     assert.deepEqual(
       await js(`(() => {
         const inside = (selector) => { const box = document.querySelector(selector).getBoundingClientRect(); return box.width > 0 && box.left >= 0 && box.right <= innerWidth && box.bottom <= innerHeight; };
-        return [document.documentElement.scrollWidth <= innerWidth, inside('#composer-submit') && inside('#chat-model') && inside('#chat-effort'), inside('#composer-agent-note'), document.querySelector('#composer-agent-note').textContent, inside('.sidebar'), inside('.main-header'), document.querySelector('#composer-form').getBoundingClientRect().width <= 620];
+        return [document.documentElement.scrollWidth <= innerWidth, inside('#composer-submit') && inside('#chat-model') && inside('#chat-model-label'), inside('#composer-agent-note'), document.querySelector('#composer-agent-note').textContent, inside('.sidebar'), inside('.main-header'), document.querySelector('#composer-form').getBoundingClientRect().width <= 620];
       })()`),
       [true, true, true, "Runs as you · not a sandbox", true, true, true],
       `local workspace at ${width} × ${height}`,
@@ -1667,11 +1743,8 @@ export async function runDesktopSmoke(
   await js(`document.querySelector('#full-access-allow').click()`);
   assert.equal(await text("#permission-toggle"), "Full access");
   const localTask = "Write a short note about this repository";
-  await js(`for (const [id, value] of [["chat-model", "sonnet"], ["chat-effort", "high"]]) {
-    const field = document.getElementById(id);
-    field.value = value;
-    field.dispatchEvent(new Event("change", { bubbles: true }));
-  }`);
+  await js(`document.querySelector('#model-options input[value=sonnet]').click();
+    document.querySelector('#effort-options input[value=high]').click();`);
   const localRun = await send(localTask, local.id);
   assert.equal(
     await text("#permission-toggle"),
@@ -1690,6 +1763,18 @@ export async function runDesktopSmoke(
   assert.equal(finished.permissionMode, "full");
   assert.equal(finished.model, "sonnet");
   assert.equal(finished.effort, "high");
+  assert.equal(
+    await text(".message-request"),
+    "Requested sonnet · high effort",
+  );
+  await until(
+    () =>
+      js(`(() => {
+    const reason = document.querySelector('.workspace-row.selected .row-reason');
+    return reason.textContent.includes("not tested") && reason.scrollWidth <= reason.clientWidth;
+  })()`),
+    "the sidebar shows the entire untested reason",
+  );
   assert.equal(finished.maxRuntimeMs, 1800000);
   assert.deepEqual(
     await js(
@@ -1893,7 +1978,7 @@ export async function runDesktopSmoke(
     ),
     false,
   );
-  for (const width of [900, 1380]) {
+  for (const width of [900, 1100, 1380]) {
     window.setSize(width, 700);
     await delay(100);
     assert.equal(
@@ -1905,6 +1990,16 @@ export async function runDesktopSmoke(
     // The open panel has real width at every size, covering the conversation
     // on narrow windows, and the record's rows stay inside their card.
     await delay(300);
+    if (width === 1100) {
+      await capture("changes-intermediate");
+      assert.ok(
+        await js(`['.main-header', '.composer-bar', '.composer-foot', '#chat-model', '#chat-model-label'].every(selector => {
+        const node = document.querySelector(selector);
+        return node.clientWidth > 0 && node.scrollWidth <= node.clientWidth + 1;
+      })`),
+        "the header and composer fit beside the dock at its breakpoint",
+      );
+    }
     assert.ok(
       (await js<number>(
         `document.querySelector('#changes-panel').getBoundingClientRect().width`,
@@ -2116,6 +2211,14 @@ export async function runDesktopSmoke(
     "archived workspace folded",
   );
   await capture("archived-fold");
+  assert.ok(
+    await js(`(() => {
+      const status = document.querySelector('#composer-status');
+      return status.textContent.includes("archived") && status.clientWidth > 0 &&
+        status.scrollWidth <= status.clientWidth && status.getBoundingClientRect().bottom <= innerHeight;
+    })()`),
+    "the archive explanation is visible in full beside the execution warning",
+  );
   assert.equal(existsSync(parallel.local!.worktreePath), false);
   assert.equal(
     execFileSync(

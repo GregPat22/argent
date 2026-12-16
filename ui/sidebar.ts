@@ -1,4 +1,5 @@
 // Repositories and their workspaces, plus the local-service footer.
+import { agentName } from "./agent.js";
 import { actions } from "./actions.js";
 import {
   assign,
@@ -90,7 +91,7 @@ function updateRow(workspace: Workspace, entry: Row, now: number): void {
   const reason = found ? lineText(found.reason) : "";
   if (entry.reason.textContent !== reason) entry.reason.textContent = reason;
   assign(entry.reason, "hidden", !reason);
-  // The rail shows only the glyph, so its tooltip names the row and reason.
+  // Rail tooltips identify the workspace even when no symbol is available.
   assign(
     entry.row,
     "title",
@@ -140,7 +141,18 @@ function workspaceRow(workspace: Workspace): HTMLElement {
     h(
       "span",
       { class: "row-text" },
-      h("span", { class: "row-label", text: rowLabel(workspace) }),
+      h(
+        "span",
+        { class: "row-heading" },
+        h("span", {
+          class: "row-label",
+          text: rowLabel(workspace),
+          title: rowLabel(workspace),
+        }),
+        !!workspace.local &&
+          workspace.state !== "stopped" &&
+          h("span", { class: "row-agent", text: agentName(workspace.agent) }),
+      ),
       reason,
     ),
   );

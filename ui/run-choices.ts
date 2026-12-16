@@ -1,136 +1,215 @@
-import type { RunOptions, Effort } from "../src/domain.js";
-import { assign, byId, enable, setText, show, h, setAttr } from "./dom.js";
+import type { RunOptions, Effort, LocalAgent } from "../src/domain.js";
+import type { ModelChoice } from "../src/desktop/model-catalog.js";
+import {
+  assign,
+  byId,
+  enable,
+  setText,
+  show,
+  h,
+  setAttr,
+  icon,
+} from "./dom.js";
 import { agentName } from "./agent.js";
 import { state, currentWorkspace } from "./state.js";
 
-// Suggestions only. The CLI decides what the signed-in account may use.
-const suggestions = {
-  "claude-code": ["haiku", "sonnet", "opus", "fable"],
-  codex: ["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6.1-terra"],
+// A missing cache must not force a model override or block offline use.
+const levels: Effort[] = ["low", "medium", "high", "xhigh", "max"];
+const suggestions: Record<LocalAgent, ModelChoice[]> = {
+  "claude-code": ["Opus", "Sonnet", "Fable", "Haiku"].map((label) => ({
+    id: label.toLowerCase(),
+    label,
+    efforts: levels,
+  })),
+  codex: ["GPT-6.3 Astra", "GPT-6.2 Sol", "GPT-6.1 Terra", "GPT-6 Luna"].map(
+    (label) => ({
+      id: label.toLowerCase().replace(" ", "-"),
+      label,
+      efforts: levels,
+    }),
+  ),
 };
-const selectedAgent = (prefix: string) =>
-  prefix === "welcome"
-    ? state.welcomeAgent
-    : (currentWorkspace()?.agent ?? "claude-code");
-const dialog = () => byId<HTMLDialogElement>("model-dialog");
-let editingWorkspace: string | null = null;
+const names = {
+  low: "Low",
+  medium: "Medium",
+  high: "High",
+  xhigh: "Extra high",
+  max: "Max",
+};
+const descriptions = {
+  low: "Faster replies",
+  medium: "Balanced",
+  high: "Deeper reasoning",
+  xhigh: "More time to reason",
+  max: "Most time and usage",
+};
+let lastRead = 0;
+let reading = false;
+function refresh(render: () => void) {
+  if (!window.argent?.modelCatalog || reading || Date.now() - lastRead < 60_000)
+    return;
+  reading = true;
+  lastRead = Date.now();
+  void window.argent
+    .modelCatalog()
+    .then(
+      (result) => {
+        // A catalog update can replace the focused radio while the menu is open.
+        const group = document.activeElement?.getAttribute("name");
+        state.catalog = result;
+        for (const agent of ["claude-code", "codex"] as const)
+          brand(byId("settings-" + agent + "-brand"), agent);
+        render();
+        if (
+          group &&
+          ["model-options", "effort-options", "agent-options"].includes(
+            group,
+          ) &&
+          panel().matches(":popover-open")
+        )
+          focusSelection(group);
+      },
+      () => {},
+    )
+    .finally(() => {
+      reading = false;
+    });
+}
 
-export function renderChoices(
-  prefix: string,
-  choice: RunOptions,
-  disabled: boolean,
-) {
-  const model = choice.model ?? "";
-  const agent = selectedAgent(prefix);
-  const name = agentName(agent);
-  const aliases = suggestions[agent];
-  const group = byId<HTMLOptGroupElement>(prefix + "-suggestions");
-  if (group.dataset.agent !== agent) {
-    group.dataset.agent = agent;
-    group.label = name;
-    group.replaceChildren(
-      ...aliases.map((value) =>
-        h("option", {
-          attrs: { value },
-          text:
-            agent === "codex"
-              ? value.replace("gpt", "GPT")
-              : value[0]!.toUpperCase() + value.slice(1),
-        }),
-      ),
-    );
-    setText(
-      prefix + "-default",
-      agent === "codex" ? "Codex default" : "Claude default",
-    );
-    setAttr(byId(prefix + "-model"), "aria-label", name + " model");
-  }
-  show(prefix + "-effort-chip", agent !== "codex");
-  const named = byId<HTMLOptionElement>(prefix + "-named");
-  const custom = !!model && !aliases.includes(model);
-  assign(named, "hidden", !custom);
-  assign(named, "value", custom ? model : "");
-  setText(prefix + "-named", custom ? model : "");
-  assign(byId<HTMLSelectElement>(prefix + "-model"), "value", model);
-  assign(
-    byId<HTMLSelectElement>(prefix + "-effort"),
-    "value",
-    choice.effort ?? "",
+function brand(target: HTMLElement, agent: LocalAgent) {
+  const src = state.catalog?.[agent].icon;
+  const key = agent + String(!!src);
+  if (target.dataset.brand === key) return;
+  target.dataset.brand = key;
+  target.replaceChildren(
+    src
+      ? h("img", { attrs: { src, alt: "", width: 20, height: 20 } })
+      : icon("terminal"),
   );
-  enable(prefix + "-model", !disabled);
-  enable(prefix + "-effort", !disabled && agent !== "codex");
+}
+
+type Item = {
+  value: string;
+  label: string;
+  agent?: LocalAgent;
+  title?: string;
+};
+// Reuse the native radio inputs across polls and selection changes. Arrow
+// keys, Space and Tab retain their platform behavior and focus stays put.
+function group(id: string) {
+  let signature = "";
+  let radios: HTMLInputElement[] = [];
+  return (items: Item[], selected: string, choose: (value: string) => void) => {
+    const key =
+      JSON.stringify(items) +
+      (id === "agent-options" ? String(!!state.catalog) : "");
+    if (signature !== key) {
+      signature = key;
+      radios = [];
+      byId(id).replaceChildren(
+        ...items.map((item) => {
+          const input = h("input", {
+            attrs: {
+              type: "radio",
+              name: id,
+              value: item.value,
+              "aria-label": item.title ?? item.label,
+            },
+          });
+          input.addEventListener("change", () => {
+            if (input.checked) choose(item.value);
+          });
+          radios.push(input);
+          const mark = item.agent
+            ? h("span", {
+                class: "agent-brand",
+                attrs: { "aria-hidden": "true" },
+              })
+            : null;
+          if (mark && item.agent) brand(mark, item.agent);
+          return h(
+            "label",
+            { title: item.title ?? item.label },
+            input,
+            mark,
+            h("span", { text: item.label }),
+          );
+        }),
+      );
+    }
+    radios.forEach((radio, index) =>
+      assign(radio, "checked", items[index]!.value === selected),
+    );
+  };
+}
+const agents = group("agent-options"),
+  models = group("model-options"),
+  efforts = group("effort-options");
+const panel = () => byId("model-picker");
+let renderChanges: () => void;
+let activeKey: string | undefined;
+let locked = false;
+function save(choice: RunOptions) {
+  if (locked || activeKey !== state.selectedWorkspace) return;
+  if (choice.model || choice.effort) state.choices.set(activeKey, choice);
+  else state.choices.delete(activeKey);
+  renderChanges();
+}
+function available(agent: LocalAgent) {
+  const cached = state.catalog?.[agent].models;
+  return cached?.length ? cached : suggestions[agent];
+}
+function chooseModel(value: string) {
+  const agent = state.selectedWorkspace
+    ? (currentWorkspace()?.agent ?? "claude-code")
+    : state.welcomeAgent;
+  const model = available(agent).find((row) => row.id === value);
+  if (value && !model) return;
+  const effort = state.choices.get(state.selectedWorkspace)?.effort;
+  save({
+    ...(value ? { model: value } : {}),
+    ...(effort && (!model || model.efforts.includes(effort)) ? { effort } : {}),
+  });
+}
+function chooseEffort(value: string) {
+  const model = state.choices.get(state.selectedWorkspace)?.model;
+  save({
+    ...(model ? { model } : {}),
+    ...(value ? { effort: value as Effort } : {}),
+  });
+}
+function chooseAgent(value: string) {
+  if (locked || state.selectedWorkspace) return;
+  state.welcomeAgent = value === "codex" ? "codex" : "claude-code";
+  state.choices.delete("");
+  renderChanges();
+}
+
+function focusSelection(id: string) {
+  const selected = (group: string) =>
+    byId(group).querySelector<HTMLInputElement>("input:checked");
+  const target = selected(id);
+  (target?.getClientRects().length ? target : selected("model-options"))?.focus(
+    { preventScroll: true },
+  );
 }
 
 export function wireChoices(render: () => void) {
-  const picker = byId<HTMLSelectElement>("welcome-agent");
-  picker.addEventListener("change", () => {
-    if (picker.disabled) return;
-    const agent = picker.value === "codex" ? "codex" : "claude-code";
-    if (agent !== state.welcomeAgent) {
-      state.welcomeAgent = agent;
-      state.choices.delete("");
-      render();
-    }
+  renderChanges = render;
+  refresh(render);
+  panel().addEventListener("toggle", (event) => {
+    if ((event as ToggleEvent).newState !== "open") return;
+    refresh(render);
+    focusSelection("model-options");
   });
-  function save(key: string, choice: RunOptions) {
-    if (choice.model || choice.effort) state.choices.set(key, choice);
-    else state.choices.delete(key);
-    render();
-  }
-  for (const prefix of ["chat", "welcome"]) {
-    const workspace = () =>
-      prefix === "welcome" ? "" : state.selectedWorkspace;
-    const model = byId<HTMLSelectElement>(prefix + "-model");
-    model.addEventListener("change", () => {
-      const key = workspace();
-      const choice = { ...state.choices.get(key) };
-      if (model.value === "@custom") {
-        editingWorkspace = key;
-        const agent = selectedAgent(prefix);
-        setText(
-          "model-dialog-title",
-          "Choose a " + agentName(agent) + " model",
-        );
-        byId<HTMLInputElement>("model-name").placeholder =
-          agent === "codex" ? "e.g. gpt-6.2-sol" : "e.g. claude-sonnet-4-6";
-        byId<HTMLInputElement>("model-name").value = choice.model ?? "";
-        setText("model-error", "");
-        render();
-        dialog().showModal();
-        byId("model-name").focus();
-        return;
-      }
-      if (model.value) choice.model = model.value;
-      else delete choice.model;
-      save(key, choice);
-    });
-    const effort = byId<HTMLSelectElement>(prefix + "-effort");
-    effort.addEventListener("change", () => {
-      const key = workspace();
-      const choice = { ...state.choices.get(key) };
-      if (effort.value) choice.effort = effort.value as Effort;
-      else delete choice.effort;
-      save(key, choice);
-    });
-  }
-  byId("model-cancel").addEventListener("click", () => dialog().close());
-  byId("model-form").addEventListener("submit", (event) => {
-    event.preventDefault();
-    if (
-      editingWorkspace === null ||
-      editingWorkspace !== state.selectedWorkspace
-    )
-      return;
-    const model = byId<HTMLInputElement>("model-name").value.trim();
-    if (!/^[a-zA-Z0-9._:][a-zA-Z0-9._:-]{0,63}$/.test(model)) {
-      setText(
-        "model-error",
-        "Enter a model identifier of up to 64 characters. Use letters, numbers, dots, underscores, colons or hyphens. The first character cannot be a hyphen.",
-      );
-      return;
+  panel().addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      panel().hidePopover();
+      byId(
+        state.selectedWorkspace ? "composer-input" : "welcome-input",
+      ).focus();
     }
-    save(editingWorkspace, { ...state.choices.get(editingWorkspace), model });
-    dialog().close();
   });
 }
 
@@ -139,18 +218,123 @@ export function renderComposerChoices(
   disabled: boolean,
   pending: RunOptions | undefined,
 ) {
-  assign(byId<HTMLSelectElement>("welcome-agent"), "value", state.welcomeAgent);
-  enable("welcome-agent", !state.mutationBusy && !state.pending);
+  const key = state.selectedWorkspace;
+  const welcome = !key;
+  locked = welcome ? state.mutationBusy || !!state.pending : !local || disabled;
+  if ((activeKey !== key || locked) && panel().matches?.(":popover-open"))
+    panel().hidePopover();
+  activeKey = key;
   show("agent-chip", !local);
   show("chat-choices", local);
-  renderChoices(
-    "chat",
-    pending ?? state.choices.get(state.selectedWorkspace) ?? {},
-    disabled,
+  if (!welcome && !local) return;
+  const prefix = welcome ? "welcome" : "chat";
+  const agent = welcome
+    ? state.welcomeAgent
+    : (currentWorkspace()?.agent ?? "claude-code");
+  let choice = pending ?? state.choices.get(key) ?? {};
+  const options = available(agent);
+  const model = options.find((row) => row.id === choice.model);
+  // A refresh can remove a level without changing the model. Never edit
+  // an already submitted request, whose retry must carry exactly the same options.
+  if (
+    !pending &&
+    model &&
+    choice.effort &&
+    !model.efforts.includes(choice.effort)
+  ) {
+    choice = { model: model.id };
+    state.choices.set(key, choice);
+  }
+  const label = model?.label ?? choice.model ?? agentName(agent);
+  const detail = choice.effort
+    ? names[choice.effort]
+    : choice.model
+      ? ""
+      : "Default";
+  const button = byId<HTMLButtonElement>(prefix + "-model");
+  enable(prefix + "-model", !locked);
+  assign(button, "value", choice.model ?? "");
+  brand(byId(prefix + "-brand"), agent);
+  setText(prefix + "-model-label", label);
+  setText(prefix + "-detail", detail);
+  const summary =
+    agentName(agent) +
+    " · " +
+    (choice.model ? label : "Default model") +
+    " · " +
+    (choice.effort ? names[choice.effort] : "Default") +
+    " effort";
+  assign(button, "title", summary + " (⌘/)");
+  setAttr(
+    button,
+    "aria-label",
+    (welcome ? "Workspace agent, model and effort" : "Model and effort") +
+      ", " +
+      summary,
   );
-  renderChoices(
-    "welcome",
-    state.choices.get("") ?? {},
-    state.mutationBusy || !!state.pending,
+  show("agent-options", welcome);
+  show("fixed-agent", !welcome);
+  if (welcome)
+    agents(
+      (["claude-code", "codex"] as const).map((value) => ({
+        value,
+        label: agentName(value),
+        agent: value,
+      })),
+      agent,
+      chooseAgent,
+    );
+  else {
+    brand(byId("fixed-brand"), agent);
+    setText("fixed-name", agentName(agent));
+  }
+  const source = state.catalog?.[agent].models.length
+    ? "Recently listed by the CLI"
+    : "Suggestions";
+  setText("model-source", source + ". Access depends on your sign-in.");
+  show("suggestions-note", !state.catalog?.[agent].models.length);
+  models(
+    [
+      {
+        value: "",
+        label: "Default",
+        title: "Use " + agentName(agent) + " settings",
+      },
+      // Keep a previous explicit request visible if the CLI list changes.
+      ...(choice.model && !model
+        ? [
+            {
+              value: choice.model,
+              label,
+              title: label + " · Previous selection",
+            },
+          ]
+        : []),
+      ...options.map((row) => ({
+        value: row.id,
+        label: row.label,
+        title: row.label + " · " + source,
+      })),
+    ],
+    choice.model ?? "",
+    chooseModel,
+  );
+  const supported = model?.efforts ?? levels;
+  show("effort-section", !!supported.length);
+  setText(
+    "effort-description",
+    choice.effort ? descriptions[choice.effort] : "Set by " + agentName(agent),
+  );
+  efforts(
+    [
+      { value: "", label: "Auto", title: "Default effort" },
+      ...supported.map((value) => ({
+        value,
+        label: names[value],
+        title: names[value] + " effort",
+      })),
+    ],
+    choice.effort ?? "",
+    chooseEffort,
   );
 }
