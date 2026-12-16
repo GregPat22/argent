@@ -49,7 +49,8 @@ What `main` does:
   repository ignoring case. Older workspaces show their branch until renamed;
   they keep their ID, history and branch.
 - The sidebar shows the name with the element symbol beside it (hidden in the
-  collapsed rail); Needs you and attention notifications use the name;
+  collapsed rail until the [dashboard refinement in development](0015-desktop-restyle.md#dashboard-and-model-choice-acceptance-in-development)).
+  Needs you and attention notifications use the name;
   Workspace details shows the name, symbol and branch; the workspace menu
   offers **Rename workspace…**.
 

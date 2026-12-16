@@ -53,12 +53,12 @@ effort request for each Claude Code turn.
 2. **The model is chosen per run.** Argent passes the choice to the agent's own
    model option (for example Claude Code's and Codex's `--model`) as a separate
    argument, never through a shell. Omitting it keeps the agent's default.
-3. **No stale catalogue, no routing.** Argent offers the models each agent
-   documents as a suggestion list and accepts a typed identifier matching
-   `^[A-Za-z0-9._:][A-Za-z0-9._:-]{0,63}$`. Whether a model is available is decided by the
-   agent and the developer's plan; a refusal fails the run visibly. Argent never
-   calls models itself, never proxies them and never switches to another agent,
-   provider or paid API usage on failure.
+3. **Model access belongs to the CLI.** The desktop picker in development
+   uses local suggestions without manual entry. The service still accepts
+   identifiers matching `^[A-Za-z0-9._:][A-Za-z0-9._:-]{0,63}$` for existing
+   clients and retries. The agent and the developer's plan determine access.
+   A refusal fails the run visibly. Argent never calls models itself, proxies
+   them or switches to another agent, provider or paid API usage on failure.
 4. **Recorded.** Each run's events record the requested agent and model and,
    separately, the model the agent reports having used.
 
@@ -70,7 +70,7 @@ The controls are included in the source build at `485bec8` (3 December 2026).
 
 The welcome composer and each local workspace composer offer a model and
 effort for the next turn. Default leaves the corresponding CLI argument
-absent. Model aliases and a typed model identifier are supported. Effort is
+absent. The original composer supports aliases and a typed model identifier. Effort is
 one of the levels accepted by Claude Code. The service validates and stores
 the requested pair before dispatch. Retrying an uncertain submission keeps
 the same choices. Requested values remain distinct from the model Claude
@@ -2207,9 +2207,12 @@ CLIs. Model suggestions are examples, independent of account entitlements.
 - Probe the selected CLI outside the repository. Require ChatGPT sign-in for
   Codex and refuse API-key, unknown or missing sign-in. Never send provider
   variables, save probe output or fall back to another agent.
-- Offer agent-specific model suggestions, a typed identifier and the CLI
-  default. Keep Claude effort choices separate. Persist the requested model
-  with the run. Only CLI-reported model metadata can populate the observed
+- Offer agent-specific options and the CLI default in the
+  [combined picker](0015-desktop-restyle.md#dashboard-and-model-choice-acceptance-in-development).
+  Persist the requested model and effort with the run. Pass a selected effort
+  through Claude Code's `--effort` or Codex's `-c model_reasoning_effort="…"`
+  before any resume subcommand. Omit the option for automatic effort.
+  Exclude modes requiring parallel agents or persistent execution. Only CLI-reported model metadata can populate the observed
   model. Retrying an accepted submission must return the original receipt.
 - Use stdin, bounded JSONL, the managed worktree and existing group cleanup.
   Request no interactive approvals. In Edits only disable command tools.
@@ -2247,6 +2250,23 @@ reading files may be limited. Full access requests `danger-full-access` for
 one message and permits commands without prompting. These are CLI settings.
 The [local security model](#security-model) still applies. Argent offers no
 prevention control.
+
+#### Model discovery and effort (in development)
+
+The desktop reads catalogs on launch and when the picker opens, at most
+once a minute. It considers listings less than a day old. It looks for a
+single Claude Code main catalog or visible Codex families, with the newest
+numbered version per Codex family. Each list shows up to five choices plus
+the CLI default. The caches are implementation details and may change.
+Missing, malformed or ambiguous data falls back to suggestions based on
+[Claude Code model configuration](https://code.claude.com/docs/en/model-config)
+and [Codex models](https://developers.openai.com/codex/models).
+No account probe, sign-in or model request occurs on opening the picker.
+
+On 16 December 2026 against `cee390b`, a fixture Codex CLI received the high
+effort override. Reusing the request key with a different effort failed.
+A follow-up with automatic effort omitted the override. Real-account effort
+support still requires verification.
 
 #### Development evidence, 12 December 2026
 

@@ -473,6 +473,14 @@ A leased Codex run binds the CLI's thread identifier to the workspace in the
 same transaction as the event. Follow-ups pass that identifier explicitly.
 The worker still collects the worktree record independently of the CLI.
 
+The [composer refinement](docs/specs/0015-desktop-restyle.md#dashboard-and-model-choice-acceptance-in-development)
+in development uses a read-only desktop call with no arguments to obtain
+model suggestions. The main process reads bounded local CLI catalog files
+and returns only recognized model IDs, generated labels, supported effort
+levels and local icon URLs. The renderer cannot request a file path or
+launch a CLI. The store validates the requested options and the worker
+passes them to the workspace's CLI.
+
 The detached desktop service is both the control plane and the execution host in
 this mode, on the developer's own computer and as the developer. That is a
 deliberate, labelled exception for local use: it is not isolation, and a remote
