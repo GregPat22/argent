@@ -124,7 +124,7 @@ export function runOptions(value: unknown): RunOptions {
       "Use a model name of up to 64 letters, numbers, dots, underscores, colons or hyphens, starting without a hyphen.",
     );
   if (effort !== undefined && !effortLevels.includes(effort as Effort))
-    throw new DomainError(400, "Unknown Claude Code effort level");
+    throw new DomainError(400, "Unknown reasoning effort level");
   return {
     ...(model === undefined ? {} : { model }),
     ...(effort === undefined ? {} : { effort: effort as Effort }),

@@ -1018,8 +1018,6 @@ export class Store {
     const workspace = this.getWorkspace(workspaceId);
     const real = workspace.provider === "local-worktree";
     const choice = runOptions(options);
-    if (workspace.agent === "codex" && choice.effort)
-      throw new DomainError(400, "Claude Code effort is unavailable for Codex");
     if (!real && (choice.model || choice.effort))
       throw new DomainError(400, "Simulated runs have no model or effort");
     const bounds = real ? LOCAL_RUNTIME : SIMULATION_RUNTIME;
