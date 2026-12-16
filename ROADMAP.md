@@ -99,8 +99,9 @@ sequence.
 | 13  | Original tests on the candidate: experiment    | After item 11                               | Item 11. Its own acceptance contract and security review.                                                                                                                                                                                                     | After consent to the exact commit, the base commit's recognised test files run against the candidate's code in a checkout Argent owns; the result names which now fail, as a signal and never a gate, stale with the commit; the maintainers have used it on real tasks in this repository and recorded whether it stays. First scope: npm, JavaScript and TypeScript.                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Item 12 is in development. The [Codex integration evidence](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice)
-covers two signed-in CLI trials and distinguishes model requests from
-models confirmed by the CLI.
+covers signed-in CLI trials, including a named Codex model with low and
+medium effort, and distinguishes model requests from models confirmed by the
+CLI. A real task with each agent remains before the item is done.
 
 Item 1 is complete: the [recorded walkthrough](docs/specs/0013-local-mvp.md#development-walkthrough-evidence)
 covers edits-only, full-access, cancellation and parallel workspaces, with the
