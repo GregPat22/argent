@@ -1,4 +1,4 @@
-import { lstat, mkdir, realpath } from "node:fs/promises";
+import { lstat, mkdir, readFile, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import {
   DomainError,
@@ -23,6 +23,54 @@ async function text(
   signal: AbortSignal,
 ): Promise<string> {
   return (await git(cwd, args, 1 << 20, signal)).toString("utf8").trim();
+}
+
+/** The first line of a Git state file, or nothing when it is absent. */
+async function stateLine(path: string): Promise<string | undefined> {
+  const content = await readFile(path, "utf8").catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+      throw error;
+    },
+  );
+  return content?.split("\n", 1)[0];
+}
+
+/**
+ * Whether a rebase or bisect in any worktree of the repository started from
+ * the branch. Git lists such a worktree as detached, yet refuses to add
+ * another worktree on that branch.
+ */
+async function inProgressElsewhere(
+  repositoryPath: string,
+  ref: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const common = await text(
+    repositoryPath,
+    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    signal,
+  );
+  const linked = await readdir(join(common, "worktrees")).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT" || error.code === "ENOTDIR") return [];
+      throw error;
+    },
+  );
+  for (const admin of [
+    common,
+    ...linked.map((n) => join(common, "worktrees", n)),
+  ]) {
+    for (const state of ["rebase-merge", "rebase-apply"])
+      if ((await stateLine(join(admin, state, "head-name"))) === ref)
+        return true;
+    if (
+      (await stateLine(join(admin, "BISECT_START"))) ===
+      ref.slice("refs/heads/".length)
+    )
+      return true;
+  }
+  return false;
 }
 
 /**
@@ -111,6 +159,7 @@ export async function restoreLocalWorkspace(
     );
   } catch (error) {
     if (error instanceof UncertainExecutionError) throw error;
+    signal.throwIfAborted();
     throw refuse(
       `The branch ${local.branch} no longer exists. Restore refused; nothing was changed.`,
     );
@@ -119,14 +168,24 @@ export async function restoreLocalWorkspace(
     throw refuse(
       `The branch ${local.branch} moved since it was archived (it was ${tip.slice(0, 7)}, now ${current.slice(0, 7)}). Restore refused; nothing was changed.`,
     );
-  const listing = await text(
-    local.repositoryPath,
-    ["worktree", "list", "--porcelain", "-z"],
-    signal,
-  );
-  if (listing.split("\0").includes(`branch ${ref}`))
+  const listing = (
+    await text(
+      local.repositoryPath,
+      ["worktree", "list", "--porcelain", "-z"],
+      signal,
+    )
+  ).split("\0");
+  if (
+    listing.includes(`branch ${ref}`) ||
+    (await inProgressElsewhere(local.repositoryPath, ref, signal))
+  )
     throw refuse(
       `The branch ${local.branch} is checked out in another folder. Restore refused; nothing was changed.`,
+    );
+  // A registration Git kept for this folder makes Git refuse the add later.
+  if (listing.includes(`worktree ${local.worktreePath}`))
+    throw refuse(
+      "Git still has a worktree registered where this workspace would be restored. Restore refused; nothing was changed.",
     );
   const occupied = await lstat(local.worktreePath).then(
     () => true,
@@ -172,11 +231,8 @@ export async function restoreLocalWorkspace(
       deadline,
     );
     if (
-      (await text(
-        local.worktreePath,
-        ["symbolic-ref", "--short", "HEAD"],
-        deadline,
-      )) !== local.branch ||
+      (await text(local.worktreePath, ["symbolic-ref", "HEAD"], deadline)) !==
+        ref ||
       (await text(
         local.worktreePath,
         ["rev-parse", "--verify", "HEAD^{commit}"],

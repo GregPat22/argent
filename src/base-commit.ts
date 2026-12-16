@@ -176,8 +176,8 @@ export async function readAtBase<T>(
           throw unsafe();
       }
       if (
-        (await text(directory, ["symbolic-ref", "--short", "HEAD"])) !==
-        local.branch
+        (await text(directory, ["symbolic-ref", "HEAD"])) !==
+        `refs/heads/${local.branch}`
       )
         throw unsafe();
       const common = async (cwd: string) =>

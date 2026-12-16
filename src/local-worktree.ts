@@ -357,15 +357,16 @@ export class LocalWorktreeWorkspace implements WorkspaceAdapter {
       throw new DomainError(409, "Worktree is outside Argent's data directory");
     if (!existsSync(local.worktreePath))
       throw new DomainError(409, "Worktree folder is missing");
+    // Full names: --short would print heads/<branch> beside a same-named tag.
     const branch = await text(
       local.worktreePath,
-      ["symbolic-ref", "--short", "HEAD"],
+      ["symbolic-ref", "HEAD"],
       signal,
     );
-    if (branch !== local.branch)
+    if (branch !== `refs/heads/${local.branch}`)
       throw new DomainError(
         409,
-        `Worktree is on ${branch}, expected ${local.branch}`,
+        `Worktree is on ${branch.replace(/^refs\/heads\//, "")}, expected ${local.branch}`,
       );
     await rejectSubmodules(local.worktreePath, ["HEAD", local.baseSha], signal);
     return local.worktreePath;
@@ -390,13 +391,12 @@ export class LocalWorktreeWorkspace implements WorkspaceAdapter {
     );
     if (!GIT_OBJECT_ID.test(headSha))
       throw new DomainError(409, "Unexpected HEAD format");
-    const branch = await text(
-      directory,
-      ["symbolic-ref", "--short", "HEAD"],
-      signal,
-    );
-    if (branch !== local.branch)
+    if (
+      (await text(directory, ["symbolic-ref", "HEAD"], signal)) !==
+      `refs/heads/${local.branch}`
+    )
       throw new DomainError(409, "Worktree branch changed during execution");
+    const branch = local.branch;
     await rejectSubmodules(directory, [headSha, local.baseSha], signal);
     // Tracked changes against the base (committed or not), plus untracked files.
     const diff = await git(

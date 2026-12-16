@@ -1425,3 +1425,21 @@ test("uncertain readiness cleanup reports the probe before any task exists", asy
     /could not confirm the CLI readiness probe stopped.*Inspect local processes/,
   );
 });
+
+test("a tag named like the workspace branch does not stop a turn or its record", async (t) => {
+  const f = fixture(t);
+  const workspace = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const { worktreePath, branch } = workspace.local!;
+  // Anyone with access to the repository can add such a tag; Git then
+  // shortens the branch to heads/<branch>.
+  sh(f.repo, "tag", branch, "HEAD");
+  const adapter = new LocalWorktreeWorkspace(f.store, f.worktrees);
+  assert.equal(await adapter.prepare(workspace), worktreePath);
+  writeFileSync(join(worktreePath, "README.md"), "changed\n");
+  const run = f.store.createRun(workspace.id, "verify", "tag-key");
+  const evidence = await adapter.verify(worktreePath, run);
+  assert.equal(evidence.branch, branch);
+  // A different branch is still refused.
+  sh(worktreePath, "checkout", "-q", "-b", "elsewhere");
+  await assert.rejects(adapter.prepare(workspace), /Worktree is on elsewhere/);
+});

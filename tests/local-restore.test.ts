@@ -87,17 +87,22 @@ const restoreEvents = (f: ReturnType<typeof fixture>) => {
 test("restore brings back the worktree on its kept branch, and the entry can be archived and restored again", async (t) => {
   const f = fixture(t);
   const { w, worktreePath, branch, tip, run } = await archived(f);
-  // A kept branch that Git has since packed is still found.
+  // A kept branch that Git has since packed is still found, and a tag of
+  // the same name does not stand in for it.
   sh(f.repo, "pack-refs", "--all");
+  sh(f.repo, "tag", branch, "main");
   const restored = await restoreLocalWorkspace(f.store, f.worktrees, w.id);
   assert.equal(restored.archiveStatus, undefined);
   assert.equal(restored.restoreNeedsAttention, undefined);
   assert.equal(restored.state, "running");
   assert.equal(restored.local!.archivedTip, undefined);
   assert.equal(restored.local!.worktreePath, worktreePath);
-  assert.equal(sh(worktreePath, "symbolic-ref", "--short", "HEAD"), branch);
+  assert.equal(
+    sh(worktreePath, "symbolic-ref", "HEAD"),
+    `refs/heads/${branch}`,
+  );
   assert.equal(sh(worktreePath, "rev-parse", "HEAD"), tip);
-  assert.equal(sh(f.repo, "rev-parse", branch), tip);
+  assert.equal(sh(f.repo, "rev-parse", `refs/heads/${branch}`), tip);
   assert.equal(
     readFileSync(join(worktreePath, "README.md"), "utf8"),
     "work in progress\n",
@@ -217,6 +222,68 @@ test("restore refuses, changing nothing, when the branch, repository or folder n
       () => sh(f.repo, "worktree", "add", "--quiet", other, branch),
       () => sh(f.repo, "worktree", "remove", "--force", other),
       /checked out in another folder/,
+    ],
+    [
+      // Git lists the other worktree as detached, but refuses the branch.
+      "branch being rebased elsewhere",
+      () => {
+        sh(f.repo, "worktree", "add", "--quiet", other, branch);
+        // The rebase stops at its failing step and stays in progress.
+        assert.throws(() =>
+          sh(
+            other,
+            "-c",
+            "sequence.editor=:",
+            "rebase",
+            "-q",
+            "-i",
+            "--exec",
+            "false",
+            "HEAD~1",
+          ),
+        );
+        assert.equal(
+          sh(other, "worktree", "list", "--porcelain").includes(
+            `branch refs/heads/${branch}`,
+          ),
+          false,
+        );
+      },
+      () => {
+        sh(other, "rebase", "--abort");
+        sh(f.repo, "worktree", "remove", "--force", other);
+      },
+      /checked out in another folder/,
+    ],
+    [
+      "branch being bisected elsewhere",
+      () => {
+        sh(f.repo, "worktree", "add", "--quiet", other, branch);
+        sh(other, "bisect", "start");
+        sh(other, "checkout", "-q", "--detach", "HEAD");
+      },
+      () => {
+        sh(other, "bisect", "reset");
+        sh(f.repo, "worktree", "remove", "--force", other);
+      },
+      /checked out in another folder/,
+    ],
+    [
+      "registration left at the folder",
+      () => {
+        sh(
+          f.repo,
+          "worktree",
+          "add",
+          "--quiet",
+          "--detach",
+          worktreePath,
+          "main",
+        );
+        rmSync(worktreePath, { recursive: true });
+      },
+      () => sh(f.repo, "worktree", "prune"),
+      /still has a worktree registered/,
     ],
     [
       "occupied folder",
@@ -409,7 +476,7 @@ test("restore runs no repository hook, filter or fsmonitor while it fills the fi
   );
 });
 
-test("a restore interrupted before its worktree is registered needs attention and is never repeated", async (t) => {
+test("a restore whose Git step fails before the worktree is registered needs attention and is never repeated", async (t) => {
   const f = fixture(t);
   const { w, worktreePath, branch, tip } = await archived(f);
   // Git cannot create the worktree's administrative folder, after the
