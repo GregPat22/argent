@@ -74,18 +74,31 @@ export async function restoreLocalWorkspace(
     );
   }
   const ref = `refs/heads/${local.branch}`;
-  const symbolic = await git(
-    local.repositoryPath,
-    ["symbolic-ref", "-q", ref],
-    1 << 20,
-    signal,
-  )
-    .then(() => true)
-    .catch((error: unknown) => {
-      if (error instanceof UncertainExecutionError) throw error;
-      return false;
-    });
-  if (symbolic)
+  // One listing that succeeds whether or not the ref is symbolic, so a Git
+  // failure refuses instead of reading as "not symbolic".
+  let listed: string[];
+  try {
+    listed = (
+      await text(
+        local.repositoryPath,
+        ["for-each-ref", "--format=%(refname)%00%(symref)", ref],
+        signal,
+      )
+    )
+      .split("\n")
+      .filter((line) => line.startsWith(`${ref}\0`));
+  } catch (error) {
+    if (error instanceof UncertainExecutionError) throw error;
+    signal.throwIfAborted();
+    throw refuse(
+      `The branch ${local.branch} could not be read. Restore refused; nothing was changed.`,
+    );
+  }
+  if (!listed.length)
+    throw refuse(
+      `The branch ${local.branch} no longer exists. Restore refused; nothing was changed.`,
+    );
+  if (listed.length !== 1 || listed[0] !== `${ref}\0`)
     throw refuse(
       `The branch ${local.branch} is now a symbolic reference. Restore refused; nothing was changed.`,
     );

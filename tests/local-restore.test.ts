@@ -4,6 +4,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -84,6 +85,8 @@ const restoreEvents = (f: ReturnType<typeof fixture>) => {
 test("restore brings back the worktree on its kept branch, and the entry can be archived and restored again", async (t) => {
   const f = fixture(t);
   const { w, worktreePath, branch, tip, run } = await archived(f);
+  // A kept branch that Git has since packed is still found.
+  sh(f.repo, "pack-refs", "--all");
   const restored = await restoreLocalWorkspace(f.store, f.worktrees, w.id);
   assert.equal(restored.archiveStatus, undefined);
   assert.equal(restored.restoreNeedsAttention, undefined);
@@ -153,7 +156,8 @@ test("restore brings back the worktree on its kept branch, and the entry can be 
 
 test("restore refuses, changing nothing, when the branch, repository or folder no longer match the archive", async (t) => {
   const f = fixture(t);
-  const refusals: [string, () => void, () => void, RegExp][] = [];
+  const refusals: [string, () => void, () => void, RegExp, (() => void)?][] =
+    [];
   const { w, worktreePath, branch, tip } = await archived(f);
   const attempt = () => restoreLocalWorkspace(f.store, f.worktrees, w.id);
   const unchanged = () => {
@@ -164,18 +168,41 @@ test("restore refuses, changing nothing, when the branch, repository or folder n
     assert.deepEqual(restoreEvents(f), []);
   };
   const other = join(f.root, "other-checkout");
+  const main = sh(f.repo, "rev-parse", "main");
   refusals.push(
     [
-      "moved branch",
-      () =>
-        sh(
-          f.repo,
-          "update-ref",
-          `refs/heads/${branch}`,
-          sh(f.repo, "rev-parse", "main"),
-        ),
+      "replaced branch",
+      () => sh(f.repo, "update-ref", `refs/heads/${branch}`, main),
       () => sh(f.repo, "update-ref", `refs/heads/${branch}`, tip),
       /moved since it was archived/,
+      // The replacement survives, and so does the archived commit.
+      () => {
+        assert.equal(sh(f.repo, "rev-parse", branch), main);
+        assert.equal(sh(f.repo, "cat-file", "-t", tip), "commit");
+      },
+    ],
+    [
+      // Even when the reference it points to is at the recorded tip.
+      "symbolic branch",
+      () => {
+        sh(f.repo, "branch", "kept-copy", tip);
+        sh(
+          f.repo,
+          "symbolic-ref",
+          `refs/heads/${branch}`,
+          "refs/heads/kept-copy",
+        );
+      },
+      () => {
+        sh(f.repo, "update-ref", "--no-deref", `refs/heads/${branch}`, tip);
+        sh(f.repo, "branch", "-D", "kept-copy");
+      },
+      /is now a symbolic reference/,
+      () =>
+        assert.equal(
+          sh(f.repo, "symbolic-ref", `refs/heads/${branch}`),
+          "refs/heads/kept-copy",
+        ),
     ],
     [
       "deleted branch",
@@ -201,11 +228,18 @@ test("restore refuses, changing nothing, when the branch, repository or folder n
       () => renameSync(f.repo + "-moved", f.repo),
       /missing, moved or no longer a Git repository/,
     ],
+    [
+      "no longer a Git repository",
+      () => renameSync(join(f.repo, ".git"), join(f.root, "repo-git-aside")),
+      () => renameSync(join(f.root, "repo-git-aside"), join(f.repo, ".git")),
+      /missing, moved or no longer a Git repository/,
+    ],
   );
-  for (const [name, change, undo, message] of refusals) {
+  for (const [name, change, undo, message, survives] of refusals) {
     change();
     await assert.rejects(attempt(), message, name);
     unchanged();
+    survives?.();
     if (name !== "occupied folder")
       assert.equal(existsSync(worktreePath), false, name);
     undo();
@@ -277,4 +311,130 @@ test("an unconfirmed restore needs attention, keeps the entry stopped and is nev
   } finally {
     reopened.close();
   }
+});
+
+test("two restores requested at once restore the entry once", async (t) => {
+  const f = fixture(t);
+  // The store admits one restore intent per archive, whatever the timing of
+  // the checks before it.
+  const fenced = await archived(f);
+  f.store.beginRestore(fenced.w.id, fenced.tip);
+  assert.throws(
+    () => f.store.beginRestore(fenced.w.id, fenced.tip),
+    /Restore already requested/,
+  );
+  const { w, worktreePath, tip } = await archived(f);
+  const results = await Promise.allSettled([
+    restoreLocalWorkspace(f.store, f.worktrees, w.id),
+    restoreLocalWorkspace(f.store, f.worktrees, w.id),
+  ]);
+  const fulfilled = results.filter((r) => r.status === "fulfilled");
+  assert.equal(fulfilled.length, 1, JSON.stringify(results));
+  // The other request was refused before it changed anything; it never
+  // marks the restore that succeeded as needing attention.
+  const current = f.store.getWorkspace(w.id);
+  assert.equal(current.state, "running");
+  assert.equal(current.archiveStatus, undefined);
+  assert.equal(current.restoreNeedsAttention, undefined);
+  assert.deepEqual(restoreEvents(f), [
+    "0:needs_attention",
+    "0:needs_attention",
+    "0:restored",
+  ]);
+  assert.equal(sh(worktreePath, "rev-parse", "HEAD"), tip);
+  assert.equal(
+    sh(f.repo, "worktree", "list", "--porcelain")
+      .split("\n")
+      .filter((line) => line === `worktree ${worktreePath}`).length,
+    1,
+  );
+});
+
+test("restore runs no repository hook, filter or fsmonitor while it fills the files", async (t) => {
+  const f = fixture(t);
+  const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const { worktreePath } = w.local!;
+  // The kept branch itself asks for the filter on every file.
+  writeFileSync(join(worktreePath, ".gitattributes"), "* filter=hostile\n");
+  writeFileSync(join(worktreePath, "work.txt"), "raw content\n");
+  sh(worktreePath, "add", ".");
+  sh(worktreePath, "commit", "-qm", "filtered files");
+  const tip = sh(worktreePath, "rev-parse", "HEAD");
+  await archiveLocalWorkspace(f.store, f.worktrees, w.id, false);
+  const marker = join(f.root, "executed");
+  const command = join(f.root, "hostile-command");
+  writeFileSync(
+    command,
+    `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(marker)}, process.argv.slice(2).join(' ') + '\\n'); process.exit(1);\n`,
+    { mode: 0o755 },
+  );
+  const keys = [
+    "filter.hostile.clean",
+    "filter.hostile.smudge",
+    "filter.hostile.process",
+    "core.fsmonitor",
+  ];
+  const hooks = [
+    "post-checkout",
+    "post-index-change",
+    "reference-transaction",
+  ].map((hook) => join(f.repo, ".git", "hooks", hook));
+  // Hostile settings are present only while Argent works: the fixture's own
+  // Git calls are not hook-free.
+  for (const key of keys) sh(f.repo, "config", key, command);
+  sh(f.repo, "config", "filter.hostile.required", "true");
+  mkdirSync(join(f.repo, ".git", "hooks"), { recursive: true });
+  for (const hook of hooks)
+    writeFileSync(hook, `#!/bin/sh\n${command} "$0"\n`, { mode: 0o755 });
+  let restored;
+  try {
+    restored = await restoreLocalWorkspace(f.store, f.worktrees, w.id);
+  } finally {
+    for (const key of keys) sh(f.repo, "config", "--unset", key);
+    sh(f.repo, "config", "--unset", "filter.hostile.required");
+    for (const hook of hooks) rmSync(hook);
+  }
+  assert.equal(
+    existsSync(marker),
+    false,
+    existsSync(marker) ? readFileSync(marker, "utf8") : "",
+  );
+  assert.equal(restored.state, "running");
+  assert.equal(sh(worktreePath, "rev-parse", "HEAD"), tip);
+  assert.equal(
+    readFileSync(join(worktreePath, "work.txt"), "utf8"),
+    "raw content\n",
+  );
+});
+
+test("a restore interrupted before its worktree is registered needs attention and is never repeated", async (t) => {
+  const f = fixture(t);
+  const { w, worktreePath, branch, tip } = await archived(f);
+  // Git cannot create the worktree's administrative folder, after the
+  // restore intent and the empty folder exist.
+  const admin = join(f.repo, ".git", "worktrees");
+  rmSync(admin, { recursive: true, force: true });
+  writeFileSync(admin, "not a folder\n");
+  await assert.rejects(
+    restoreLocalWorkspace(f.store, f.worktrees, w.id),
+    /Restore outcome needs attention/,
+  );
+  rmSync(admin);
+  const reopened = new Store(f.database);
+  try {
+    const current = reopened.getWorkspace(w.id);
+    assert.equal(current.restoreNeedsAttention, true);
+    assert.equal(current.state, "stopped");
+    // Removing the cause does not let a request or a restart repeat it.
+    await assert.rejects(
+      restoreLocalWorkspace(reopened, f.worktrees, w.id),
+      /Restore already requested/,
+    );
+  } finally {
+    reopened.close();
+  }
+  assert.deepEqual(restoreEvents(f), ["0:needs_attention"]);
+  // The branch never moved, and only the empty folder Argent made remains.
+  assert.equal(sh(f.repo, "rev-parse", branch), tip);
+  assert.deepEqual(readdirSync(worktreePath), []);
 });
