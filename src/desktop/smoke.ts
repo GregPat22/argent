@@ -1094,6 +1094,17 @@ export async function runDesktopSmoke(
       "choose a five minute limit",
     );
     window.setSize(900, 620);
+    // The native resize can return before the renderer has moved the button.
+    await until(
+      () =>
+        js(`(() => {
+          if (innerWidth !== 900 || innerHeight !== 620) return false;
+          const button = document.querySelector('#chat-model');
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })()`),
+      "the compact model trigger is ready for a pointer click",
+    );
     await openChoices("chat");
     await choose("model", "claude-opus-5-5");
     await capture("compact-choices");
