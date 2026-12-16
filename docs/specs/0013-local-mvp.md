@@ -2265,8 +2265,9 @@ No account probe, sign-in or model request occurs on opening the picker.
 
 On 16 December 2026 against `cee390b`, a fixture Codex CLI received the high
 effort override. Reusing the request key with a different effort failed.
-A follow-up with automatic effort omitted the override. Real-account effort
-support still requires verification.
+A follow-up with automatic effort omitted the override. A signed-in run on
+the same day confirmed low and medium effort with a named model; see the
+[named-model evidence](#named-codex-model-evidence-16-december-2026).
 
 #### Development evidence, 12 December 2026
 
@@ -2294,7 +2295,35 @@ file, the same diff hash across its two turns and no test result.
   named Codex models a subscription can use.
 
 The live trials did not exercise Full access, cancellation or publication.
-A successful signed-in run with an explicit Codex model remains unverified.
+A successful signed-in run with an explicit Codex model remained unverified
+until the evidence below.
+
+#### Named Codex model evidence, 16 December 2026
+
+At `211d756`, a script drove the desktop bridge, local service and worker
+against a disposable copy of Argent at that commit with no remote. The
+signed-in Codex CLI 0.177.1 used ChatGPT sign-in. A new Codex workspace
+received two Edits only messages, each with `gpt-6-luna` chosen from the
+model list the CLI had cached for the account.
+
+- The first message requested low effort and asked for a Markdown note with
+  a given heading. The run completed. Argent recorded one added file and no
+  test result. The note was inspected independently in the worktree.
+- The follow-up requested medium effort and asked for the heading without
+  reading any file. Codex resumed the same thread, replied with the exact
+  heading and changed nothing. Argent recorded the same diff hash as after
+  the first turn.
+- The CLI's own session record for that thread, outside Argent, listed
+  `gpt-6-luna` with low effort for the first turn and medium for the second,
+  with `workspace-write` and no approval prompts. Argent does not read that
+  record. The JSONL stream again supplied no model identity, so Argent's
+  reported model stays unavailable.
+
+This confirms that a named model and an effort request reach a signed-in
+Codex CLI through Argent. It does not show which other models a
+subscription can use. Full access, cancellation and publication with Codex
+remain unexercised against a signed-in CLI. The milestone still requires a
+real task with each agent.
 
 ## Exit evidence for L1
 
