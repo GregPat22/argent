@@ -69,25 +69,32 @@ export async function git(
       "--null",
       "--name-only",
       "--get-regexp",
-      "^filter\\..*\\.(clean|smudge|process|required)$",
+      "^(filter\\..*\\.(clean|smudge|process|required)|hook\\..*\\.(command|event|enabled))$",
     ],
     options,
     { signal, allowedExitCodes: [0, 1] },
   );
-  const filters = configured.toString("utf8").split("\0").filter(Boolean);
+  const names = configured.toString("utf8").split("\0").filter(Boolean);
   // Keys may contain '=' in the subsection: -c key=value cannot represent
   // those keys. Separate environment fields preserve their exact identity.
   if (!Buffer.from(configured.toString("utf8")).equals(configured))
     throw new DomainError(
       409,
-      "Git filter configuration cannot be read safely",
+      "Git filter or hook configuration cannot be read safely",
     );
-  options.env.GIT_CONFIG_COUNT = String(filters.length);
-  filters.forEach((name, index) => {
+  const overrides = new Map<string, string>();
+  for (const name of names) {
+    if (name.startsWith("filter."))
+      overrides.set(name, name.endsWith(".required") ? "false" : "");
+    // Newer Git also runs hooks named in configuration, which
+    // core.hooksPath does not turn off. Disable each one by name.
+    else
+      overrides.set(`${name.slice(0, name.lastIndexOf("."))}.enabled`, "false");
+  }
+  options.env.GIT_CONFIG_COUNT = String(overrides.size);
+  [...overrides].forEach(([name, value], index) => {
     options.env[`GIT_CONFIG_KEY_${index}`] = name;
-    options.env[`GIT_CONFIG_VALUE_${index}`] = name.endsWith(".required")
-      ? "false"
-      : "";
+    options.env[`GIT_CONFIG_VALUE_${index}`] = value;
   });
   // Unlike diff.ignoreSubmodules, this option also overrides per-submodule
   // ignore=none. Evidence callers reject all gitlinks rather than omit them.

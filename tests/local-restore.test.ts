@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
-import { join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { archiveLocalWorkspace } from "../src/local-archive.js";
@@ -492,4 +492,96 @@ test("a workspace created before names existed is restored on its original branc
       .archiveStatus,
     "archived",
   );
+});
+
+/** A Git on this machine that runs hooks named in configuration, if any. */
+function configHookGit(root: string): string | undefined {
+  const candidates = [
+    ...(process.env.PATH ?? "").split(delimiter).filter(Boolean),
+    "/usr/bin",
+  ].map((directory) => join(directory, "git"));
+  for (const [index, executable] of candidates.entries()) {
+    if (!existsSync(executable)) continue;
+    const repo = join(root, `probe-${index}`);
+    const marker = join(root, `probe-${index}-ran`);
+    const run = (...args: string[]) =>
+      execFileSync(executable, args, {
+        cwd: repo,
+        env: {
+          PATH: "/usr/bin:/bin",
+          GIT_CONFIG_NOSYSTEM: "1",
+          GIT_CONFIG_GLOBAL: "/dev/null",
+        },
+        stdio: "ignore",
+      });
+    try {
+      mkdirSync(repo);
+      run("init", "--quiet");
+      run(
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "--quiet",
+        "--allow-empty",
+        "-m",
+        "probe",
+      );
+      run("config", "hook.probe.command", `touch '${marker}'`);
+      run("config", "hook.probe.event", "reference-transaction");
+      run("branch", "probe");
+    } catch {
+      continue;
+    }
+    if (existsSync(marker)) return executable;
+  }
+  return undefined;
+}
+
+test("trusted Git runs no hook named in repository configuration", async (t) => {
+  const f = fixture(t);
+  const executable = configHookGit(f.root);
+  if (!executable) {
+    t.skip("no Git on this machine runs hooks named in configuration");
+    return;
+  }
+  // Argent's Git and the fixture's both resolve this Git for the test.
+  const path = process.env.PATH;
+  process.env.PATH = `${dirname(executable)}${delimiter}${path ?? ""}`;
+  t.after(() => {
+    process.env.PATH = path;
+  });
+  const marker = join(f.root, "config-hook-ran");
+  const events = [
+    "reference-transaction",
+    "post-checkout",
+    "post-index-change",
+    "pre-commit",
+  ];
+  // Present only while Argent works: the fixture's own Git is not hook-free.
+  const hostile = (present: boolean) => {
+    for (const [index, event] of events.entries()) {
+      const name = `hook.Hostile.${index}`;
+      if (present) {
+        sh(f.repo, "config", `${name}.command`, `touch '${marker}'`);
+        sh(f.repo, "config", `${name}.event`, event);
+      } else sh(f.repo, "config", "--remove-section", name);
+    }
+  };
+  hostile(true);
+  const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  hostile(false);
+  const { worktreePath } = w.local!;
+  writeFileSync(join(worktreePath, "README.md"), "hooked\n");
+  sh(worktreePath, "commit", "-qam", "change");
+  hostile(true);
+  try {
+    await archiveLocalWorkspace(f.store, f.worktrees, w.id, false);
+    const restored = await restoreLocalWorkspace(f.store, f.worktrees, w.id);
+    assert.equal(restored.state, "running");
+  } finally {
+    hostile(false);
+  }
+  assert.equal(existsSync(marker), false);
 });
