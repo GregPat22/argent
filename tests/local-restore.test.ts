@@ -12,12 +12,14 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { archiveLocalWorkspace } from "../src/local-archive.js";
 import { restoreLocalWorkspace } from "../src/local-restore.js";
 import { createLocalWorkspace } from "../src/local-worktree.js";
+import { worktreeIdentity } from "../src/local-worktree-identity.js";
 import { Store } from "../src/store.js";
 
 function sh(cwd: string, ...args: string[]): string {
@@ -437,4 +439,57 @@ test("a restore interrupted before its worktree is registered needs attention an
   // The branch never moved, and only the empty folder Argent made remains.
   assert.equal(sh(f.repo, "rev-parse", branch), tip);
   assert.deepEqual(readdirSync(worktreePath), []);
+});
+
+test("a workspace created before names existed is restored on its original branch", async (t) => {
+  const f = fixture(t);
+  mkdirSync(f.worktrees, { recursive: true });
+  const root = realpathSync(f.worktrees);
+  const id = randomUUID();
+  const local = {
+    repositoryPath: f.repo,
+    branch: `argent/${id.slice(0, 8)}`,
+    baseSha: sh(f.repo, "rev-parse", "HEAD"),
+    worktreePath: join(root, id),
+  };
+  sh(
+    f.repo,
+    "worktree",
+    "add",
+    "--quiet",
+    "-b",
+    local.branch,
+    local.worktreePath,
+  );
+  f.store.createLocalWorkspace(
+    id,
+    local,
+    randomUUID(),
+    Date.now(),
+    await worktreeIdentity(root, id, local),
+  );
+  writeFileSync(join(local.worktreePath, "README.md"), "older work\n");
+  sh(local.worktreePath, "commit", "-qam", "older work");
+  const tip = sh(local.worktreePath, "rev-parse", "HEAD");
+  const archived = await archiveLocalWorkspace(f.store, f.worktrees, id, false);
+  assert.equal(archived.local!.archivedTip, tip);
+  const restored = await restoreLocalWorkspace(f.store, f.worktrees, id);
+  assert.equal(restored.state, "running");
+  assert.equal(restored.symbol, undefined);
+  assert.equal(restored.local!.branch, local.branch);
+  assert.equal(
+    sh(local.worktreePath, "symbolic-ref", "--short", "HEAD"),
+    local.branch,
+  );
+  assert.equal(sh(local.worktreePath, "rev-parse", "HEAD"), tip);
+  assert.equal(
+    readFileSync(join(local.worktreePath, "README.md"), "utf8"),
+    "older work\n",
+  );
+  // The recorded identity is the restored worktree's: archive accepts it.
+  assert.equal(
+    (await archiveLocalWorkspace(f.store, f.worktrees, id, false))
+      .archiveStatus,
+    "archived",
+  );
 });

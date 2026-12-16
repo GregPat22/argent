@@ -163,9 +163,11 @@ restart, checking the branch, tip, files, clean status, runs and the
 recorded history; each refusal above leaves the entry, records and folder
 untouched and the same entry restores once the cause is undone; an archive
 without a tip or still needing attention is not restored; an unconfirmed
-restore needs attention, blocks turns and is never repeated. The tip check
-and moving the archive records were each disabled once and the tests
-failed. Renderer tests restore from the right-click menu and show the
+restore needs attention, blocks turns and is never repeated. A workspace
+created before names existed restores on its original branch, and a restored
+workspace commits through Argent with the identity Restore recorded. The tip
+check and moving the archive records were each disabled once and the tests
+failed, and so did these two when Restore kept the old identity. Renderer tests restore from the right-click menu and show the
 reason for a restore needing attention. The desktop workspace walkthrough
 archives and then restores a workspace through real right-clicks and checks
 its worktree, branch and tip on disk.
