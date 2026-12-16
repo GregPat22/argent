@@ -101,9 +101,11 @@ the executable, set `ARGENT_CODEX_PATH` to its absolute path before launching
 `npm run desktop`. A running service keeps its original environment. Finish
 active work before stopping and restarting that service.
 
-Choose Codex when creating a local workspace. Start with **Codex default**.
-Suggestions and typed model names are requests. A rejected request fails the
-turn. **Edits only** disables shell tools, which can limit file discovery.
+Open the picker with Cmd+/ and choose Codex when creating a local workspace.
+Leave the model on **Default** and effort on **Auto** to use the CLI settings.
+To request a specific model, choose from the list. The CLI decides which
+models you can use. A rejected request fails the turn.
+**Edits only** disables shell tools, which can limit file discovery.
 Review the [permission limits](specs/0013-local-mvp.md#l16-codex-and-model-choice)
 before allowing commands.
 
@@ -112,8 +114,9 @@ before allowing commands.
 For the desktop service integration in development, local `POST /workspaces`
 accepts `agent` alongside `source: "local"` and `path`. Use `"codex"` or
 `"claude-code"` (default). `POST /runs` takes the workspace's agent and accepts
-`options.model` plus Claude-only `options.effort`. Omit the model for the CLI
-default. Send either `options` or the legacy `claudeOptions` field, never both.
+`options.model` and `options.effort` for both agents. Omit either field to
+use the corresponding CLI default. Send either `options` or the legacy
+`claudeOptions` field, never both.
 
 The desktop's local service has configuration review and approval endpoints,
 used by the desktop's Commands dialog; see the

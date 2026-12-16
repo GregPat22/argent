@@ -140,13 +140,14 @@ test("Codex keeps its own thread, stdin, permissions, model and independent evid
   assert.throws(
     () =>
       store.createRun(id, "hi", "effort", undefined, undefined, "edits", {
-        effort: "high",
+        effort: "ultra",
       }),
     /effort/,
   );
   const input = "literal $(exit 9) task";
   const run = store.createRun(id, input, "key", undefined, undefined, "full", {
     model: "gpt-test",
+    effort: "high",
   });
   assert.equal(store.events(run.id)[0]!.data.agent, "codex");
   assert.equal(await worker.tick(), true);
@@ -162,6 +163,10 @@ test("Codex keeps its own thread, stdin, permissions, model and independent evid
     "CLAUDE_CONFIG_DIR",
   ])
     assert.ok(!first.env.includes(name));
+  assert.deepEqual(first.args.slice(-5, -3), [
+    "-c",
+    'model_reasoning_effort="high"',
+  ]);
   assert.deepEqual(first.args.slice(-3), ["--model", "gpt-test", "-"]);
   assert.ok(first.args.includes("danger-full-access"));
   assert.ok(first.args.includes('forced_login_method="chatgpt"'));
@@ -177,10 +182,20 @@ test("Codex keeps its own thread, stdin, permissions, model and independent evid
   );
   const again = f.open();
   assert.equal(again.store.getWorkspace(id).agent, "codex");
+  assert.equal(again.store.getRun(run.id).effort, "high");
+  assert.throws(
+    () =>
+      again.store.createRun(id, input, "key", undefined, undefined, "full", {
+        model: "gpt-test",
+        effort: "low",
+      }),
+    /different payload/,
+  );
   assert.equal(again.store.getRun(run.id).model, "gpt-test");
   assert.equal(
     again.store.createRun(id, input, "key", undefined, undefined, "full", {
       model: "gpt-test",
+      effort: "high",
     }).id,
     run.id,
   );
@@ -194,6 +209,7 @@ test("Codex keeps its own thread, stdin, permissions, model and independent evid
   assert.equal(again.store.getRun(next.id).status, "completed");
   const { args } = f.read();
   assert.ok(!args.includes("--model"));
+  assert.ok(!args.some((arg) => arg.startsWith("model_reasoning_effort=")));
   for (const option of [
     "shell_tool",
     "unified_exec",
@@ -345,6 +361,7 @@ test(
       const submit = (id: string) =>
         request<RunView>("createRun", id, "write", 15000, "first", "edits", {
           model: "gpt-test",
+          effort: "high",
         });
       await assert.rejects(submit(other.id), /Claude Code CLI not found/);
       f.mode("out");
@@ -363,6 +380,7 @@ test(
       assert.equal(current.status, "completed");
       assert.equal(current.agent, "codex");
       assert.equal(current.model, "gpt-test");
+      assert.equal(current.effort, "high");
       f.mode("out");
       assert.equal((await submit(workspace.id)).id, accepted.id);
       assert.equal(

@@ -10,6 +10,8 @@ evidence needed to finish each milestone.
   in development, with CLI requirements, permission limits and signed-in trials.
 - [Claude Code chat controls](specs/0013-local-mvp.md#claude-code-chat-controls) —
   requested model and effort, CLI defaults and the limits of fixture validation.
+- [Dashboard and model choice](specs/0015-desktop-restyle.md#dashboard-and-model-choice-acceptance-in-development) —
+  one keyboard-accessible model and effort control for both agents, in development.
 - [Review by exception](specs/0020-cockpit.md#real-work-trial-5-december-2026) — workspace
   attention, diff-line drafts, desktop notifications and [trial defect verification](specs/0020-cockpit.md#trial-defect-verification).
 - [Development reference](local-development.md) — local API, packaging,

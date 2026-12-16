@@ -197,9 +197,15 @@ choice. Codex and its model picker then followed checked links (revised
 [acceptance criteria](specs/0013-local-mvp.md#claude-code-chat-controls).
 The source build at `485bec8` (3 December 2026) includes these controls and
 the cockpit interactions. Desktop and adapter fixtures exercise the request path.
-The composer interaction refinement in development keeps HTML select controls
-for keyboard and accessibility behavior and styles their menus in the renderer.
-See the [interaction criteria](specs/0015-desktop-restyle.md#composer-and-rail-interaction-acceptance-in-development).
+The [composer refinement](specs/0015-desktop-restyle.md#dashboard-and-model-choice-acceptance-in-development)
+of 16 December 2026 is in development. Use a single picker with native radio
+groups for workspace agent, model and effort. Keep the workspace agent fixed
+after creation. Replace manual model entry in the desktop with suggestions
+from recent local CLI catalogs and documented choices when unavailable.
+Only the CLI determines access. Allow Codex to receive a single-agent effort
+request through its own configuration flag. Preserve the existing permission
+mode, deadline, retry identity and separate record of observed model metadata.
+
 The [real-work trial](specs/0020-cockpit.md#real-work-trial-5-december-2026) ran on 5 December 2026.
 
 ### Review by exception built alongside the first release — 29 November 2026

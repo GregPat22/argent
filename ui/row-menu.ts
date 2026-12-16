@@ -9,9 +9,21 @@ import { state } from "./state.js";
 type Entry = { target: string; label: string; symbol?: string } | "separator";
 
 const ENTRIES: Entry[] = [
-  { target: "workspace-rename", label: "Rename workspace…" },
-  { target: "workspace-archive", label: "Archive workspace…" },
-  { target: "workspace-restore", label: "Restore workspace" },
+  {
+    target: "workspace-rename",
+    symbol: "square-pen",
+    label: "Rename workspace…",
+  },
+  {
+    target: "workspace-archive",
+    symbol: "archive",
+    label: "Archive workspace…",
+  },
+  {
+    target: "workspace-restore",
+    symbol: "archive-restore",
+    label: "Restore workspace",
+  },
   "separator",
   { target: "copy-path", label: "Copy worktree path", symbol: "copy" },
   {

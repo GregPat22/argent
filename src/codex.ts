@@ -53,6 +53,7 @@ function argumentsFor(run: Run, thread: string | null) {
     ...(run.permissionMode === "edits"
       ? ["--disable", "shell_tool", "--disable", "unified_exec"]
       : []),
+    ...(run.effort ? ["-c", `model_reasoning_effort="${run.effort}"`] : []),
     ...(run.model ? ["--model", run.model] : []),
     ...(thread ? ["resume", thread] : []),
     "-",

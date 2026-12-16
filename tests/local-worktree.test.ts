@@ -689,7 +689,7 @@ test("follow-up runs resume the conversation; full access is explicit", async (t
   assert.throws(() => retry({ model: "--version" }), /model name/);
   assert.throws(
     () => retry({ effort: "automatic" }),
-    /Unknown Claude Code effort/,
+    /Unknown reasoning effort/,
   );
   await f.worker.tick();
   assert.equal(f.store.getRun(second.id).status, "completed");

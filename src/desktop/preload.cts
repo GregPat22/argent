@@ -15,6 +15,7 @@ const bridge: DesktopBridge = {
   onAttention: (listener) => {
     ipcRenderer.on("argent:attention", (_event, id: string) => listener(id));
   },
+  modelCatalog: () => invoke("modelCatalog", []),
   status: () => invoke("status", []),
   startService: () => invoke("startService", []),
   stopService: () => invoke("stopService", []),

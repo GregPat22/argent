@@ -9,6 +9,7 @@ import {
   protocol,
   session,
 } from "electron";
+import { readModelCatalog } from "./model-catalog.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,21 +121,47 @@ else {
       if (/^[a-z0-9-]+\.woff2$/.test(name))
         allowed.set(`/fonts/${name}`, "font/woff2");
     }
+    // Ask the OS for local product icons. No remote assets or user-provided paths.
+    async function installedIcon(scheme: string, names: string[]) {
+      const info = await app
+        .getApplicationInfoForProtocol(scheme + "://")
+        .catch(() => null);
+      if (
+        !info ||
+        info.icon.isEmpty() ||
+        !names.some(
+          (name) => info.path === join("/Applications", name + ".app"),
+        )
+      )
+        return null;
+      return new Uint8Array(info.icon.toPNG());
+    }
+    const [claudeIcon, codexIcon] = await Promise.all([
+      installedIcon("claude", ["Claude"]),
+      installedIcon("codex", ["Codex", "ChatGPT"]),
+    ]);
+    const productIcons = new Map<string, Uint8Array>();
+    if (claudeIcon) productIcons.set("/claude.png", claudeIcon);
+    if (codexIcon) productIcons.set("/codex.png", codexIcon);
     const csp =
       "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'";
     protocol.handle("argent", (request) => {
       const url = new URL(request.url);
-      const type = allowed.get(url.pathname);
+      const product = productIcons.get(url.pathname);
+      const type = product ? "image/png" : allowed.get(url.pathname);
       if (url.host !== "app" || !type || request.method !== "GET" || url.search)
         return new Response("Not found", { status: 404 });
       try {
-        return new Response(readFileSync(join(assets, url.pathname.slice(1))), {
-          headers: {
-            "Content-Type": type,
-            "Content-Security-Policy": csp,
-            "X-Content-Type-Options": "nosniff",
+        return new Response(
+          product ?? readFileSync(join(assets, url.pathname.slice(1))),
+          {
+            headers: {
+              "Content-Type": type,
+              "Content-Security-Policy": csp,
+              "X-Content-Type-Options": "nosniff",
+            },
           },
-        });
+        );
       } catch {
         return new Response("Packaged resource unavailable", { status: 404 });
       }
@@ -185,6 +212,19 @@ else {
           )
         ) {
           return { ok: false, error: "Untrusted desktop caller" };
+        }
+        if (method === "modelCatalog" && Array.isArray(args) && !args.length) {
+          const catalog =
+            process.env.ARGENT_DESKTOP_SMOKE === "1"
+              ? await readModelCatalog(app.getPath("userData"))
+              : await readModelCatalog(
+                  app.getPath("home"),
+                  process.env.CLAUDE_CONFIG_DIR,
+                );
+
+          if (claudeIcon) catalog["claude-code"].icon = "./claude.png";
+          if (codexIcon) catalog.codex.icon = "./codex.png";
+          return { ok: true, value: catalog };
         }
         // A summary read that overlaps one of this window's own commit,
         // publication or archive requests says nothing yet about its outcome.

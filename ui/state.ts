@@ -1,5 +1,6 @@
 // Renderer state. The local service stays authoritative; this only mirrors what
 // it returned, plus per-window preferences and the one uncertain submission.
+import type { ModelCatalog } from "../src/desktop/model-catalog.js";
 import type { Head } from "./cards.js";
 import type {
   ArtifactView,
@@ -61,6 +62,7 @@ export const state = {
   permission: new Map<string, PermissionMode>(),
   confirmedFull: new Set<string>(),
   welcomeAgent: "claude-code" as LocalAgent,
+  catalog: undefined as ModelCatalog | undefined,
   choices: new Map<string, RunOptions>(),
   limits: new Map<string, number>(),
   syncedAt: 0,
