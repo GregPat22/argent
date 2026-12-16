@@ -57,19 +57,21 @@ async function inProgressElsewhere(
       throw error;
     },
   );
+  // Git reads these files without their trailing newline and with or
+  // without the refs/heads/ prefix; so does this check.
+  const branch = ref.slice("refs/heads/".length);
+  const names = (line: string | undefined) =>
+    line?.replace(/^refs\/heads\//, "") === branch;
   for (const admin of [
     common,
-    ...linked.map((n) => join(common, "worktrees", n)),
-  ]) {
-    for (const state of ["rebase-merge", "rebase-apply"])
-      if ((await stateLine(join(admin, state, "head-name"))) === ref)
-        return true;
-    if (
-      (await stateLine(join(admin, "BISECT_START"))) ===
-      ref.slice("refs/heads/".length)
-    )
-      return true;
-  }
+    ...linked.map((name) => join(common, "worktrees", name)),
+  ])
+    for (const state of [
+      join("rebase-merge", "head-name"),
+      join("rebase-apply", "head-name"),
+      "BISECT_START",
+    ])
+      if (names(await stateLine(join(admin, state)))) return true;
   return false;
 }
 

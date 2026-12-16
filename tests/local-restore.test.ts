@@ -268,6 +268,23 @@ test("restore refuses, changing nothing, when the branch, repository or folder n
       },
       /checked out in another folder/,
     ],
+    ...(
+      [
+        ["rebase-merge/head-name", branch],
+        ["BISECT_START", `refs/heads/${branch}`],
+      ] as const
+    ).map(([file, content]): [string, () => void, () => void, RegExp] => [
+      // Forms Git never writes but still honours.
+      `hand-written ${file} naming ${content}`,
+      () => {
+        sh(f.repo, "worktree", "add", "--quiet", "--detach", other, tip);
+        const admin = sh(other, "rev-parse", "--absolute-git-dir");
+        mkdirSync(join(admin, "rebase-merge"), { recursive: true });
+        writeFileSync(join(admin, file), `${content}\n`);
+      },
+      () => sh(f.repo, "worktree", "remove", "--force", other),
+      /checked out in another folder/,
+    ]),
     [
       "registration left at the folder",
       () => {
@@ -651,4 +668,18 @@ test("trusted Git runs no hook named in repository configuration", async (t) => 
     hostile(false);
   }
   assert.equal(existsSync(marker), false);
+});
+
+test("a request closed before the intent changes nothing and is reported as interrupted", async (t) => {
+  const f = fixture(t);
+  const { w, worktreePath } = await archived(f);
+  await assert.rejects(
+    restoreLocalWorkspace(f.store, f.worktrees, w.id, AbortSignal.abort()),
+    (error: Error) => error.name === "AbortError",
+  );
+  const current = f.store.getWorkspace(w.id);
+  assert.equal(current.archiveStatus, "archived");
+  assert.equal(current.restoreNeedsAttention, undefined);
+  assert.deepEqual(restoreEvents(f), []);
+  assert.equal(existsSync(worktreePath), false);
 });

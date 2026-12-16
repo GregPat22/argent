@@ -183,8 +183,8 @@ repositories. A contributor reviewed it first and found three defects. A
 second reviewer, who had not written those fixes, ran the tests under both
 Homebrew Git 2.42 and Apple Git 2.54 and found five more defects, one race
 and two overstatements in this record. The defects are fixed in the same
-change, each with a test; the race and what the tests do not show are
-listed as limits. The table is the state after both reviews.
+change; the tests each fix has, and the one it lacks, are named below. The
+race and what the tests do not show are listed as limits. The table is the state after both reviews.
 
 | Requirement                                                                                  | How Restore meets it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -231,16 +231,21 @@ Defects found by the second reviewer and fixed:
 5. **A branch being rebased or bisected in another worktree passed the
    checks,** because Git lists that worktree as detached. Git then refused
    the add after the intent, leaving Restore needing attention for good.
-   Restore now reads each worktree's rebase and bisect state first.
+   Restore now reads each worktree's rebase and bisect state first, as Git
+   reads it: with or without the `refs/heads/` prefix. Tests start a real
+   rebase and bisect in another worktree and write both forms by hand.
 6. **A tag with the branch's name made every restore need attention.** Git
    then shortens the branch to `heads/<branch>`, and the comparison after
    creation failed. The same comparison in turn preparation, the run
    record and base reads refused every turn on that workspace. All four now
-   compare the full ref name, and a test adds such a tag.
+   compare the full ref name. Tests add such a tag for Restore, turn
+   preparation and the run record; the base reads have no such test.
 7. **A registration Git kept for the restore folder** was found only by
    Git, after the intent. It now refuses before any change.
 8. **A disconnect while the branch tip was read was reported as a missing
-   branch.** It is now reported as the interruption it is.
+   branch.** It is now reported as the interruption it is. A test closes the
+   request before Restore starts and sees an interruption with nothing
+   changed; no test closes it during that particular read.
 
 Two further notes from the second review are recorded as limits below:
 the intent test is a Git failure rather than a killed process, and Git's
@@ -262,6 +267,11 @@ Limits that remain:
   it. When that remote branch is at the recorded tip the checks after
   creation pass, so the content is the same but the branch is a new one with
   an upstream.
+- Restore's rebase and bisect check reads every worktree's state, where Git
+  reads it only for a detached worktree. It can refuse where Git would not;
+  the message then still says the branch is checked out in another folder.
+- The Git wrapper reads the hook and filter names, then starts Git. A
+  configuration change between the two is not covered.
 - No test kills the service or reaches the deadline in the middle of a Git
   command after the intent. The tests make a Git step fail and make the
   final record fail; both leave the intent, which is never repeated.
