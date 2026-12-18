@@ -71,6 +71,20 @@ Record the reason and evidence here when a choice is resolved.
 
 ## Engineering decisions
 
+### Desktop navigation and activity (in development) — 18 December 2026
+
+The [cockpit revision](specs/0020-cockpit.md#desktop-interaction-revision-in-development)
+keeps the end-of-turn record and removes the Next recommendation. The number
+of files changed against the base cannot tell a reviewer what is staged.
+Keep the commit action in the workspace menu and leave recovery with the
+affected record. Show the latest agent comment beside a folded activity log.
+The plan and worktrees share a map with distinct sources. Expanding Changed
+files there requests the same reading as expanding Changes in the column.
+
+[Settings → Archived](specs/0021-local-workspace-lifecycle.md#archive-navigation-revision-in-development)
+replaces the sidebar fold. The archive, restore, consent and local execution
+contracts remain unchanged.
+
 ### Removing a workspace is Archive, then Restore — 12 December 2026
 
 Accepted by the maintainers. It revises the removal part of the

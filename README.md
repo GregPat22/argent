@@ -77,7 +77,12 @@ to what enforces them. Local execution provides no prevention control. See the [
 
 ## Where it is going
 
-**In development.** [Codex and model choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) will let you
+**In development.** The [desktop interaction revision](docs/specs/0020-cockpit.md#desktop-interaction-revision-in-development)
+puts the latest agent comment above an expandable log. **Roadmap → Explore
+project map** shows the written plan and local worktrees. **Settings → Archived**
+holds saved conversations and the option to restore a worktree.
+
+[Codex and model choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) will let you
 choose Claude Code or Codex for each new workspace and request a model and effort
 for each message. The CLI decides which models your sign-in can use.
 

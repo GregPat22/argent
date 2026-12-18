@@ -447,6 +447,15 @@ branch side comes from the existing changes reading, never from a new read of
 the worktree. Nothing in the file is executed, sent to an agent or used to
 decide anything.
 
+The [desktop interaction revision](docs/specs/0020-cockpit.md#desktop-interaction-revision-in-development)
+in development keeps the activity log and project map in the renderer.
+The map groups existing workspace records by repository path and starting
+commit. Its Changed files disclosure shares the card and dock request
+lifecycle. The renderer reuses line counts per immutable file reading.
+During a same-workspace refresh a previous file list is labelled and
+disabled. A switch, archive or disconnect invalidates the preview.
+No additional service operation or agent call is required.
+
 The existing `/service/stop` response explicitly closes its keep-alive socket so
 an interrupted desktop service can finish draining and release ownership. It
 preserves the existing worker-shutdown `needs_attention` state and does not replay

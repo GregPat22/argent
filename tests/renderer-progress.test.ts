@@ -1,25 +1,22 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { RunEvent, RunView, Workspace } from "../src/domain.js";
+import type { RunEvent, RunView } from "../src/domain.js";
 import type { LocalCheckView } from "../src/local-checks.js";
 import type { PublicationStatus } from "../src/publication-record.js";
 import { lineText } from "../ui/cards.js";
 import {
   checkLine,
   elapsed,
-  nextStep,
   publicationLine,
   recordLine,
   runLine,
   toolCounts,
-  type NextInput,
 } from "../ui/progress.js";
 
-// Spec 0020, "Progress lines" and "The next step": every row, from Argent's
+// Spec 0020, "Progress lines": every row, from Argent's
 // records only.
 
 const A = "abc1234" + "0".repeat(33);
-const D = "def5678" + "0".repeat(33);
 const BASE = "9f3c2e1" + "0".repeat(33);
 const AGENT_TEXT: readonly [string, string, string, string] = [
   "all tests pass",
@@ -57,21 +54,6 @@ const log = (kind: string, request?: string, text = AGENT_TEXT[0]) =>
     text,
     ...(request ? { request } : {}),
   });
-
-const workspace = (more: Partial<Workspace> = {}): Workspace => ({
-  id: "one",
-  provider: "local-worktree",
-  repository: "/repo",
-  state: "running",
-  createdAt: 1,
-  local: {
-    repositoryPath: "/repo",
-    worktreePath: "/worktrees/one",
-    branch: "argent/one",
-    baseSha: BASE,
-  },
-  ...more,
-});
 
 function check(
   status: LocalCheckView["status"],
@@ -366,145 +348,7 @@ test("the record, check and publication lines name commits, never words", () => 
   );
 });
 
-test("the next step is the first matching row of the spec's table", () => {
-  const done = run("completed");
-  const base: NextInput = {
-    workspace: workspace(),
-    runs: [done],
-    turn: { headSha: A, files: 3 },
-    head: A,
-    check: null,
-    receipt: null,
-    approved: true,
-  };
-  const next = (more: Partial<NextInput> = {}) => {
-    const step = nextStep({ ...base, ...more });
-    return step && { text: lineText(step.parts), action: step.action };
-  };
-
-  assert.deepEqual(next({ runs: [run("needs_attention")] }), {
-    text: "Check what happened before continuing",
-    action: "reconcile",
-  });
-  assert.deepEqual(next({ check: check("needs_attention") }), {
-    text: "Check what happened before continuing",
-    action: "checks",
-  });
-  assert.deepEqual(
-    next({ workspace: workspace({ commitNeedsAttention: true }) }),
-    {
-      text: "Inspect the commit outcome",
-      action: null,
-    },
-  );
-  assert.deepEqual(next({ receipt: receipt({ status: "needs_attention" }) }), {
-    text: "Inspect the publication outcome",
-    action: "publication",
-  });
-  assert.deepEqual(
-    next({ workspace: workspace({ archiveStatus: "needs_attention" }) }),
-    {
-      text: "Inspect the archive outcome",
-      action: null,
-    },
-  );
-  for (const status of ["queued", "running", "cancelling"] as const) {
-    assert.equal(next({ runs: [run(status), done] }), null, status);
-    assert.equal(next({ check: check(status) }), null, status);
-  }
-  for (const status of ["failed", "cancelled"] as const)
-    assert.deepEqual(next({ runs: [run(status)] }), {
-      text: "Send a follow-up or a new task",
-      action: null,
-    });
-  assert.deepEqual(next({ turn: { headSha: BASE, files: 2 }, head: BASE }), {
-    text: "Commit the changes to check them",
-    action: "commit",
-  });
-  assert.deepEqual(next({ approved: false }), {
-    text: "Approve the commands in Commands",
-    action: "commands",
-  });
-  assert.deepEqual(next(), {
-    text: "Review abc1234 for checks",
-    action: "review",
-  });
-  assert.deepEqual(
-    next({ check: check("completed", "passed", "current", D) }),
-    {
-      text: "Review abc1234 for checks",
-      action: "review",
-    },
-  );
-  assert.deepEqual(next({ check: check("completed", "failed") }), {
-    text: "Read the failed phase in Checks, then send a follow-up",
-    action: "checks",
-  });
-  assert.deepEqual(
-    next({ check: check("completed", "passed", "stale", D), head: A }),
-    { text: "Review abc1234 for checks", action: "review" },
-  );
-  assert.deepEqual(next({ check: check("completed", "passed") }), {
-    text: "Open a draft pull request for abc1234",
-    action: "review",
-  });
-  assert.deepEqual(
-    next({
-      check: check("completed", "passed", "current", D),
-      head: D,
-      receipt: receipt(),
-    }),
-    {
-      text: "The draft shows abc1234; the workspace is at def5678",
-      action: "publication",
-    },
-  );
-  assert.deepEqual(
-    next({ check: check("completed", "passed"), receipt: receipt() }),
-    {
-      text: "Review the draft on GitHub; merging is yours",
-      action: "publication",
-    },
-  );
-});
-
-test("the next step says nothing it cannot know", () => {
-  const base: NextInput = {
-    workspace: workspace(),
-    runs: [run("completed")],
-    turn: { headSha: A, files: 3 },
-    head: A,
-    check: null,
-    receipt: null,
-    approved: undefined,
-  };
-  // Unknown approval skips that row rather than guessing.
-  assert.equal(lineText(nextStep(base)!.parts), "Review abc1234 for checks");
-  // Unread check or receipt, or no head: no line.
-  assert.equal(nextStep({ ...base, check: undefined }), null);
-  assert.equal(nextStep({ ...base, receipt: undefined }), null);
-  assert.equal(nextStep({ ...base, head: null }), null);
-  // No real turn, or an archived workspace: no line.
-  assert.equal(nextStep({ ...base, runs: [] }), null);
-  assert.equal(
-    nextStep({ ...base, runs: [run("completed", { simulation: true })] }),
-    null,
-  );
-  assert.equal(
-    nextStep({ ...base, workspace: workspace({ archiveStatus: "archived" }) }),
-    null,
-  );
-  // A turn with no changed files at the base is not asked to commit.
-  assert.equal(
-    lineText(
-      nextStep({ ...base, turn: { headSha: BASE, files: 0 }, head: BASE })!
-        .parts,
-    ),
-    "Review 9f3c2e1 for checks",
-  );
-});
-
-test("no progress line or next step contains the agent's words", () => {
+test("no progress line contains the agent's words", () => {
   const events = [
     event("run.started", 0),
     ...AGENT_TEXT.map((text) => log("assistant", undefined, text)),
@@ -522,17 +366,6 @@ test("no progress line or next step contains the agent's words", () => {
     lineText(recordLine(A, 2).parts),
     lineText(checkLine(check("completed", "passed"), "verified", 0).parts),
     lineText(publicationLine(receipt()).parts),
-    lineText(
-      nextStep({
-        workspace: workspace(),
-        runs: [run("completed", { task: AGENT_TEXT.join(" ") })],
-        turn: { headSha: A, files: 1 },
-        head: A,
-        check: null,
-        receipt: null,
-        approved: true,
-      })!.parts,
-    ),
   ];
   for (const text of texts)
     for (const words of AGENT_TEXT)

@@ -62,10 +62,8 @@ export function renderCommit() {
 }
 /** Shows a hidden character as an escape, as the review does. */
 const lineText = (line: string) => argumentText(line).slice(1, -1);
-let returnFocus = "workspace-menu-button";
-export function openCommit(from: "workspace-menu-button" | "next-step-action") {
+function openCommit() {
   if (!commitEligible() || dialog().open) return;
-  returnFocus = from;
   clear();
   workspaceId = state.selectedWorkspace;
   for (const id of ["commit-author", "commit-email", "commit-message"])
@@ -76,15 +74,11 @@ export function openCommit(from: "workspace-menu-button" | "next-step-action") {
   renderCommit();
 }
 export function wireCommit() {
-  byId("workspace-commit").addEventListener("click", () =>
-    openCommit("workspace-menu-button"),
-  );
+  byId("workspace-commit").addEventListener("click", () => openCommit());
   byId("commit-close").addEventListener("click", () => dialog().close());
   dialog().addEventListener("close", () => {
     clear();
-    byId(
-      byId(returnFocus).hidden ? "workspace-menu-button" : returnFocus,
-    ).focus();
+    byId("workspace-menu-button").focus();
   });
   for (const id of ["commit-author", "commit-email", "commit-message"])
     field(id).addEventListener("input", () => {

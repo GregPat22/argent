@@ -11,6 +11,51 @@ defects it found are listed there for a dedicated fix. The layout extends [spec 
 The execution, consent, evidence and accessibility requirements in specs 0013
 and 0015 continue to apply unless explicitly amended below.
 
+## Desktop interaction revision (in development)
+
+Acceptance for the conversation and cards supersedes the earlier presentation
+rules below. The underlying review and execution boundaries stay in force.
+
+- A busy local turn shows the latest agent comment and a compact account of
+  reported activity. Keep errors visible and the chronological log expandable,
+  including earlier pages. Preserve the final reply and independent records.
+  Remove the Next recommendation and its background command approval lookup.
+- Show a card's answer as soon as it arrives, even under the pointer. Avoid
+  building folded content or redoing diff counts on each poll. Label any
+  previous reading during refresh and keep the existing read triggers.
+- Show the chosen plan as an expandable tree. Keep queue criteria and
+  dependencies readable. Distinguish the base plan from branch edits, and
+  recorded workspace branches from roadmap items. Allow keyboard navigation
+  to a workspace or a changed file without guessing Git ancestry, scanning
+  other worktrees or treating a written status as verification.
+- Test long histories, delayed reads under the pointer, unavailable data,
+  hostile text and a box checked only on the branch. Review at both window
+  sizes with reduced motion and a local fixture before release.
+
+The map groups loaded worktrees of the selected repository by recorded
+base. It does not enumerate every Git ref or claim a merge relationship.
+Changed files covers the selected workspace only. Opening that disclosure
+is an explicit Changes request. Selecting a file reuses its reading in the
+dock. The plan follows document order, with the first unchecked item at
+the base highlighted even when a branch edit checks it off. Work queues
+label the first two unchecked rows “first open” and “second open” so their
+position stays distinct from a written status such as “Next”. A row can
+expose its status, dependencies and completion criteria under the same
+display limits as its title.
+
+**Fixture coverage, 18 December 2026.** The development walkthrough against
+baseline `8bb3e3c` uses temporary Git worktrees and a fake CLI. It exercises
+a folded log of 24 requests, two branches, nested tasks, the staged file list
+and archive and restore through Settings. Renderer fixtures exercise a branch
+edit to a checkbox and a delayed Changes response after a workspace switch.
+In three paired renderer fixture runs, a one-file Changes response with
+the pointer resting over the column took a median 2,004 ms at `8bb3e3c`
+and 3 ms in development from resolving the request to finding the file in
+the fake DOM. This isolates the removed delay. It excludes Git inspection,
+layout and paint. The regression test requires the file after the response
+settles without advancing a timer or moving the pointer. A signed-in agent
+session and a packaged performance comparison remain outside this evidence.
+
 ## Product decision
 
 Argent already records what is true about each workspace: the commit an agent
@@ -162,7 +207,8 @@ gap after the buttons so that neither covers the other.
   overlay whose opacity alone animates.
 - **Nothing reorders under the pointer.** Content that would change the height
   of a card above the pointer waits until the pointer leaves the column or
-  2 s have passed.
+  2 s have passed. This delay and the outgoing glance transition are removed
+  in the [interaction revision](#desktop-interaction-revision-in-development).
 - **Expanding** changes the layout once, without animating height. The
   revealed content fades and rises 4 px in 180 ms, and the cards below glide to
   their new place by transform from their measured old position.
@@ -420,6 +466,8 @@ exists today. Every count and time comes from Argent's records.
   happened after it.
 
 ### The next step
+
+Historical design, superseded by the [interaction revision](#desktop-interaction-revision-in-development).
 
 After the latest turn, one line says what to do next, chosen by the first
 matching row below. It is computed from records only, never from the agent's

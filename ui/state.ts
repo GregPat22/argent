@@ -71,44 +71,11 @@ export const state = {
    * workspace without one shows no reason line until it is read.
    */
   summaries: new Map<string, WorkspaceSummary>(),
-  /**
-   * Whether each workspace's base commands are approved, from the last
-   * configuration reading: the one taken when a turn ends, or the Commands
-   * dialog's own. Absent while unknown or when there is no configuration.
-   */
-  approvals: new Map<string, boolean>(),
   /** Commit receipts observed by this window, retained across workspace switches. */
   commits: new Map<string, Head>(),
   /** The sidebar is collapsed to its rail: a display preference. */
   rail: false,
 };
-
-/**
- * Configuration readings that set `state.approvals`, the next step's and the
- * Commands dialog's, can finish out of order. Each takes a ticket when it
- * starts, and the newest-started reading for a workspace wins: an approval
- * is always followed by a fresh reading, so an older reply never undoes it.
- */
-let approvalTickets = 0;
-const approvalWritten = new Map<string, number>();
-export function approvalTicket(): number {
-  return ++approvalTickets;
-}
-/**
- * Records a configuration reading taken with `ticket`: approved or not, or
- * undefined for no configuration. False when a newer reading already wrote.
- */
-export function setApproval(
-  id: string,
-  ticket: number,
-  approved: boolean | undefined,
-): boolean {
-  if (ticket < (approvalWritten.get(id) ?? 0)) return false;
-  approvalWritten.set(id, ticket);
-  if (approved === undefined) state.approvals.delete(id);
-  else state.approvals.set(id, approved);
-  return true;
-}
 
 export function currentWorkspace(): Workspace | undefined {
   return state.workspaces.find(

@@ -15,7 +15,7 @@ import { currentWorkspace, state } from "./state.js";
 
 /*
  * Changes are read only on request (spec 0013): when the docked panel opens
- * or the Changes card is expanded, then, while either stays open, when
+ * or Changes expands in a card or the project map, then while open when
  * another workspace is selected, after reconnecting and once when an agent
  * turn ends. Nothing reads while an agent turn runs, and a folded card or a
  * closed panel never reads. The panel and the card show the same reading.
@@ -44,6 +44,18 @@ const fileName = (path: string) => displayText(JSON.stringify(path));
 
 function lineCounts(counted: { added: number; removed: number }): string {
   return `+${counted.added} −${counted.removed}`;
+}
+
+// Service readings are immutable. Reuse the bounded line comparison across
+// the glance, file list, dock and polls. Old readings can be collected.
+const stats = new WeakMap<WorkspaceChange, ReturnType<typeof diffStats>>();
+function counts(file: WorkspaceChange) {
+  let value = stats.get(file);
+  if (!value) {
+    value = diffStats(file.binary ? "" : file.diff);
+    stats.set(file, value);
+  }
+  return value;
 }
 
 /** One changed file, drawn the same way in the panel and in the card. */
@@ -76,7 +88,7 @@ export function changeFileButton(
     ),
     h("span", {
       class: "file-counts",
-      text: file.binary ? "binary" : lineCounts(diffStats(file.diff)),
+      text: file.binary ? "binary" : lineCounts(counts(file)),
     }),
   );
 }
@@ -100,7 +112,15 @@ export function changesView(workspaceId: string): ChangesView {
     refused: refusals.get(workspaceId) ?? null,
     pending: inView && pending,
     waiting: inView && !!need && turns() === "working",
-    files: inView && result?.workspaceId === workspaceId ? result.files : null,
+    files:
+      inView && result?.workspaceId === workspaceId
+        ? result.files
+        : inView &&
+            pending &&
+            latest?.changes.workspaceId === workspaceId &&
+            latest.changes.baseSha === currentWorkspace()?.local?.baseSha
+          ? latest.changes.files
+          : null,
   };
 }
 
@@ -260,7 +280,7 @@ function showReading(changes: WorkspaceChanges, scroll?: number): void {
   byId("changes-files").replaceChildren();
   const total = { added: 0, removed: 0 };
   for (const file of changes.files) {
-    const counted = diffStats(file.binary ? "" : file.diff);
+    const counted = counts(file);
     total.added += counted.added;
     total.removed += counted.removed;
   }
@@ -333,7 +353,7 @@ async function readChanges(auto = false): Promise<void> {
     latest = { changes, at: requestedAt };
     const total = { added: 0, removed: 0 };
     for (const file of changes.files) {
-      const counted = diffStats(file.binary ? "" : file.diff);
+      const counted = counts(file);
       total.added += counted.added;
       total.removed += counted.removed;
     }
@@ -415,6 +435,12 @@ function setOpen(value: boolean): void {
  */
 export function renderChanges(): void {
   const workspace = currentWorkspace();
+  if (
+    !state.connected ||
+    workspace?.archiveStatus ||
+    latest?.changes.workspaceId !== state.selectedWorkspace
+  )
+    latest = null;
   show("workspace-changes", !!workspace);
   enable("workspace-changes", !!workspace && !workspace.archiveStatus);
   if (open && (!workspace || workspace.archiveStatus)) {
@@ -439,6 +465,7 @@ export function renderChanges(): void {
     wantKey = key;
     seenTurns = now;
     if (!key) {
+      clear();
       need = "";
       return;
     }
@@ -501,7 +528,10 @@ export function openChangesAt(path: string): void {
   byId("changes-diff").focus();
 }
 export function retryChanges(): void {
-  if (wanted() && !pending) request("fresh");
+  if (wanted() && !pending) {
+    request("fresh");
+    actions.render();
+  }
 }
 function closeChanges(focus = true): void {
   setOpen(false);
