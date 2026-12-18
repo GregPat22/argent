@@ -25,15 +25,15 @@ export async function headRef(
   signal?: AbortSignal,
 ): Promise<string> {
   const read = async (follow: boolean) =>
-    new TextDecoder("utf-8", { fatal: true })
-      .decode(
-        await git(
-          cwd,
-          ["symbolic-ref", ...(follow ? [] : ["--no-recurse"]), "HEAD"],
-          16384,
-          signal,
-        ),
+    (
+      await git(
+        cwd,
+        ["symbolic-ref", ...(follow ? [] : ["--no-recurse"]), "HEAD"],
+        16384,
+        signal,
       )
+    )
+      .toString("utf8")
       .trim();
   const direct = await read(false);
   const resolved = await read(true);

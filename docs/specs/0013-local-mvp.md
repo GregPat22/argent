@@ -107,10 +107,11 @@ What Argent guarantees in local mode:
    reads, named or unnamed, which newer Git runs regardless of
    `core.hooksPath`; a configuration change between reading those names and
    starting Git is not covered. The GitHub publisher's Git commands pass only
-   the first two settings: in the worktree they only read and pack objects,
-   which runs no hook, and they push from a private scratch folder with
-   `--no-verify`. (The agent's own commands are the agent's and the
-   developer's responsibility.)
+   the first two settings: in the worktree they only locate the object
+   store, and reading, packing and the push run from a private scratch
+   repository with no configuration file of its own, the push with
+   `--no-verify` to a URL, which updates no local ref. (The agent's own
+   commands are the agent's and the developer's responsibility.)
 4. **Minimal agent environment.** The agent receives an allowlisted set of
    variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TERM`,
    `TMPDIR`). Provider API-key and token variables are not passed, so a missing

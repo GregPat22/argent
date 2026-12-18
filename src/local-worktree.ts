@@ -369,7 +369,7 @@ export class LocalWorktreeWorkspace implements WorkspaceAdapter {
     if (branch !== `refs/heads/${local.branch}`)
       throw new DomainError(
         409,
-        `Worktree is on ${branch.replace(/^refs\/heads\//, "")}, expected ${local.branch}`,
+        `Worktree is on ${branch.replaceAll("refs/heads/", "")}, expected ${local.branch}`,
       );
     await rejectSubmodules(local.worktreePath, ["HEAD", local.baseSha], signal);
     return local.worktreePath;
