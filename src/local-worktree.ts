@@ -113,8 +113,9 @@ export async function inspectRepository(path: unknown): Promise<{
 /**
  * The local branch the repository is on, recorded only when it is a direct
  * `refs/heads/` ref whose tip is the base commit. A detached HEAD, a symbolic
- * branch ref or a tip that moved since HEAD was read records nothing, and a
- * later Restore or Delete then has no base evidence to rely on.
+ * branch ref, a ref Git cannot list or a tip that moved since HEAD was read
+ * records nothing, and a later Restore or Delete then has no base evidence
+ * to rely on.
  */
 async function baseRefAt(
   repositoryPath: string,
@@ -129,13 +130,18 @@ async function baseRefAt(
     ]);
     if (!isBaseRef(ref)) return undefined;
     await git(repositoryPath, ["check-ref-format", ref]);
-    const symbolic = await git(repositoryPath, ["symbolic-ref", "-q", ref])
-      .then(() => true)
-      .catch((error: unknown) => {
-        if (error instanceof UncertainExecutionError) throw error;
-        return false;
-      });
-    if (symbolic) return undefined;
+    // One listing that succeeds whether or not the ref is symbolic: a Git
+    // failure records nothing instead of reading as "not symbolic".
+    const listed = (
+      await text(repositoryPath, [
+        "for-each-ref",
+        "--format=%(refname)%00%(symref)",
+        ref,
+      ])
+    )
+      .split("\n")
+      .filter((line) => line.startsWith(`${ref}\0`));
+    if (listed.length !== 1 || listed[0] !== `${ref}\0`) return undefined;
     const tip = await text(repositoryPath, [
       "rev-parse",
       "--verify",
@@ -360,7 +366,7 @@ export class LocalWorktreeWorkspace implements WorkspaceAdapter {
     // Full names: --short would print heads/<branch> beside a same-named tag.
     const branch = await text(
       local.worktreePath,
-      ["symbolic-ref", "HEAD"],
+      ["symbolic-ref", "--no-recurse", "HEAD"],
       signal,
     );
     if (branch !== `refs/heads/${local.branch}`)
@@ -392,8 +398,11 @@ export class LocalWorktreeWorkspace implements WorkspaceAdapter {
     if (!GIT_OBJECT_ID.test(headSha))
       throw new DomainError(409, "Unexpected HEAD format");
     if (
-      (await text(directory, ["symbolic-ref", "HEAD"], signal)) !==
-      `refs/heads/${local.branch}`
+      (await text(
+        directory,
+        ["symbolic-ref", "--no-recurse", "HEAD"],
+        signal,
+      )) !== `refs/heads/${local.branch}`
     )
       throw new DomainError(409, "Worktree branch changed during execution");
     const branch = local.branch;

@@ -1439,6 +1439,14 @@ test("a tag named like the workspace branch does not stop a turn or its record",
   const run = f.store.createRun(workspace.id, "verify", "tag-key");
   const evidence = await adapter.verify(worktreePath, run);
   assert.equal(evidence.branch, branch);
+  // A symbolic branch pointing at it is not the branch itself.
+  sh(f.repo, "symbolic-ref", "refs/heads/alias", `refs/heads/${branch}`);
+  sh(worktreePath, "symbolic-ref", "HEAD", "refs/heads/alias");
+  await assert.rejects(adapter.prepare(workspace), /Worktree is on alias/);
+  await assert.rejects(
+    adapter.verify(worktreePath, run),
+    /branch changed during execution/,
+  );
   // A different branch is still refused.
   sh(worktreePath, "checkout", "-q", "-b", "elsewhere");
   await assert.rejects(adapter.prepare(workspace), /Worktree is on elsewhere/);

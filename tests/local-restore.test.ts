@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -9,6 +10,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,6 +19,7 @@ import { delimiter, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
 import { archiveLocalWorkspace } from "../src/local-archive.js";
+import { git as trustedGit } from "../src/git.js";
 import { restoreLocalWorkspace } from "../src/local-restore.js";
 import { createLocalWorkspace } from "../src/local-worktree.js";
 import { worktreeIdentity } from "../src/local-worktree-identity.js";
@@ -281,10 +284,49 @@ test("restore refuses, changing nothing, when the branch, repository or folder n
         const admin = sh(other, "rev-parse", "--absolute-git-dir");
         mkdirSync(join(admin, "rebase-merge"), { recursive: true });
         writeFileSync(join(admin, file), `${content}\n`);
+        // Git counts a bisect only while its log exists.
+        if (file === "BISECT_START")
+          writeFileSync(join(admin, "BISECT_LOG"), "git bisect start\n");
       },
       () => sh(f.repo, "worktree", "remove", "--force", other),
       /checked out in another folder/,
     ]),
+    ...(
+      [
+        ["a pipe", (path: string) => execFileSync("mkfifo", [path])],
+        [
+          "a link to an endless file",
+          (path: string) => symlinkSync("/dev/zero", path),
+        ],
+        ["a folder", (path: string) => mkdirSync(path)],
+      ] as const
+    ).map(([kind, make]): [string, () => void, () => void, RegExp] => [
+      // An agent can write the shared Git folder: Restore must neither
+      // wait on nor read without bound what it finds there.
+      `${kind} in place of Git's rebase state`,
+      () => {
+        mkdirSync(join(f.repo, ".git", "rebase-merge"));
+        make(join(f.repo, ".git", "rebase-merge", "head-name"));
+      },
+      () => rmSync(join(f.repo, ".git", "rebase-merge"), { recursive: true }),
+      /rebase or bisect state in this repository could not be read/,
+    ]),
+    [
+      "a file where Git keeps its worktree folders",
+      () => writeFileSync(join(f.repo, ".git", "worktrees"), "not a folder\n"),
+      () => rmSync(join(f.repo, ".git", "worktrees")),
+      /rebase or bisect state in this repository could not be read/,
+    ],
+    [
+      // Such a record still names the branch; the reason given is the record.
+      "registration on the branch left at the folder",
+      () => {
+        sh(f.repo, "worktree", "add", "--quiet", worktreePath, branch);
+        rmSync(worktreePath, { recursive: true });
+      },
+      () => sh(f.repo, "worktree", "prune"),
+      /still has a worktree registered/,
+    ],
     [
       "registration left at the folder",
       () => {
@@ -499,13 +541,13 @@ test("a restore whose Git step fails before the worktree is registered needs att
   // Git cannot create the worktree's administrative folder, after the
   // restore intent and the empty folder exist.
   const admin = join(f.repo, ".git", "worktrees");
-  rmSync(admin, { recursive: true, force: true });
-  writeFileSync(admin, "not a folder\n");
+  mkdirSync(admin, { recursive: true });
+  chmodSync(admin, 0o500);
   await assert.rejects(
     restoreLocalWorkspace(f.store, f.worktrees, w.id),
     /Restore outcome needs attention/,
   );
-  rmSync(admin);
+  chmodSync(admin, 0o700);
   const reopened = new Store(f.database);
   try {
     const current = reopened.getWorkspace(w.id);
@@ -645,6 +687,14 @@ test("trusted Git runs no hook named in repository configuration", async (t) => 
   ];
   // Present only while Argent works: the fixture's own Git is not hook-free.
   const hostile = (present: boolean) => {
+    // An unnamed hook (hook.command, hook.event) and named ones.
+    if (present) {
+      sh(f.repo, "config", "hook.command", `touch '${marker}'`);
+      sh(f.repo, "config", "hook.event", "reference-transaction");
+    } else {
+      sh(f.repo, "config", "--unset", "hook.command");
+      sh(f.repo, "config", "--unset", "hook.event");
+    }
     for (const [index, event] of events.entries()) {
       const name = `hook.Hostile.${index}`;
       if (present) {
@@ -682,4 +732,53 @@ test("a request closed before the intent changes nothing and is reported as inte
   assert.equal(current.restoreNeedsAttention, undefined);
   assert.deepEqual(restoreEvents(f), []);
   assert.equal(existsSync(worktreePath), false);
+});
+
+test("a bisect file that Git ignores does not block Restore", async (t) => {
+  const f = fixture(t);
+  const { w, branch, tip } = await archived(f);
+  // Without its log, Git does not count the bisect, and neither does Restore.
+  writeFileSync(join(f.repo, ".git", "BISECT_START"), `${branch}\n`);
+  const restored = await restoreLocalWorkspace(f.store, f.worktrees, w.id);
+  assert.equal(restored.state, "running");
+  assert.equal(sh(f.repo, "rev-parse", `refs/heads/${branch}`), tip);
+});
+
+test("trusted Git reads hook configuration where the command does, not only where it starts", async (t) => {
+  const f = fixture(t);
+  const executable = configHookGit(f.root);
+  if (!executable) {
+    t.skip("no Git on this machine runs hooks named in configuration");
+    return;
+  }
+  const path = process.env.PATH;
+  process.env.PATH = `${dirname(executable)}${delimiter}${path ?? ""}`;
+  t.after(() => {
+    process.env.PATH = path;
+  });
+  // A hook only in the main worktree's own configuration, reached from a
+  // linked worktree through --git-dir, as Argent's commit does.
+  const linked = join(f.root, "linked");
+  sh(f.repo, "worktree", "add", "--quiet", "--detach", linked);
+  sh(f.repo, "config", "extensions.worktreeConfig", "true");
+  const marker = join(f.root, "worktree-hook-ran");
+  sh(f.repo, "config", "--worktree", "hook.local.command", `touch '${marker}'`);
+  sh(
+    f.repo,
+    "config",
+    "--worktree",
+    "hook.local.event",
+    "reference-transaction",
+  );
+  try {
+    await trustedGit(linked, [
+      `--git-dir=${join(f.repo, ".git")}`,
+      "update-ref",
+      "refs/heads/probe",
+      "HEAD",
+    ]);
+  } finally {
+    sh(f.repo, "config", "--worktree", "--remove-section", "hook.local");
+  }
+  assert.equal(existsSync(marker), false);
 });

@@ -176,7 +176,7 @@ export async function readAtBase<T>(
           throw unsafe();
       }
       if (
-        (await text(directory, ["symbolic-ref", "HEAD"])) !==
+        (await text(directory, ["symbolic-ref", "--no-recurse", "HEAD"])) !==
         `refs/heads/${local.branch}`
       )
         throw unsafe();

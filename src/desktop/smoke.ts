@@ -2266,11 +2266,11 @@ export async function runDesktopSmoke(
     committedTip,
   );
   assert.equal(
-    execFileSync("git", ["symbolic-ref", "--short", "HEAD"], {
+    execFileSync("git", ["symbolic-ref", "HEAD"], {
       cwd: parallel.local!.worktreePath,
       encoding: "utf8",
     }).trim(),
-    parallel.local!.branch,
+    `refs/heads/${parallel.local!.branch}`,
   );
   console.log(
     `[ARGENT_SMOKE]${JSON.stringify({
