@@ -88,7 +88,7 @@ export function enable(id: string, enabled: boolean): void {
 
 const SVG = "http://www.w3.org/2000/svg";
 
-/** Creates an SVG element with attributes. Used only for hallmark punches. */
+/** Creates an SVG element with attributes. Used for hallmark punches and branch connectors. */
 export function svg(
   tag: string,
   attrs: Record<string, string | number> = {},

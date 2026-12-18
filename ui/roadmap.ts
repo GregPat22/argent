@@ -26,6 +26,13 @@ export interface RoadmapItem {
   /** The text with white space collapsed: what matches across versions. */
   key: string;
   checked: boolean;
+  /** Literal fields from a recognised work queue, never inferred dependencies. */
+  queue?: {
+    number: string;
+    status: string;
+    dependencies: string;
+    criteria: string;
+  };
   level: 1 | 2;
   /** The heading it falls under, as an index of `headings`, or -1. */
   heading: number;
@@ -219,6 +226,12 @@ export function parseRoadmap(text: string): ParsedRoadmap {
         queue.push({
           text: cut(written),
           key: collapse(written),
+          queue: {
+            number: cut(cells[0]!),
+            status: cut(status),
+            dependencies: cut(cells[3]!),
+            criteria: cut(cells[4]!),
+          },
           checked: /^done(?:$| \([^)]*\)$)/iu.test(status),
           level: 1,
           heading: headings.length - 1,
@@ -630,7 +643,11 @@ export function roadmapView(input: RoadmapInput): RoadmapView {
       parts:
         now < 0
           ? [...lead, `All ${plural(shown.length, "item")} checked`]
-          : [...lead, "Now · ", { written: plain(shown[now]!.text) }],
+          : [
+              ...lead,
+              shown[now]!.queue ? "First open · " : "Now · ",
+              { written: plain(shown[now]!.text) },
+            ],
       tone: "silver",
       track,
     },

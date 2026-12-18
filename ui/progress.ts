@@ -1,6 +1,4 @@
-// Progress lines and the next step (spec 0020, "The conversation"). Each
-// phase of a turn is one line, and one line after the latest turn says what
-// to do next. Every count, time and commit comes from Argent's records:
+// Progress lines (spec 0020). Every count, time and commit comes from
 // run events, the worktree record, the check reading, the publication
 // receipt and the workspace flags. Nothing here reads what the agent wrote.
 // No DOM.
@@ -8,7 +6,7 @@ import type {
   LocalCheckView,
   PublicationStatus,
 } from "../src/desktop/contracts.js";
-import type { RunEvent, RunView, Workspace } from "../src/domain.js";
+import type { RunEvent, RunView } from "../src/domain.js";
 import {
   draftNumber,
   failedPhase,
@@ -252,100 +250,4 @@ export function publicationLine(receipt: PublicationStatus): Line {
     ],
     tone: "silver",
   };
-}
-
-/** What the next step asks for: the action is one the window already has. */
-export type NextAction =
-  | "commit"
-  | "reconcile"
-  | "checks"
-  | "publication"
-  | "commands"
-  | "review"
-  | null;
-
-export interface NextStep {
-  parts: Part[];
-  action: NextAction;
-}
-
-export interface NextInput {
-  workspace: Workspace;
-  /** Newest first, as the window holds them. */
-  runs: readonly RunView[];
-  /** The newest completed turn's worktree record, if this window has it. */
-  turn: { headSha: string; files: number } | null;
-  /** The latest head (spec 0020, "Words used here"). */
-  head: string | null;
-  /** Undefined until the first reading in this window. */
-  check: LocalCheckView | null | undefined;
-  receipt: PublicationStatus | null | undefined;
-  /** Whether the base commit's commands are approved; undefined if unread. */
-  approved: boolean | undefined;
-}
-
-/**
- * The next step after the latest turn: the first matching row of the spec's
- * table, or null when the progress line already shows the work or nothing
- * is known yet. It names commits only, never the agent's words.
- */
-export function nextStep(input: NextInput): NextStep | null {
-  const { workspace, runs, check, receipt } = input;
-  const latest = runs.find((run) => !run.simulation);
-  if (!latest || workspace.archiveStatus === "archived") return null;
-  const next = (action: NextAction, ...parts: Part[]): NextStep => ({
-    parts,
-    action,
-  });
-  if (runs.some((run) => run.status === "needs_attention"))
-    return next("reconcile", "Check what happened before continuing");
-  if (check?.status === "needs_attention")
-    return next("checks", "Check what happened before continuing");
-  if (workspace.commitNeedsAttention)
-    return next(null, "Inspect the commit outcome");
-  if (receipt?.status === "needs_attention")
-    return next("publication", "Inspect the publication outcome");
-  if (workspace.archiveStatus === "needs_attention")
-    return next(null, "Inspect the archive outcome");
-  if (
-    runs.some((run) => isWorking(run.status)) ||
-    (check && isWorking(check.status))
-  )
-    return null;
-  if (latest.status === "failed" || latest.status === "cancelled")
-    return next(null, "Send a follow-up or a new task");
-  const head = input.head;
-  if (
-    input.turn &&
-    input.turn.files > 0 &&
-    input.turn.headSha === workspace.local?.baseSha &&
-    head === input.turn.headSha
-  )
-    return next("commit", "Commit the changes to check them");
-  if (input.approved === false)
-    return next("commands", "Approve the commands in Commands");
-  if (check === undefined || receipt === undefined || !head) return null;
-  if (check === null || (check.headSha !== head && check.freshness !== "stale"))
-    return next("review", "Review ", { commit: head }, " for checks");
-  const passed = check.result?.outcome === "passed";
-  if (check.freshness === "current" && !passed)
-    return next(
-      "checks",
-      "Read the failed phase in Checks, then send a follow-up",
-    );
-  if (check.freshness !== "current")
-    return next("review", "Review ", { commit: head }, " for checks");
-  if (!receipt)
-    return next("review", "Open a draft pull request for ", {
-      commit: check.headSha,
-    });
-  if (receipt.headSha !== head)
-    return next(
-      "publication",
-      "The draft shows ",
-      { commit: receipt.headSha },
-      "; the workspace is at ",
-      { commit: head },
-    );
-  return next("publication", "Review the draft on GitHub; merging is yours");
 }

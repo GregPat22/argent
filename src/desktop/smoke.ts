@@ -346,7 +346,6 @@ export async function runDesktopSmoke(
       true,
       "the roadmap's markup stays literal text",
     );
-    // A body update waits a moment while the pointer is over the window.
     await until(
       async () =>
         /As written in ROADMAP\.md at [0-9a-f]{7}, not checked by Argent/.test(
@@ -1802,14 +1801,8 @@ export async function runDesktopSmoke(
     ),
     /^Argent recorded [0-9a-f]{7} · 1 file · not tested$/,
   );
-  await until(
-    () =>
-      js(
-        `!document.querySelector('#next-step').hidden && document.querySelector('#next-step-text').textContent === 'Commit the changes to check them' && !document.querySelector('#next-step-action').hidden`,
-      ),
-    "the next step asks for a commit",
-  );
-  await js("document.querySelector('#next-step-action').click()");
+  assert.equal(await js("document.querySelector('#next-step')"), null);
+  await js("document.querySelector('#workspace-commit').click()");
   assert.equal(await js("document.querySelector('#commit-dialog').open"), true);
   await js("document.querySelector('#commit-close').click()");
   await capture("local-session");
@@ -1835,6 +1828,19 @@ export async function runDesktopSmoke(
       ),
     "working light over the drawn engraving",
   );
+  await until(
+    () =>
+      js(
+        `document.querySelector('.is-working .live-activity')?.textContent === 'Read requested · 24 tool calls'`,
+      ),
+    "typed activity updates in place",
+  );
+  assert.ok(
+    await js(
+      `document.querySelector('.is-working .live-quote').textContent.includes('workspace menu') && !document.querySelector('.is-working details').open && document.querySelectorAll('.is-working .step-tool').length === 24`,
+    ),
+  );
+  await capture("live-commentary");
   // A runner may report reduced motion itself; state the preference under test.
   const debug = window.webContents.debugger;
   debug.attach("1.3");
@@ -2133,6 +2139,51 @@ export async function runDesktopSmoke(
     "Reviewed from the desktop.\n",
   );
   execFileSync("git", ["add", "--", "staged.txt"], { cwd: parallelPath });
+  await js("document.querySelector('#card-roadmap-head').click()");
+  await until(
+    () =>
+      js(
+        `Array.from(document.querySelectorAll('#card-roadmap-body button')).some(b=>b.textContent==='Follow ROADMAP.md')`,
+      ),
+    "base roadmap available",
+  );
+  await js(
+    `Array.from(document.querySelectorAll('#card-roadmap-body button')).find(b=>b.textContent==='Follow ROADMAP.md').click()`,
+  );
+  await until(
+    () => js(`!!document.querySelector('#card-roadmap-body .plan-children')`),
+    "nested roadmap",
+  );
+  await js(
+    `document.querySelector('.map-launch').click(); document.querySelector('#map-changes summary').click()`,
+  );
+  await until(
+    () =>
+      js(
+        `document.querySelector('#map-files').textContent.includes('staged.txt')`,
+      ),
+    "the map shares the Changes reading",
+  );
+  assert.equal(
+    await js(`document.querySelectorAll('#map-branches .map-branch').length`),
+    2,
+  );
+  for (const [width, height] of [
+    [900, 620],
+    [1380, 900],
+  ] as const) {
+    window.setSize(width, height);
+    await delay(200);
+    assert.ok(
+      await js(
+        `['#project-map','.map-worktrees','.map-plan'].every(s=>{const el=document.querySelector(s);return el.clientWidth>0 && el.scrollWidth<=el.clientWidth})`,
+      ),
+    );
+    await capture("project-map-" + width);
+  }
+  await js(
+    `document.querySelector('#map-close').click(); document.querySelector('#card-roadmap-head').click()`,
+  );
   await js(`document.querySelector('#workspace-menu-button').click(); document.querySelector('#workspace-commit').click();
     document.querySelector('#commit-author').value='Fixture';
     document.querySelector('#commit-email').value='fixture@example.invalid';
@@ -2201,16 +2252,17 @@ export async function runDesktopSmoke(
       ),
     "clean worktree archived",
   );
-  // The archived entry leaves the main list for the repository's Archived
-  // fold, which opens because the archived workspace is still in view.
+  await js(
+    "document.querySelector('#settings-open').click(); document.querySelector('#settings-archived summary').click()",
+  );
   await until(
     () =>
       js(
-        `(() => { const fold = document.querySelector('#workspace-list details.archived-fold'); return !!fold && fold.open && !!fold.querySelector('[data-workspace-id="${parallel.id}"]') && !document.querySelector('#workspace-list .repo-group > .repo-rows [data-workspace-id="${parallel.id}"]'); })()`,
+        `document.querySelector('#settings-archived').open && !!document.querySelector('#archived-list [data-workspace-id="${parallel.id}"]') && !document.querySelector('#workspace-list [data-workspace-id="${parallel.id}"]')`,
       ),
-    "archived workspace folded",
+    "archived workspace in Settings",
   );
-  await capture("archived-fold");
+  await capture("archived-settings");
   assert.ok(
     await js(`(() => {
       const status = document.querySelector('#composer-status');
@@ -2236,8 +2288,8 @@ export async function runDesktopSmoke(
     ),
     true,
   );
-  // Restore it the same way: right-click its row in the Archived fold.
-  await rightClick(`#workspace-list [data-workspace-id="${parallel.id}"]`);
+  // Right-clicking an archived row still opens its workspace menu.
+  await rightClick(`#archived-list [data-workspace-id="${parallel.id}"]`);
   await until(
     () =>
       js(
@@ -2252,7 +2304,7 @@ export async function runDesktopSmoke(
   await until(
     () =>
       js(
-        `!document.querySelector('#workspace-list details.archived-fold') && !!document.querySelector('#workspace-list .repo-rows [data-workspace-id="${parallel.id}"]') && document.querySelector('#workspace-state').textContent !== 'Archived' && !document.querySelector('#composer-input').disabled`,
+        `!document.querySelector('#archived-list [data-workspace-id="${parallel.id}"]') && !!document.querySelector('#workspace-list .repo-rows [data-workspace-id="${parallel.id}"]') && document.querySelector('#workspace-state').textContent !== 'Archived' && !document.querySelector('#composer-input').disabled`,
       ),
     "archived workspace restored to the main list",
   );

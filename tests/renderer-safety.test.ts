@@ -173,8 +173,14 @@ test("long turn history keeps first and last pages reachable while polling", asy
   );
   assert.equal(messages(transcript)[0], "Message 1");
   assert.equal(messages(transcript).at(-1), "Message 500");
+  const pinned = transcript.find((node) => node.textContent === "Message 1");
   app.append(100);
   await app.poll();
+  assert.equal(
+    transcript.find((node) => node.textContent === "Message 1"),
+    pinned,
+  );
+  assert.match(transcript.text, /Events 1–500 of 1300/);
   assert.equal(
     messages(transcript)[0],
     "Message 1",
@@ -189,8 +195,16 @@ test("long turn history keeps first and last pages reachable while polling", asy
     "at the latest page focus moves to the enabled earlier control",
   );
   assert.equal(messages(transcript).at(-1), "Message 1300");
+  const retained = transcript.find(
+    (node) => node.textContent === "Message 1300",
+  );
   app.append(1);
   await app.poll();
+  assert.equal(
+    transcript.find((node) => node.textContent === "Message 1300"),
+    retained,
+  );
+  assert.match(transcript.text, /Events 802–1301 of 1301/);
   assert.equal(
     messages(transcript).at(-1),
     "Message 1301",
@@ -395,4 +409,49 @@ test("a finished turn shows the agent's reply as Markdown built from text", asyn
     says.find((e) => e.tagName === "CODE" && e.textContent === "notes.txt"),
   );
   assert.ok(says.text.includes("<b>kept</b> literal"));
+});
+
+test("a busy local turn keeps the latest comment, typed requests and errors apart from evidence", async () => {
+  const app = await launch();
+  const push = (kind: string, message: string, request?: string) => {
+    const cursor = app.history.length + 1;
+    app.history.push({
+      runId: "run",
+      cursor,
+      type: "agent.log",
+      createdAt: cursor,
+      data: { kind, message, request },
+    });
+  };
+  push("text", "Inspecting the configuration");
+  for (let i = 0; i < 60; i++) push("tool", "echo tests passed", "command");
+  push("tool_error", "Denied", "command");
+  push("text", "Checking the output <img src=x>");
+  push("tool", "echo tests passed", "read");
+  await app.poll();
+  const transcript = app.element("transcript");
+  const find = (cls: string) => transcript.find((n) => n.className === cls)!;
+  assert.equal(find("steps-disclosure").open, false);
+  assert.equal(
+    find("live-activity").textContent,
+    "Read requested · 61 tool calls",
+  );
+  assert.equal(find("live-errors").textContent, "1 tool error");
+  assert.equal(
+    find("live-quote").textContent,
+    "“Checking the output <img src=x>”",
+  );
+  assert.equal(
+    transcript.find((n) => n.tagName === "IMG"),
+    undefined,
+  );
+  const log = find("steps-disclosure");
+  log.open = true;
+  push("text", "Final reply");
+  app.run.status = "completed";
+  await app.poll();
+  assert.match(find("says").text, /Final reply/);
+  assert.doesNotMatch(find("says").text, /Inspecting/);
+  assert.match(find("steps-disclosure").text, /Inspecting/);
+  assert.doesNotMatch(find("status-text").text, /tests passed/);
 });

@@ -52,8 +52,14 @@ recorded revision.
 | 0016 Website restyle, 0017 Website SEO                                                    | Maintained with the website's source, outside this repository.                      |
 | [0018 Judging-changes report](specs/0018-judging-changes-report.md)                       | Implemented and retained after the real-task trial.                                 |
 | [0019 Suggested commands](specs/0019-suggested-commands.md)                               | Direct approval of suggested npm commands and the verified desktop flow.            |
-| [0020 The cockpit](specs/0020-cockpit.md)                                                 | Kept after the real-work trial. Trial defect verification is recorded.              |
-| [0021 Local workspace lifecycle](specs/0021-local-workspace-lifecycle.md)                 | Naming, Archived group and Restore, with its security review; no separate Delete.   |
+| [0020 The cockpit](specs/0020-cockpit.md)                                                 | Review by exception. Compact activity and the project map are in development.       |
+| [0021 Local workspace lifecycle](specs/0021-local-workspace-lifecycle.md)                 | Naming and Restore security review. Archived in Settings is in development.         |
+
+## Proposals
+
+- [0022 Editing a roadmap](specs/0022-roadmap-editing.md) and its
+  [interactive example](prototypes/roadmap-editor.html) explore local edits,
+  conflict resolution and the distinction between plans and verification.
 
 ## Milestone reports
 

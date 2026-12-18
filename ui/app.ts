@@ -52,7 +52,6 @@ import {
 import { startTexture } from "./texture.js";
 import {
   renderTranscript,
-  wireNextStep,
   rememberScroll,
   resetTranscript,
   visibleRuns,
@@ -370,6 +369,14 @@ async function refresh(): Promise<void> {
           state.struck.add(run.id);
         state.seen.set(run.id, run.status);
       }
+      // Start requested Git reads as soon as the run states are known.
+      // Long event histories and artifact downloads can finish independently.
+      if (state.runsLoaded !== state.selectedWorkspace) {
+        state.runsLoaded = state.selectedWorkspace;
+        setChangesCardOpen(cockpitWantsChanges());
+        renderChanges();
+        renderChecks();
+      }
       // The newest completed turn's record backs the cards even when its
       // message is beyond the visible turns.
       const newest = state.runs.find(
@@ -624,7 +631,6 @@ window.argent?.onAttention?.((id) => {
 });
 wirePalette();
 wireCockpit();
-wireNextStep();
 
 welcomeInput().addEventListener("input", renderWelcomeActions);
 byId("welcome-form").addEventListener("submit", (event) => {
@@ -940,6 +946,9 @@ byId("service-stop-confirm").addEventListener("click", () => {
     state.otherBuild = false;
   });
 });
+byId("archived-more").addEventListener("click", () =>
+  byId("more-workspaces").click(),
+);
 byId("more-workspaces").addEventListener("click", () => {
   if (!state.workspaceCursor) return;
   const cursor = state.workspaceCursor;

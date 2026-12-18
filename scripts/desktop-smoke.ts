@@ -159,7 +159,9 @@ require("node:test")("reads the checked README", () => {
     // text is untrusted: markup in it must stay literal in the window.
     writeFileSync(
       join(repository, "ROADMAP.md"),
-      "# Plan\n\n- [x] Set up\n- [ ] Ship <img src=x onerror=window.untrustedRoadmap=true>\n- [ ] Review\n",
+      suite === "workspace"
+        ? "# Release plan\n## Navigation\n- [x] Organize the sidebar\n- [x] Keep search available\n- [ ] Review the new workspace menu\n  - [ ] Check keyboard navigation\n  - [ ] Try a narrow window\n## Review and release\n- [ ] Verify the staged changes\n- [ ] Prepare release notes\n"
+        : "# Plan\n\n- [x] Set up\n- [ ] Ship <img src=x onerror=window.untrustedRoadmap=true>\n- [ ] Review\n",
     );
     // Harmless commands reviewed and executed through the desktop in fresh checkouts.
     writeFileSync(
@@ -203,6 +205,8 @@ process.stdin.on("end", () => {
   out({ type: "system", subtype: "init", session_id: session, model: "smoke" });
   // A held turn changes nothing and ends when the smoke writes the release file.
   if (input.includes("Hold this turn open")) {
+    out({ type:"assistant", message:{content:[{type:"text",text:"I’m checking how the workspace menu behaves when the window is narrow."}]} });
+    for (let i=0;i<24;i++) out({type:"assistant", message:{content:[{type:"tool_use",name:"Read",input:{file_path:"notes.txt"}}]}});
     const release = ${JSON.stringify(join(directory, "release-turn"))};
     const wait = setInterval(() => {
       if (!fs.existsSync(release)) return;
