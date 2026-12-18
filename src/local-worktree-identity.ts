@@ -15,6 +15,31 @@ export async function directoryIdentity(path: string): Promise<string> {
   return [stat.dev, stat.ino, stat.birthtimeNs].join("/");
 }
 
+/**
+ * The branch ref HEAD names, read both without and with following symbolic
+ * refs. When the two differ (HEAD names an alias of a branch, or a branch
+ * that is itself an alias), the result names both and matches no branch.
+ */
+export async function headRef(
+  cwd: string,
+  signal?: AbortSignal,
+): Promise<string> {
+  const read = async (follow: boolean) =>
+    new TextDecoder("utf-8", { fatal: true })
+      .decode(
+        await git(
+          cwd,
+          ["symbolic-ref", ...(follow ? [] : ["--no-recurse"]), "HEAD"],
+          16384,
+          signal,
+        ),
+      )
+      .trim();
+  const direct = await read(false);
+  const resolved = await read(true);
+  return direct === resolved ? direct : `${direct} -> ${resolved}`;
+}
+
 /** Bind the created directory to its registration in the source repository. */
 export async function worktreeIdentity(
   root: string,

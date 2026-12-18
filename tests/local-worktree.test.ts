@@ -1447,6 +1447,16 @@ test("a tag named like the workspace branch does not stop a turn or its record",
     adapter.verify(worktreePath, run),
     /branch changed during execution/,
   );
+  // Nor is the branch itself when it has become an alias of another.
+  sh(worktreePath, "symbolic-ref", "HEAD", `refs/heads/${branch}`);
+  sh(f.repo, "branch", "other", "HEAD");
+  sh(f.repo, "symbolic-ref", `refs/heads/${branch}`, "refs/heads/other");
+  await assert.rejects(adapter.prepare(workspace), /Worktree is on .* -> /);
+  await assert.rejects(
+    adapter.verify(worktreePath, run),
+    /branch changed during execution/,
+  );
+  sh(f.repo, "update-ref", "--no-deref", `refs/heads/${branch}`, "other");
   // A different branch is still refused.
   sh(worktreePath, "checkout", "-q", "-b", "elsewhere");
   await assert.rejects(adapter.prepare(workspace), /Worktree is on elsewhere/);

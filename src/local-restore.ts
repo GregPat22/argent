@@ -11,6 +11,7 @@ import { checkId } from "./local-checks.js";
 import { inspectRepository } from "./local-worktree.js";
 import {
   directoryIdentity,
+  headRef,
   worktreeIdentity,
 } from "./local-worktree-identity.js";
 import type { Store } from "./store.js";
@@ -54,7 +55,7 @@ async function stateLine(path: string): Promise<string | undefined> {
     if (error instanceof DomainError) throw error;
     throw unreadableState();
   } finally {
-    await file.close();
+    await file.close().catch(() => undefined);
   }
 }
 
@@ -268,11 +269,7 @@ export async function restoreLocalWorkspace(
       deadline,
     );
     if (
-      (await text(
-        local.worktreePath,
-        ["symbolic-ref", "--no-recurse", "HEAD"],
-        deadline,
-      )) !== ref ||
+      (await headRef(local.worktreePath, deadline)) !== ref ||
       (await text(
         local.worktreePath,
         ["rev-parse", "--verify", "HEAD^{commit}"],

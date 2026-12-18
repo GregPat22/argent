@@ -101,12 +101,16 @@ What Argent guarantees in local mode:
    created only under Argent's private data directory, named by validated UUIDs.
    Argent never deletes a path it did not create and record.
 3. **Argent's own Git commands do not run repository code.** They pass
-   `core.hooksPath=/dev/null` and `core.fsmonitor=false`, empty every
-   configured filter command, and set `enabled=false` for each hook named in
-   the configuration the command reads, named or unnamed, which newer Git
-   runs regardless of `core.hooksPath`. A configuration change between
-   reading those names and starting Git is not covered. (The agent's own
-   commands are the agent's and the developer's responsibility.)
+   `core.hooksPath=/dev/null` and `core.fsmonitor=false`. Commands through
+   Argent's Git wrapper also empty every configured filter command and set
+   `enabled=false` for each hook named in the configuration the command
+   reads, named or unnamed, which newer Git runs regardless of
+   `core.hooksPath`; a configuration change between reading those names and
+   starting Git is not covered. The GitHub publisher's Git commands pass only
+   the first two settings: in the worktree they only read and pack objects,
+   which runs no hook, and they push from a private scratch folder with
+   `--no-verify`. (The agent's own commands are the agent's and the
+   developer's responsibility.)
 4. **Minimal agent environment.** The agent receives an allowlisted set of
    variables (`PATH`, `HOME`, `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_*`, `TERM`,
    `TMPDIR`). Provider API-key and token variables are not passed, so a missing

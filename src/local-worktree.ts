@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
 import { mkdir, rmdir } from "node:fs/promises";
 import {
   directoryIdentity,
+  headRef,
   worktreeIdentity,
 } from "./local-worktree-identity.js";
 import { isAbsolute, join, relative } from "node:path";
@@ -364,11 +365,7 @@ export class LocalWorktreeWorkspace implements WorkspaceAdapter {
     if (!existsSync(local.worktreePath))
       throw new DomainError(409, "Worktree folder is missing");
     // Full names: --short would print heads/<branch> beside a same-named tag.
-    const branch = await text(
-      local.worktreePath,
-      ["symbolic-ref", "--no-recurse", "HEAD"],
-      signal,
-    );
+    const branch = await headRef(local.worktreePath, signal);
     if (branch !== `refs/heads/${local.branch}`)
       throw new DomainError(
         409,
@@ -397,13 +394,7 @@ export class LocalWorktreeWorkspace implements WorkspaceAdapter {
     );
     if (!GIT_OBJECT_ID.test(headSha))
       throw new DomainError(409, "Unexpected HEAD format");
-    if (
-      (await text(
-        directory,
-        ["symbolic-ref", "--no-recurse", "HEAD"],
-        signal,
-      )) !== `refs/heads/${local.branch}`
-    )
+    if ((await headRef(directory, signal)) !== `refs/heads/${local.branch}`)
       throw new DomainError(409, "Worktree branch changed during execution");
     const branch = local.branch;
     await rejectSubmodules(directory, [headSha, local.baseSha], signal);
