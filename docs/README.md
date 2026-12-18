@@ -53,7 +53,7 @@ recorded revision.
 | [0018 Judging-changes report](specs/0018-judging-changes-report.md)                       | Implemented and retained after the real-task trial.                                 |
 | [0019 Suggested commands](specs/0019-suggested-commands.md)                               | Direct approval of suggested npm commands and the verified desktop flow.            |
 | [0020 The cockpit](specs/0020-cockpit.md)                                                 | Kept after the real-work trial. Trial defect verification is recorded.              |
-| [0021 Local workspace lifecycle](specs/0021-local-workspace-lifecycle.md)                 | Naming, the Archived group and Restore implemented; no separate Delete.             |
+| [0021 Local workspace lifecycle](specs/0021-local-workspace-lifecycle.md)                 | Naming, Archived group and Restore, with its security review; no separate Delete.   |
 
 ## Milestone reports
 

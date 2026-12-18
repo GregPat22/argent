@@ -23,6 +23,14 @@ const SAFE_GIT = [
   "-c",
   "diff.ignoreSubmodules=all",
 ];
+// Git options before the subcommand whose value is the next argument.
+const SEPARATE_VALUE = new Set([
+  "-c",
+  "-C",
+  "--git-dir",
+  "--work-tree",
+  "--namespace",
+]);
 function environment(): NodeJS.ProcessEnv {
   return {
     PATH: process.env.PATH ?? "/usr/bin:/bin",
@@ -61,33 +69,59 @@ export async function git(
   // Read names, never command values (which can contain private configuration).
   // Per-command overrides also cover included/worktree config. Do not cache:
   // the developer or agent can change configuration between inspections.
+  // The probe takes the command's own leading options (such as --git-dir or
+  // -c), so it reads the configuration the command will read.
+  const leading: string[] = [];
+  for (let index = 0; index < args.length && args[index]!.startsWith("-");) {
+    const option = args[index++]!;
+    leading.push(option);
+    if (SEPARATE_VALUE.has(option) && index < args.length)
+      leading.push(args[index++]!);
+  }
   const configured = await captureProcess(
     "git",
     [
       ...SAFE_GIT,
+      ...leading,
       "config",
       "--null",
       "--name-only",
       "--get-regexp",
-      "^filter\\..*\\.(clean|smudge|process|required)$",
+      // A hook may also be unnamed: hook.command and hook.event.
+      "^(filter\\..*\\.(clean|smudge|process|required)|hook\\.(.*\\.)?(command|event|enabled))$",
     ],
     options,
     { signal, allowedExitCodes: [0, 1] },
-  );
-  const filters = configured.toString("utf8").split("\0").filter(Boolean);
+  ).catch((error: unknown) => {
+    if (error instanceof UncertainExecutionError) throw error;
+    if (signal?.aborted) signal.throwIfAborted();
+    if (error instanceof DomainError) throw error;
+    throw new DomainError(
+      409,
+      "Git filter or hook configuration cannot be read safely",
+    );
+  });
+  const names = configured.toString("utf8").split("\0").filter(Boolean);
   // Keys may contain '=' in the subsection: -c key=value cannot represent
   // those keys. Separate environment fields preserve their exact identity.
   if (!Buffer.from(configured.toString("utf8")).equals(configured))
     throw new DomainError(
       409,
-      "Git filter configuration cannot be read safely",
+      "Git filter or hook configuration cannot be read safely",
     );
-  options.env.GIT_CONFIG_COUNT = String(filters.length);
-  filters.forEach((name, index) => {
+  const overrides = new Map<string, string>();
+  for (const name of names) {
+    if (name.startsWith("filter."))
+      overrides.set(name, name.endsWith(".required") ? "false" : "");
+    // Newer Git also runs hooks named in configuration, which
+    // core.hooksPath does not turn off. Disable each one by name.
+    else
+      overrides.set(`${name.slice(0, name.lastIndexOf("."))}.enabled`, "false");
+  }
+  options.env.GIT_CONFIG_COUNT = String(overrides.size);
+  [...overrides].forEach(([name, value], index) => {
     options.env[`GIT_CONFIG_KEY_${index}`] = name;
-    options.env[`GIT_CONFIG_VALUE_${index}`] = name.endsWith(".required")
-      ? "false"
-      : "";
+    options.env[`GIT_CONFIG_VALUE_${index}`] = value;
   });
   // Unlike diff.ignoreSubmodules, this option also overrides per-submodule
   // ignore=none. Evidence callers reject all gitlinks rather than omit them.

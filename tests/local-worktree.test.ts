@@ -1425,3 +1425,39 @@ test("uncertain readiness cleanup reports the probe before any task exists", asy
     /could not confirm the CLI readiness probe stopped.*Inspect local processes/,
   );
 });
+
+test("a tag named like the workspace branch does not stop a turn or its record", async (t) => {
+  const f = fixture(t);
+  const workspace = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const { worktreePath, branch } = workspace.local!;
+  // Anyone with access to the repository can add such a tag; Git then
+  // shortens the branch to heads/<branch>.
+  sh(f.repo, "tag", branch, "HEAD");
+  const adapter = new LocalWorktreeWorkspace(f.store, f.worktrees);
+  assert.equal(await adapter.prepare(workspace), worktreePath);
+  writeFileSync(join(worktreePath, "README.md"), "changed\n");
+  const run = f.store.createRun(workspace.id, "verify", "tag-key");
+  const evidence = await adapter.verify(worktreePath, run);
+  assert.equal(evidence.branch, branch);
+  // A symbolic branch pointing at it is not the branch itself.
+  sh(f.repo, "symbolic-ref", "refs/heads/alias", `refs/heads/${branch}`);
+  sh(worktreePath, "symbolic-ref", "HEAD", "refs/heads/alias");
+  await assert.rejects(adapter.prepare(workspace), /Worktree is on alias/);
+  await assert.rejects(
+    adapter.verify(worktreePath, run),
+    /branch changed during execution/,
+  );
+  // Nor is the branch itself when it has become an alias of another.
+  sh(worktreePath, "symbolic-ref", "HEAD", `refs/heads/${branch}`);
+  sh(f.repo, "branch", "other", "HEAD");
+  sh(f.repo, "symbolic-ref", `refs/heads/${branch}`, "refs/heads/other");
+  await assert.rejects(adapter.prepare(workspace), /Worktree is on .* -> /);
+  await assert.rejects(
+    adapter.verify(worktreePath, run),
+    /branch changed during execution/,
+  );
+  sh(f.repo, "update-ref", "--no-deref", `refs/heads/${branch}`, "other");
+  // A different branch is still refused.
+  sh(worktreePath, "checkout", "-q", "-b", "elsewhere");
+  await assert.rejects(adapter.prepare(workspace), /Worktree is on elsewhere/);
+});
