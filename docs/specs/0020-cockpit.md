@@ -561,6 +561,9 @@ not a reason for Needs you; the sidebar shows it.
 
 ## Roadmap file rules
 
+[Proposal 0022](0022-roadmap-editing.md) explores editing the selected
+file. This contract covers reading and comparison only.
+
 ### Choosing the file
 
 - The choice is per repository, keyed by the repository identity the command

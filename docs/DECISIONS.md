@@ -71,6 +71,15 @@ Record the reason and evidence here when a choice is resolved.
 
 ## Engineering decisions
 
+### Editing roadmap points (proposal) — 18 December 2026
+
+[Proposal 0022](specs/0022-roadmap-editing.md) explores edits to the chosen
+file in a local worktree. The existing card reads a shortened view based
+on a recorded commit. Saving from that view could discard newer edits or
+truncated text. File identity, lossless editing and concurrent writes need
+review before a write operation can be accepted. The existing read contract
+and release sequence stand.
+
 ### Desktop navigation and activity (in development) — 18 December 2026
 
 The [cockpit revision](specs/0020-cockpit.md#desktop-interaction-revision-in-development)

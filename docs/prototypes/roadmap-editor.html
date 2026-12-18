@@ -1,0 +1,574 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Argent · Edit a roadmap point</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        font-family: system-ui, sans-serif;
+        background: light-dark(#fff, #19191c);
+        color: light-dark(#151515, #eee);
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.45;
+      }
+      main {
+        max-width: 780px;
+        margin: auto;
+        padding: clamp(12px, 3vw, 26px);
+      }
+      header,
+      .line,
+      .actions,
+      .meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      header {
+        margin-bottom: 16px;
+        justify-content: space-between;
+      }
+      h1 {
+        font-size: 17px;
+        letter-spacing: -0.4px;
+        margin: 0;
+        font-weight: 600;
+      }
+      svg {
+        width: 18px;
+        height: 18px;
+        vertical-align: -4px;
+        margin-right: 6px;
+      }
+      button,
+      input,
+      textarea {
+        font: inherit;
+        color: inherit;
+      }
+      button {
+        background: transparent;
+        cursor: pointer;
+        border: 1px solid var(--border, #8886);
+        border-radius: 8px;
+        padding: 6px 12px;
+        min-height: 34px;
+        font-weight: 500;
+        font-size: 13px;
+      }
+      button:hover {
+        background: var(--accent, #8882);
+      }
+      button:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+      .primary {
+        background: var(--primary, #5263b9);
+        color: var(--primary-foreground, white);
+        border-color: transparent;
+      }
+      .primary:hover {
+        background: var(--primary, #5263b9);
+        filter: brightness(0.91);
+      }
+      .quiet {
+        border-color: transparent;
+        padding-inline: 5px;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ring, #808dff);
+        outline-offset: 2px;
+      }
+      .meta,
+      footer,
+      small,
+      .quiet,
+      label,
+      .tag {
+        font-size: 12px;
+        color: var(--muted-foreground, light-dark(#5d626c, #a1a7b3));
+      }
+      .meta {
+        margin-bottom: 12px;
+      }
+      code {
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
+      .branch,
+      .tag {
+        background: var(--muted, #8882);
+        padding: 3px 7px;
+        border-radius: 6px;
+      }
+      .branch svg {
+        width: 13px;
+        height: 13px;
+        vertical-align: -2px;
+      }
+      #tree {
+        padding-left: 17px;
+        position: relative;
+      }
+      #tree:before {
+        content: "";
+        position: absolute;
+        left: 4px;
+        top: 22px;
+        bottom: 22px;
+        width: 1px;
+        background: var(--border, #8886);
+      }
+      article {
+        position: relative;
+        margin: 6px 0;
+      }
+      article:before {
+        content: "";
+        position: absolute;
+        left: -17px;
+        top: 18px;
+        border: 1px solid var(--muted-foreground, #888);
+        background: var(--background, light-dark(white, #151515));
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+      }
+      .selected:before {
+        background: var(--info, #8aa4fc);
+        border-color: transparent;
+        box-shadow: 0 0 0 4px
+          color-mix(in srgb, var(--info, #8aa4fc) 16%, transparent);
+      }
+      .selected {
+        border: 1px solid var(--border, #8885);
+        background: var(--card, #8881);
+        border-radius: 13px;
+        padding: 13px 15px;
+      }
+      .row {
+        width: 100%;
+        text-align: left;
+        border: 0;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        min-height: 44px;
+      }
+      .line {
+        justify-content: space-between;
+        gap: 6px;
+      }
+      strong {
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.25px;
+      }
+      .pair {
+        display: grid;
+        grid-template-columns: 1fr 2fr;
+        gap: 14px;
+      }
+      section {
+        margin: 12px 0;
+      }
+      label {
+        display: block;
+        font-weight: 500;
+        margin-bottom: 3px;
+      }
+      .value,
+      .row span,
+      .line strong {
+        overflow-wrap: anywhere;
+        white-space: pre-wrap;
+        min-width: 0;
+      }
+      input,
+      textarea {
+        display: block;
+        background: var(--background, transparent);
+        border: 1px solid var(--input, #8886);
+        border-radius: 7px;
+        width: 100%;
+        padding: 7px 9px;
+        min-width: 0;
+        resize: vertical;
+      }
+      textarea {
+        min-height: 69px;
+        line-height: 1.38;
+      }
+      .actions {
+        border-top: 1px solid var(--border, #8885);
+        padding-top: 10px;
+        margin-top: 14px;
+      }
+      .push {
+        margin-left: auto;
+      }
+      footer {
+        margin-top: 12px;
+        border-top: 1px solid var(--border, #8884);
+        padding-top: 10px;
+      }
+      .alert {
+        padding: 10px 12px;
+        background: color-mix(
+          in srgb,
+          var(--warning, #de9a35) 10%,
+          transparent
+        );
+        border-radius: 8px;
+        margin-top: 12px;
+        font-size: 13px;
+      }
+      .alert .value {
+        margin-top: 4px;
+      }
+      #notice {
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+      #notice:not(:empty) {
+        margin-bottom: 10px;
+      }
+      @media (max-width: 465px) {
+        .selected {
+          padding: 10px;
+        }
+        .pair {
+          grid-template-columns: 1fr;
+          gap: 9px;
+        }
+        .actions {
+          gap: 4px;
+        }
+        button {
+          padding-inline: 9px;
+        }
+        .meta {
+          gap: 5px;
+        }
+        .actions .push {
+          margin-left: 0;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .selected section,
+        .alert {
+          animation: appear 0.14s ease-out;
+        }
+        @keyframes appear {
+          from {
+            opacity: 0.4;
+            transform: translateY(-2px);
+          }
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.7"
+            stroke-linejoin="round"
+          >
+            <path d="M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17" /></svg
+          >Roadmap
+        </h1>
+        <small>Interactive proposal · Sample data</small>
+      </header>
+      <div class="meta">
+        <code>ROADMAP.md</code><span> / </span
+        ><code class="branch"
+          ><svg
+            viewBox="0 0 18 18"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+          >
+            <circle cx="4" cy="3" r="2" />
+            <circle cx="14" cy="5" r="2" />
+            <circle cx="4" cy="15" r="2" />
+            <path d="M4 5v8M4 13c0-6 10-1 10-6" /></svg
+          >argent/example</code
+        ><span class="push" id="progress"></span>
+      </div>
+      <div role="status" id="notice"></div>
+      <div id="tree"></div>
+      <footer class="line">
+        <span id="hint"></span
+        ><button class="quiet" id="reset">Reset demo</button>
+      </footer>
+    </main>
+    <script>
+      const $ = (id) => document.getElementById(id);
+      // Standalone illustration. All state is in memory. The simulated agent
+      // adds one known sentence so the three resolution paths can be tried.
+      const agentSentence = "Check keyboard navigation at 900 px.";
+      const seed = [
+        {
+          id: 12,
+          title: "Codex and model choice",
+          status: "Next",
+          depends: "Item 14 · Codex installed",
+          done: "Choose a model for each run. Complete one real task with each agent.",
+        },
+        {
+          id: 15,
+          title: "Readable workspace names and removal",
+          status: "Planned",
+          depends: "Item 14",
+          done: "Restore an archived workspace with its saved history.",
+        },
+        {
+          id: 16,
+          title: "Ship from Argent",
+          status: "Planned",
+          depends: "Items 12 and 15",
+          done: "Merge the exact commit that passed the checks.",
+        },
+      ];
+      let rows, selected, draft, adding, conflict, undo, message;
+      const fields = {
+        title: "Title",
+        status: "Status in file",
+        depends: "Depends on",
+        done: "Done when",
+      };
+      const active = () => rows.find((r) => r.id === selected);
+      function reset() {
+        rows = structuredClone(seed);
+        selected = 12;
+        draft = undo = null;
+        adding = conflict = false;
+        message = "";
+        draw();
+      }
+      function el(tag, cls = "", text = "") {
+        const e = document.createElement(tag);
+        e.className = cls;
+        e.textContent = text;
+        return e;
+      }
+      function btn(id, label, cls, act) {
+        const e = el("button", cls, label);
+        e.type = "button";
+        e.id = id;
+        e.onclick = act;
+        return e;
+      }
+      function field(key, row) {
+        const box = el("div"),
+          label = el("label", "", fields[key]);
+        box.append(label);
+        if (!draft) {
+          box.append(el("div", "value", row[key] || "—"));
+          return box;
+        }
+        const input = el(key === "done" ? "textarea" : "input");
+        input.id = key;
+        label.htmlFor = key;
+        input.value = draft[key];
+        input.oninput = () => {
+          draft[key] = input.value;
+          validate();
+        };
+        box.append(input);
+        return box;
+      }
+      function validate() {
+        $("save").disabled =
+          conflict ||
+          !draft.title.trim() ||
+          (!adding &&
+            Object.keys(fields).every((k) => active()[k] === draft[k]));
+      }
+      function edit(add) {
+        adding = add;
+        undo = null;
+        message = "";
+        conflict = false;
+        draft = add
+          ? {
+              id: Math.max(...rows.map((r) => r.id)) + 1,
+              title: "",
+              status: "Planned",
+              depends: "",
+              done: "",
+            }
+          : { ...active() };
+        draw();
+        $("title").focus();
+        $("title").select();
+      }
+      function cancel() {
+        draft = null;
+        adding = conflict = false;
+        draw();
+        $("edit").focus();
+      }
+      function save() {
+        if ($("save").disabled) return;
+        undo = { rows: structuredClone(rows), selected };
+        const index = rows.indexOf(active());
+        if (adding) rows.splice(index + 1, 0, draft);
+        else rows[index] = draft;
+        selected = draft.id;
+        draft = null;
+        adding = false;
+        message = "Saved in the sample worktree · Uncommitted";
+        draw();
+        $("undo").focus();
+      }
+      function simulate() {
+        active().done += " " + agentSentence;
+        conflict = true;
+        draw();
+        $("resolve").focus();
+      }
+      function draw() {
+        const tree = $("tree"),
+          note = $("notice");
+        tree.replaceChildren();
+        note.replaceChildren();
+        $("progress").textContent =
+          rows.filter((r) => /^done($| \(.*\)$)/i.test(r.status.trim()))
+            .length +
+          " of " +
+          rows.length +
+          " marked done";
+        $("hint").textContent = draft
+          ? "Only the sample changes. No files are written."
+          : "Try editing a point or adding one below it.";
+        if (message) note.append(el("span", "", message));
+        if (undo)
+          note.append(
+            btn("undo", "Undo", "quiet", () => {
+              rows = undo.rows;
+              selected = undo.selected;
+              undo = null;
+              message = "Edit undone";
+              draw();
+              $("edit").focus();
+            }),
+          );
+        for (const row of rows) {
+          if (row.id !== selected && draft) continue;
+          if (row.id !== selected) {
+            const item = el("article"),
+              b = btn("row" + row.id, "", "row", () => {
+                selected = row.id;
+                draw();
+                $("edit").focus();
+              });
+            b.append(el("span", "", row.title), el("code", "", "#" + row.id));
+            item.append(b);
+            tree.append(item);
+            continue;
+          }
+          const card = el("article", "selected"),
+            head = el("div", "line");
+          head.append(
+            el(
+              "strong",
+              "",
+              draft
+                ? adding
+                  ? "Add after #" + selected
+                  : "Edit point"
+                : row.title,
+            ),
+            el("code", "tag", "#" + (draft || row).id),
+          );
+          card.append(head);
+          if (draft) {
+            const title = el("section");
+            title.append(field("title", row));
+            card.append(title);
+          }
+          const pair = el("section", "pair");
+          pair.append(field("status", row), field("depends", row));
+          card.append(pair);
+          const criteria = el("section");
+          criteria.append(field("done", row));
+          card.append(criteria);
+          if (conflict)
+            criteria.querySelector("label").textContent =
+              "Done when · Your draft";
+          if (conflict) {
+            const a = el("div", "alert");
+            const resume = () => {
+              conflict = false;
+              draw();
+              $("done").focus();
+            };
+            a.append(
+              el(
+                "b",
+                "",
+                "The agent changed “Done when” while you were editing.",
+              ),
+              el("div", "value", row.done),
+              btn("resolve", "Include new sentence", "quiet", () => {
+                if (!draft.done.includes(agentSentence))
+                  draft.done = (draft.done.trim() + " " + agentSentence).trim();
+                resume();
+              }),
+              btn("keep", "Keep my version", "quiet", resume),
+              btn("theirs", "Use latest", "quiet", () => {
+                draft.done = row.done;
+                resume();
+              }),
+            );
+            card.append(a);
+          }
+          const actions = el("div", "actions");
+          if (draft) {
+            if (!adding && !conflict && !row.done.includes(agentSentence))
+              actions.append(
+                btn("simulate", "Simulate agent edit", "quiet", simulate),
+              );
+            actions.append(
+              btn("cancel", "Cancel", "push", cancel),
+              btn("save", "Save to worktree", "primary", save),
+            );
+          } else
+            actions.append(
+              btn("edit", "Edit point", "primary", () => edit(false)),
+              btn("add", "+ Add below", "", () => edit(true)),
+            );
+          card.append(actions);
+          tree.append(card);
+        }
+        if (draft) validate();
+      }
+      $("reset").onclick = reset;
+      document.addEventListener("keydown", (e) => {
+        if (!draft || e.isComposing) return;
+        if (e.key === "Escape") cancel();
+        if ((e.metaKey || e.ctrlKey) && e.key === "Enter") save();
+      });
+      reset();
+    </script>
+  </body>
+</html>

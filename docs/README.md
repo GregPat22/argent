@@ -55,6 +55,12 @@ recorded revision.
 | [0020 The cockpit](specs/0020-cockpit.md)                                                 | Review by exception. Compact activity and the project map are in development.       |
 | [0021 Local workspace lifecycle](specs/0021-local-workspace-lifecycle.md)                 | Naming and Restore security review. Archived in Settings is in development.         |
 
+## Proposals
+
+- [0022 Editing a roadmap](specs/0022-roadmap-editing.md) and its
+  [interactive example](prototypes/roadmap-editor.html) explore local edits,
+  conflict resolution and the distinction between plans and verification.
+
 ## Milestone reports
 
 - [M0 completion](milestones/0000-completion.md): the durable engine's test and
