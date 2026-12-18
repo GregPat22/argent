@@ -28,6 +28,7 @@ import { directoryIdentity } from "../src/local-worktree-identity.js";
 import { createLocalWorkspace } from "../src/local-worktree.js";
 import { Store } from "../src/store.js";
 import { archiveLocalWorkspace } from "../src/local-archive.js";
+import { restoreLocalWorkspace } from "../src/local-restore.js";
 import { buildIdentity } from "../src/desktop/build-identity.js";
 
 const author = {
@@ -332,4 +333,26 @@ test("temporary index cleanup preserves occupied and replaced files", async (t) 
   } finally {
     await held.close();
   }
+});
+
+test("a restored workspace commits through Argent with the identity Restore recorded", async (t) => {
+  const f = await fixture(t);
+  const before = f.store.creationIdentity(f.id);
+  await archiveLocalWorkspace(f.store, f.worktrees, f.id, false);
+  await restoreLocalWorkspace(f.store, f.worktrees, f.id);
+  assert.notEqual(f.store.creationIdentity(f.id), before);
+  const parent = git(f.cwd, "rev-parse", "HEAD");
+  f.stage("after restore\n");
+  const review = await f.review();
+  assert.equal(review.parentSha, parent);
+  const receipt = await commitStagedChanges(
+    f.store,
+    f.worktrees,
+    f.id,
+    author,
+    review.identity,
+  );
+  assert.equal(git(f.cwd, "rev-parse", "HEAD"), receipt.commitSha);
+  assert.equal(git(f.cwd, "rev-parse", "HEAD^"), parent);
+  assert.equal(git(f.cwd, "show", "HEAD:text"), "after restore");
 });

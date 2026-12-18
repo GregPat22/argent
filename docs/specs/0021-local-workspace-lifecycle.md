@@ -138,10 +138,13 @@ What `main` does:
 - Before any change, the service refuses with the reason, and changes
   nothing, when: the archive has no recorded tip (it predates the record) or
   still needs attention; the repository folder is missing, moved or no
-  longer a Git repository; the branch is missing, is now a symbolic ref, has
-  moved from the recorded tip, or is checked out in another folder; or a
-  folder already exists where the worktree goes. It never resets or moves
-  the branch, takes over another checkout or creates a substitute.
+  longer a Git repository; the branch is missing, cannot be read, is now a
+  symbolic ref, has moved from the recorded tip, or is checked out,
+  rebased or bisected in another folder; or a folder already exists, or Git
+  still registers a worktree, where the worktree goes. It never resets or
+  moves the branch or takes over another checkout, and it creates no
+  substitute except in the race listed under the
+  [limits](#security-review-of-restore).
 - It then records a restore intent, creates the worktree at its old path on
   the kept branch without checkout, confirms the directory and its
   registration, fills the files from the branch tip without naming a commit
@@ -162,12 +165,133 @@ restart, checking the branch, tip, files, clean status, runs and the
 recorded history; each refusal above leaves the entry, records and folder
 untouched and the same entry restores once the cause is undone; an archive
 without a tip or still needing attention is not restored; an unconfirmed
-restore needs attention, blocks turns and is never repeated. The tip check
-and moving the archive records were each disabled once and the tests
-failed. Renderer tests restore from the right-click menu and show the
+restore needs attention, blocks turns and is never repeated. A workspace
+created before names existed restores on its original branch, and a restored
+workspace commits through Argent with the identity Restore recorded. The tip
+check and moving the archive records were each disabled once and the tests
+failed, and so did these two when Restore kept the old identity. Renderer tests restore from the right-click menu and show the
 reason for a restore needing attention. The desktop workspace walkthrough
 archives and then restores a workspace through real right-clicks and checks
 its worktree, branch and tip on disk.
+
+### Security review of Restore
+
+Restore was reviewed from main `2888798` between 16 and 18 December 2026 by
+reading `src/local-restore.ts`, its store transitions, the Git wrapper, the
+service route and the desktop bridge, and by probing them with hostile
+repositories under Git 2.42 and Apple Git 2.54. The contributor who made the
+fixes reviewed it first. Reviewers who had not written them followed in
+three rounds; the last reviewed the Git wrapper, Restore's checks and this
+record separately, alongside an automated code review. The table is the
+state after every round; the findings below name each fix's tests, or their
+absence; the limits list what remains.
+
+| Requirement                                                                                  | How Restore meets it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The branch and repository still match the archive record                                     | The repository must be at its recorded real path. One exact listing of the branch's full ref must show a direct ref, and its tip must equal the recorded tip; a missing, unreadable, symbolic or moved branch refuses before any change. The branch, its tip and the worktree registration are checked again after Git has created the worktree.                                                                                                                                                                                                                                                                                                   |
+| Never reset or move the branch, take over a checkout or create a substitute                  | Git adds the worktree on the existing branch, with no option that creates, resets or forces it. A registration Git still keeps for the restore folder refuses, and so does a branch checked out in any other folder, including one that another worktree is rebasing or bisecting, which Git lists as detached. The worktree's branch is compared by its full ref name, read without and with following symbolic refs, and both must name the workspace branch. The files are filled with a reset that names no commit, so it cannot move the branch. Git's own fallback to a fetched remote branch is the one exception, listed under the limits. |
+| Argent's own Git commands, with no hooks, filters, fsmonitor, credential helper or transport | The Git wrapper, with argument arrays and no shell. Besides switching off hook folders, filters and fsmonitor, it disables every hook named in the configuration the command reads, named or unnamed, which newer Git runs regardless of `core.hooksPath`.                                                                                                                                                                                                                                                                                                                                                                                         |
+| Git's state files cannot stall or flood Restore                                              | The rebase and bisect state that an agent can write is opened without following a link or waiting on a pipe, must be a regular file and is read only up to 4 KiB. Anything unreadable refuses with a reason before any change.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| The new worktree is Argent's own, inside its data directory                                  | The path must be the workspace's folder under the real data directory, and nothing may exist there. Argent creates the folder itself (mode 700) and binds its device, inode and birth time, the repository, the common Git directory and the worktree's administrative folder into the identity it records.                                                                                                                                                                                                                                                                                                                                        |
+| One restore at a time; an uncertain outcome is never repeated                                | The restore intent is recorded in one transaction that refuses a second intent, active or uncertain runs, and a commit or publication whose outcome needs attention. An intent without a confirmed outcome keeps the entry stopped with Restore needs attention, across restarts and repeated requests.                                                                                                                                                                                                                                                                                                                                            |
+| A closed request cannot leave a half-recorded restore                                        | Before the intent, a closed request aborts with nothing changed. After it, only the 120 s deadline applies; the desktop bridge waits up to 250 s for the answer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| The new worktree identity is recorded before a turn is accepted                              | One transaction records the identity, moves the archive's records to the history table and returns the entry to the active list. Until then the entry is archived and refuses turns.                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| Only an authenticated local request starts it                                                | The route takes an empty request through the loopback service's bearer token; the bridge accepts only a workspace ID in UUID form.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+
+Found and fixed:
+
+1. **The symbolic-branch check failed open.** Any Git failure of that check,
+   not only "not symbolic", let Restore continue. It now reads the branch
+   with one listing that succeeds either way, so a failure refuses. The base
+   branch recorded at creation had the same pattern and now uses the same
+   listing. Tests: no test reproduces the old failure, which needs Git to
+   fail on that check alone; the refusal tests and a round trip with packed
+   references cover the new reading.
+2. **Five properties had no test:** a symbolic branch, a repository that is
+   no longer a Git repository, two concurrent requests, hostile repository
+   configuration while the files are filled, and a Git failure after the
+   intent. Each is now tested, the symbolic branch with the reference it
+   points to at the recorded tip. Disabling the hook and filter guard fails
+   the configuration test. Disabling the transaction's explicit refusal of
+   a second intent fails only the direct assertion on its message, because
+   a unique constraint on the intent table also refuses it.
+3. **Argent's Git commands ran hooks named in configuration.** Apple Git
+   2.54 runs `hook.<name>.command`, and an unnamed `hook.command`, for the
+   events in the matching `event` key; `core.hooksPath=/dev/null` does not
+   turn them off. An agent could add one to the shared repository
+   configuration and have Argent's own commands run it, in Restore and
+   every other command that goes through the wrapper. Git 2.42 has no such hooks, so tests that resolve it
+   could not show this. The wrapper's configuration probe, which already
+   listed filters, now lists these hooks and sets `enabled=false` for each.
+   It also reads the configuration with the command's own leading options
+   (`--git-dir`, `-c`, `-C`): before, a hook set only in the main worktree's
+   own configuration ran when a command started in a linked worktree named
+   the main Git folder. Tests: create, archive and restore with named hooks
+   for four events and an unnamed one, and a hook reached through `--git-dir`.
+   Both fail on the earlier wrapper; they skip where no Git on the machine
+   runs configuration hooks.
+4. **A branch being rebased or bisected in another worktree passed the
+   checks,** because Git lists that worktree as detached. Git then refused
+   the add after the intent, leaving Restore needing attention for good.
+   Restore now reads each worktree's rebase and bisect state first, as Git
+   does: with or without the `refs/heads/` prefix, and a bisect only while
+   its log exists. Tests: a real rebase and bisect in another worktree, both
+   forms written by hand, and a bisect file without its log, which Git
+   ignores and Restore allows.
+5. **A tag with the branch's name made every restore need attention.** Git
+   then shortens the branch to `heads/<branch>`, and the comparison after
+   creation failed; the same comparison in turn preparation, the run record
+   and base reads refused every turn on that workspace. All four now compare
+   the full ref name, read both without and with following symbolic refs,
+   and both readings must name the workspace branch: an alias pointing at
+   it, or the branch made an alias of another, is refused. Tests: such a tag
+   for Restore, turn preparation and the run record, and both kinds of alias
+   for turn preparation and the run record; the base reads have no such
+   test.
+6. **A registration Git kept for the restore folder** was found only by
+   Git, after the intent. It now refuses before any change, and is reported
+   as a registration even when it still names the branch. Tests: a detached
+   registration and one on the branch.
+7. **Git's state files could stall Restore.** A pipe in place of a rebase
+   file blocked Restore indefinitely, and a link to an endless file would
+   have been read without bound. A folder in their place, or a file in place
+   of Git's worktree folder, gave an internal error or a failure after the
+   intent. Each now refuses with a reason before any change. Tests: a pipe,
+   a link to an endless file and a folder in place of the rebase file, and a
+   file in place of the worktree folder; the pipe test times out with the
+   earlier reading.
+8. **A disconnect while the branch tip was read was reported as a missing
+   branch.** It is now reported as an interruption. Tests: a request closed
+   before Restore starts is reported as interrupted with nothing changed; no
+   test closes it during that particular read.
+
+Limits that remain:
+
+- Restore writes the files of the kept branch, which an agent may have
+  written. Git's own checkout protections apply, but Argent does not
+  inspect the contents. Local execution is not a sandbox.
+- The developer's account can change the repository between the checks and
+  Git's commands. The checks after creation detect a moved branch or a
+  replaced folder, and the outcome then needs attention rather than being
+  repeated.
+- The Git wrapper reads hook and filter names, then starts Git. A
+  configuration change between the two is not covered.
+- If the branch is deleted between the checks and Git's add, and a fetched
+  remote branch of the same name exists, Git creates a new local branch from
+  it, with an upstream. When that remote branch is at the recorded tip the
+  checks after creation pass, so the content is the same but the branch is a
+  new one. Otherwise they fail and the restore needs attention, with the new
+  branch left in the repository.
+- Restore reads the rebase and bisect state of every folder under Git's
+  worktree folder, where Git reads it only for a detached worktree it still
+  lists, and does not tell a `git am` session from a rebase. It can refuse
+  where Git would not; the message then still says the branch is checked out
+  in another folder.
+- On a file system that ignores case, a branch whose name now differs only
+  in case is refused as missing.
+- No test kills the service or reaches the deadline in the middle of a Git
+  command after the intent. The tests make a Git step fail and make the
+  final record fail; both leave the intent, which is never repeated.
 
 ## Exit evidence
 

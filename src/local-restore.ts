@@ -1,4 +1,5 @@
-import { lstat, mkdir, realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import { lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
 import { join } from "node:path";
 import {
   DomainError,
@@ -10,6 +11,7 @@ import { checkId } from "./local-checks.js";
 import { inspectRepository } from "./local-worktree.js";
 import {
   directoryIdentity,
+  headRef,
   worktreeIdentity,
 } from "./local-worktree-identity.js";
 import type { Store } from "./store.js";
@@ -23,6 +25,87 @@ async function text(
   signal: AbortSignal,
 ): Promise<string> {
   return (await git(cwd, args, 1 << 20, signal)).toString("utf8").trim();
+}
+
+const unreadableState = () =>
+  refuse(
+    "Git's rebase or bisect state in this repository could not be read. Restore refused; nothing was changed.",
+  );
+
+/**
+ * The first line of a Git state file, or nothing when it is absent. An agent
+ * can write this folder, so only a regular file is read, without following a
+ * link or waiting on a pipe, and only its first bytes.
+ */
+async function stateLine(path: string): Promise<string | undefined> {
+  const file = await open(
+    path,
+    constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+  ).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT" || error.code === "ENOTDIR") return undefined;
+    throw unreadableState();
+  });
+  if (!file) return undefined;
+  try {
+    if (!(await file.stat()).isFile()) throw unreadableState();
+    const buffer = Buffer.alloc(4096);
+    const { bytesRead } = await file.read(buffer, 0, buffer.length, 0);
+    return buffer.toString("utf8", 0, bytesRead).split("\n", 1)[0];
+  } catch (error) {
+    if (error instanceof DomainError) throw error;
+    throw unreadableState();
+  } finally {
+    await file.close().catch(() => undefined);
+  }
+}
+
+/**
+ * Whether a rebase or bisect in any worktree of the repository started from
+ * the branch. Git lists such a worktree as detached, yet refuses to add
+ * another worktree on that branch.
+ */
+async function inProgressElsewhere(
+  repositoryPath: string,
+  ref: string,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const common = await text(
+    repositoryPath,
+    ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+    signal,
+  );
+  // A file where Git keeps its worktree folders would make Git fail only
+  // after the intent; it refuses here like any other unreadable state.
+  const linked = await readdir(join(common, "worktrees")).catch(
+    (error: NodeJS.ErrnoException) => {
+      if (error.code === "ENOENT") return [];
+      throw unreadableState();
+    },
+  );
+  // Git reads these files without their trailing newline and with or
+  // without the refs/heads/ prefix; so does this check. Like Git, it counts a
+  // bisect only while its log exists too.
+  const branch = ref.slice("refs/heads/".length);
+  const names = (line: string | undefined) =>
+    line?.replace(/^refs\/heads\//, "") === branch;
+  for (const admin of [
+    common,
+    ...linked.map((name) => join(common, "worktrees", name)),
+  ]) {
+    for (const state of [
+      join("rebase-merge", "head-name"),
+      join("rebase-apply", "head-name"),
+    ]) {
+      signal.throwIfAborted();
+      if (names(await stateLine(join(admin, state)))) return true;
+    }
+    if (
+      names(await stateLine(join(admin, "BISECT_START"))) &&
+      (await stateLine(join(admin, "BISECT_LOG"))) !== undefined
+    )
+      return true;
+  }
+  return false;
 }
 
 /**
@@ -74,18 +157,31 @@ export async function restoreLocalWorkspace(
     );
   }
   const ref = `refs/heads/${local.branch}`;
-  const symbolic = await git(
-    local.repositoryPath,
-    ["symbolic-ref", "-q", ref],
-    1 << 20,
-    signal,
-  )
-    .then(() => true)
-    .catch((error: unknown) => {
-      if (error instanceof UncertainExecutionError) throw error;
-      return false;
-    });
-  if (symbolic)
+  // One listing that succeeds whether or not the ref is symbolic, so a Git
+  // failure refuses instead of reading as "not symbolic".
+  let listed: string[];
+  try {
+    listed = (
+      await text(
+        local.repositoryPath,
+        ["for-each-ref", "--format=%(refname)%00%(symref)", ref],
+        signal,
+      )
+    )
+      .split("\n")
+      .filter((line) => line.startsWith(`${ref}\0`));
+  } catch (error) {
+    if (error instanceof UncertainExecutionError) throw error;
+    signal.throwIfAborted();
+    throw refuse(
+      `The branch ${local.branch} could not be read. Restore refused; nothing was changed.`,
+    );
+  }
+  if (!listed.length)
+    throw refuse(
+      `The branch ${local.branch} no longer exists. Restore refused; nothing was changed.`,
+    );
+  if (listed.length !== 1 || listed[0] !== `${ref}\0`)
     throw refuse(
       `The branch ${local.branch} is now a symbolic reference. Restore refused; nothing was changed.`,
     );
@@ -98,6 +194,7 @@ export async function restoreLocalWorkspace(
     );
   } catch (error) {
     if (error instanceof UncertainExecutionError) throw error;
+    signal.throwIfAborted();
     throw refuse(
       `The branch ${local.branch} no longer exists. Restore refused; nothing was changed.`,
     );
@@ -106,12 +203,23 @@ export async function restoreLocalWorkspace(
     throw refuse(
       `The branch ${local.branch} moved since it was archived (it was ${tip.slice(0, 7)}, now ${current.slice(0, 7)}). Restore refused; nothing was changed.`,
     );
-  const listing = await text(
-    local.repositoryPath,
-    ["worktree", "list", "--porcelain", "-z"],
-    signal,
-  );
-  if (listing.split("\0").includes(`branch ${ref}`))
+  const listing = (
+    await text(
+      local.repositoryPath,
+      ["worktree", "list", "--porcelain", "-z"],
+      signal,
+    )
+  ).split("\0");
+  // A registration Git kept for this folder makes Git refuse the add later.
+  // Checked first: such a record can still name the branch.
+  if (listing.includes(`worktree ${local.worktreePath}`))
+    throw refuse(
+      "Git still has a worktree registered where this workspace would be restored. Restore refused; nothing was changed.",
+    );
+  if (
+    listing.includes(`branch ${ref}`) ||
+    (await inProgressElsewhere(local.repositoryPath, ref, signal))
+  )
     throw refuse(
       `The branch ${local.branch} is checked out in another folder. Restore refused; nothing was changed.`,
     );
@@ -132,6 +240,8 @@ export async function restoreLocalWorkspace(
   store.beginRestore(id, tip);
   try {
     await mkdir(local.worktreePath, { mode: 0o700 });
+    // --no-checkout keeps Git from filling files in the new worktree's own
+    // configuration context, which the wrapper's probe does not read.
     const created = await directoryIdentity(local.worktreePath);
     await git(
       local.repositoryPath,
@@ -159,11 +269,7 @@ export async function restoreLocalWorkspace(
       deadline,
     );
     if (
-      (await text(
-        local.worktreePath,
-        ["symbolic-ref", "--short", "HEAD"],
-        deadline,
-      )) !== local.branch ||
+      (await headRef(local.worktreePath, deadline)) !== ref ||
       (await text(
         local.worktreePath,
         ["rev-parse", "--verify", "HEAD^{commit}"],

@@ -12,6 +12,7 @@ import {
   UncertainExecutionError,
 } from "./domain.js";
 import { git } from "./git.js";
+import { headRef } from "./local-worktree-identity.js";
 import { managedBranch } from "./workspace-names.js";
 import type { Store } from "./store.js";
 
@@ -175,10 +176,7 @@ export async function readAtBase<T>(
         )
           throw unsafe();
       }
-      if (
-        (await text(directory, ["symbolic-ref", "--short", "HEAD"])) !==
-        local.branch
-      )
+      if ((await headRef(directory, signal)) !== `refs/heads/${local.branch}`)
         throw unsafe();
       const common = async (cwd: string) =>
         directoryIdentity(
