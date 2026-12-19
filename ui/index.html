@@ -95,8 +95,10 @@
           </button>
           <div id="sidebar-empty" class="sidebar-empty">
             <span class="icon icon-folder-git-2" aria-hidden="true"></span>
-            <strong>No repositories yet</strong>
-            <p>Add a local Git repository to create your first workspace.</p>
+            <strong id="sidebar-empty-title">No repositories yet</strong>
+            <p id="sidebar-empty-note">
+              Add a local Git repository to create your first workspace.
+            </p>
           </div>
         </nav>
         <div class="sidebar-foot">
@@ -496,16 +498,6 @@
                   class="transcript"
                   aria-live="polite"
                 ></div>
-                <p id="next-step" class="next-step" hidden>
-                  <span class="next-label">Next</span>
-                  <span id="next-step-text" class="next-text"></span>
-                  <button
-                    id="next-step-action"
-                    class="button small"
-                    type="button"
-                    hidden
-                  ></button>
-                </p>
               </div>
             </div>
 
@@ -1202,6 +1194,37 @@
       </div>
     </dialog>
 
+    <dialog id="project-map" aria-labelledby="map-title">
+      <header class="sheet-head">
+        <h2 id="map-title">Project map</h2>
+        <button
+          id="map-close"
+          class="icon-button"
+          aria-label="Close project map"
+          data-close-dialog
+        >
+          <span class="icon icon-x" aria-hidden="true"></span>
+        </button>
+      </header>
+      <div class="map-columns">
+        <section class="map-worktrees" aria-label="Workspace branches">
+          <h3>Worktrees</h3>
+          <div id="map-branches"></div>
+          <details id="map-changes">
+            <summary>
+              <span class="icon icon-file-diff" aria-hidden="true"></span
+              >Changed files
+            </summary>
+            <code id="map-files-branch"></code>
+            <div id="map-files"></div>
+          </details>
+        </section>
+        <section class="map-plan" aria-label="Written roadmap">
+          <h3>Roadmap</h3>
+          <div id="map-plan"></div>
+        </section>
+      </div>
+    </dialog>
     <dialog id="roadmap-dialog" aria-labelledby="roadmap-dialog-title">
       <div class="dialog-form">
         <h2 id="roadmap-dialog-title">Choose a file to follow</h2>
@@ -1257,6 +1280,14 @@
           <span class="icon icon-x" aria-hidden="true"></span>
         </button>
       </header>
+      <details class="settings-section archive-settings" id="settings-archived">
+        <summary>Archived <span id="archived-count"></span></summary>
+        <p class="settings-note" id="archived-guide"></p>
+        <div id="archived-list"></div>
+        <button id="archived-more" type="button" class="button small" hidden>
+          Load more workspaces
+        </button>
+      </details>
       <section class="settings-section" aria-labelledby="settings-agent">
         <h3 id="settings-agent">Local agents</h3>
         <div class="agent-card">
@@ -1467,8 +1498,8 @@
         <strong class="mono" id="archive-target"></strong>
         <p>
           Archiving removes this worktree and keeps its branch and session
-          history. Uncommitted changes and ignored files block removal by
-          default.
+          history in Settings → Archived. Uncommitted changes and ignored files
+          block removal by default.
         </p>
         <label class="discard-option"
           ><input type="checkbox" id="archive-discard" />

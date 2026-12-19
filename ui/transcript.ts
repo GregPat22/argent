@@ -1,8 +1,7 @@
 import { agentName } from "./agent.js";
 // The workspace conversation: every run is one turn, oldest first.
-import type { RunView } from "../src/domain.js";
+import type { RunEvent, RunView } from "../src/domain.js";
 import { actions } from "./actions.js";
-import { commitEligible, openCommit } from "./commit.js";
 import {
   assign,
   byId,
@@ -17,6 +16,7 @@ import { markdown } from "./markdown.js";
 import {
   clock,
   duration,
+  displayText,
   isWorking,
   limitLabel,
   plural,
@@ -32,11 +32,8 @@ import {
   type Line,
   type Part,
 } from "./cards.js";
-import { openCandidateReview } from "./candidate.js";
-import { openChecks } from "./checks.js";
 import { conversationRecords } from "./cockpit.js";
-import { recordLine, runLine, type NextAction } from "./progress.js";
-import { openPublicationStatus } from "./publication.js";
+import { recordLine, runLine, toolCounts } from "./progress.js";
 import { state, turnRecord } from "./state.js";
 
 /** Turns shown before "Show earlier messages". */
@@ -51,7 +48,16 @@ interface Rendered {
   light?: HTMLElement | undefined;
   eventControls: HTMLButtonElement[];
   /** A working turn's step list, extended in place as events arrive. */
-  live?: { list: HTMLElement; count: number; key: string } | undefined;
+  live?:
+    | {
+        list: HTMLElement;
+        count: number;
+        key: string;
+        commentary?: Commentary;
+        start: number;
+        range: HTMLElement | undefined;
+      }
+    | undefined;
   /** The check and publication lines placed after this turn. */
   tail: HTMLElement;
   tailKey: string;
@@ -65,6 +71,57 @@ export function visibleRuns(): RunView[] {
     ? state.runs
     : state.runs.slice(0, VISIBLE_TURNS);
   return [...newestFirst].reverse();
+}
+
+interface Commentary {
+  quote: HTMLElement;
+  activity: HTMLElement;
+  errors: HTMLElement;
+}
+
+// Only the CLI's typed requests describe activity. A request may be denied.
+// Keep prose separate and attributed, even when it claims a check passed.
+function updateCommentary(
+  view: Commentary,
+  events: readonly RunEvent[],
+  said: string | undefined,
+) {
+  const counts = toolCounts(events);
+  const last = events.findLast(
+    (event) => event.type === "agent.log" && event.data.kind === "tool",
+  );
+  const latest = last?.data.request;
+  const label =
+    latest === "command"
+      ? "Command requested"
+      : latest === "edit"
+        ? "Edit requested"
+        : latest === "read"
+          ? "Read requested"
+          : latest === "web"
+            ? "Web request"
+            : last
+              ? "Tool requested"
+              : "Activity";
+  const prefix = counts.atLeast ? "at least " : "";
+  assign(
+    view.activity,
+    "textContent",
+    counts.calls
+      ? `${label} · ${prefix}${plural(counts.calls, "tool call")}`
+      : label,
+  );
+  assign(
+    view.errors,
+    "textContent",
+    counts.errors ? prefix + plural(counts.errors, "tool error") : "",
+  );
+  assign(view.quote, "hidden", !said);
+  assign(
+    view.quote,
+    "textContent",
+    said ? "“" + displayText(said.trim()) + "”" : "",
+  );
 }
 
 function stepRow(step: Step): HTMLElement {
@@ -114,7 +171,12 @@ function statusText(run: RunView): string {
     return `${statusLabels[run.status]}${run.status === "completed" ? took : ""}`;
   }
   return lineText(
-    runLine(run, events, turnFrom(events).reason, Date.now()).parts,
+    runLine(
+      run,
+      events,
+      run.status === "failed" ? turnFrom(events).reason : "",
+      Date.now(),
+    ).parts,
   );
 }
 
@@ -240,21 +302,55 @@ function liveKey(run: RunView): string {
   ]);
 }
 
-/**
- * Appends a working turn's new steps to its existing list, so earlier rows,
- * a text selection and hover survive polling. Only the new rows animate in.
- * Returns false when the turn must be rebuilt instead.
- */
+function eventRange(start: number, total: number) {
+  return `Events ${start + 1}–${Math.min(start + EVENT_PAGE_SIZE, total)} of ${total}`;
+}
+
+/** Update a working turn without replacing the open log or earlier rows. */
 function extendLive(run: RunView, item: Rendered): boolean {
   const record = turnRecord(run.id);
   if (
     !item.live ||
     !isWorking(run.status) ||
     item.live.key !== liveKey(run) ||
-    record.events.length > EVENT_PAGE_SIZE
+    (!item.live.range && record.events.length > EVENT_PAGE_SIZE)
   )
     return false;
-  const steps = turnFrom(record.events).steps;
+  const live = item.live;
+  const events = record.events;
+  const start =
+    record.eventPageStart ?? Math.max(0, events.length - EVENT_PAGE_SIZE);
+  if (live.range) {
+    // Drop just the rows that slid off the page. A pinned earlier page
+    // keeps all its nodes and selection while the total advances.
+    if (start > live.start) {
+      const dropped = turnFrom(events.slice(live.start, start)).steps.length;
+      if (dropped >= live.count) return false;
+      for (let i = 0; i < dropped; i++) live.list.firstElementChild?.remove();
+      live.count -= dropped;
+      live.start = start;
+    }
+    assign(live.range, "textContent", eventRange(start, events.length));
+  }
+  const { steps, says } = turnFrom(
+    live.range ? events.slice(start, start + EVENT_PAGE_SIZE) : events,
+  );
+  if (live.commentary) {
+    const comment = live.range
+      ? events.findLast(
+          (event) =>
+            event.type === "agent.log" &&
+            event.data.kind === "text" &&
+            typeof event.data.message === "string" &&
+            event.data.message,
+        )?.data.message
+      : says.at(-1);
+    updateCommentary(
+      live.commentary,
+      events,
+      typeof comment === "string" ? comment : undefined,
+    );
+  }
   if (steps.length < item.live.count) return false;
   if (steps.length > item.live.count) {
     if (item.live.count === 0) item.live.list.replaceChildren();
@@ -306,8 +402,11 @@ function turnElement(run: RunView): Rendered {
   const start =
     record.eventPageStart ??
     Math.max(0, record.events.length - EVENT_PAGE_SIZE);
-  const turn = turnFrom(record.events.slice(start, start + EVENT_PAGE_SIZE));
   const summary = turnFrom(record.events);
+  const turn =
+    record.events.length <= EVENT_PAGE_SIZE
+      ? summary
+      : turnFrom(record.events.slice(start, start + EVENT_PAGE_SIZE));
   const agent = run.simulation ? "Scripted demo" : agentName(run.agent);
   const working = isWorking(run.status);
   const meta = h(
@@ -366,6 +465,8 @@ function turnElement(run: RunView): Rendered {
       statusBox,
     ),
   );
+  let pages: HTMLElement | undefined;
+  let range: HTMLElement | undefined;
   if (record.events.length > EVENT_PAGE_SIZE) {
     const pageButton = (earlier: boolean) => {
       const button = h("button", {
@@ -375,6 +476,9 @@ function turnElement(run: RunView): Rendered {
         data: { action: earlier ? "earlier-events" : "later-events" },
         on: {
           click: () => {
+            const start =
+              record.eventPageStart ??
+              Math.max(0, record.events.length - EVENT_PAGE_SIZE);
             if (earlier)
               record.eventPageStart = Math.max(0, start - EVENT_PAGE_SIZE);
             else {
@@ -400,24 +504,27 @@ function turnElement(run: RunView): Rendered {
       eventControls.push(button);
       return button;
     };
-    reply.append(
-      h(
-        "nav",
-        {
-          class: "event-pages",
-          attrs: { "aria-label": `Activity history for ${run.task}` },
-        },
-        pageButton(true),
-        h("span", {
-          text: `Events ${start + 1}–${Math.min(start + EVENT_PAGE_SIZE, record.events.length)} of ${record.events.length}`,
-        }),
-        pageButton(false),
-      ),
+    range = h("span", { text: eventRange(start, record.events.length) });
+    pages = h(
+      "nav",
+      {
+        class: "event-pages",
+        attrs: { "aria-label": `Activity history for ${run.task}` },
+      },
+      pageButton(true),
+      range,
+      pageButton(false),
     );
   }
   if (working) {
     const live = h("ol", { class: "steps live" });
-    liveList = { list: live, count: turn.steps.length, key: liveKey(run) };
+    liveList = {
+      list: live,
+      count: turn.steps.length,
+      key: liveKey(run),
+      start,
+      range,
+    };
     for (const step of turn.steps) live.append(stepRow(step));
     if (!turn.steps.length)
       live.append(
@@ -429,20 +536,63 @@ function turnElement(run: RunView): Rendered {
               : "Starting…",
         }),
       );
-    reply.append(live);
+    if (run.simulation) {
+      if (pages) reply.append(pages);
+      reply.append(live);
+    } else {
+      const commentary = {
+        quote: h("p", {
+          class: "live-quote",
+          attrs: { "aria-label": `Latest comment from ${agent}` },
+        }),
+        activity: h("span", { class: "live-activity" }),
+        errors: h("span", { class: "live-errors" }),
+      };
+      liveList.commentary = commentary;
+      updateCommentary(commentary, record.events, summary.says.at(-1));
+      const log = h(
+        "details",
+        { class: "steps-disclosure" },
+        h(
+          "summary",
+          {},
+          icon("chevron-right", "disclosure-icon"),
+          commentary.activity,
+          commentary.errors,
+        ),
+        pages,
+        live,
+      );
+      if (record.eventPageStart !== null) log.open = true;
+      reply.append(commentary.quote, log);
+    }
   } else {
-    if (turn.says.length)
+    if (pages) reply.append(pages);
+    // Keep consecutive reply blocks together. Earlier comments preceding
+    // a tool call stay in chronological order with that call.
+    const lastTool = turn.steps.findLastIndex((step) => step.kind === "tool");
+    const split =
+      !run.simulation &&
+      turn.steps.slice(lastTool + 1).some((step) => step.kind === "say")
+        ? lastTool + 1
+        : 0;
+    const replies = turn.steps
+      .slice(split)
+      .filter((step) => step.kind === "say");
+    if (replies.length)
       reply.append(
         h(
           "div",
           { class: "says" },
           h("span", { class: "says-label", text: `${agent} says` }),
-          ...turn.says.map((said) =>
+          ...replies.map(({ text: said }) =>
             h("div", { class: "says-text" }, ...markdown(said)),
           ),
         ),
       );
-    const others = turn.steps.filter((step) => step.kind !== "say");
+    const others = turn.steps.filter(
+      (step, index) => step.kind !== "say" || index < split,
+    );
     if (others.length) {
       const list = h("ol", { class: "steps" });
       for (const step of others) list.append(stepRow(step));
@@ -606,7 +756,7 @@ export function renderTranscript(): void {
 
 /**
  * The latest check and receipt follow the turn whose recorded head they
- * name, or the last turn; the next step follows the latest turn. Each is
+ * name, or the last turn. Each is
  * written only when it changes.
  */
 function paintRecords(runs: readonly RunView[]): void {
@@ -636,66 +786,6 @@ function paintRecords(runs: readonly RunView[]): void {
     item.tailKey = key;
     item.tail.replaceChildren(...list.map((line) => progressElement(line)));
   }
-  // The next step is replaced, never appended, when the records change.
-  nextAction = records.next?.action ?? null;
-  show("next-step", !!records.next && runs.length > 0);
-  const text = byId("next-step-text");
-  const key = records.next
-    ? lineKey({ parts: records.next.parts, tone: "silver" })
-    : "";
-  if (text.dataset.key !== key) {
-    text.dataset.key = key;
-    text.replaceChildren(...partNodes(records.next?.parts ?? []));
-  }
-  const label = nextAction ? NEXT_LABELS[nextAction] : "";
-  setText("next-step-action", label);
-  show("next-step-action", !!label);
-  enable(
-    "next-step-action",
-    state.connected &&
-      !state.mutationBusy &&
-      (nextAction !== "commit" || commitEligible()),
-  );
-}
-
-/** The existing action each next step offers, by its kind. */
-const NEXT_LABELS: Record<NonNullable<NextAction>, string> = {
-  commit: "Review staged changes",
-  reconcile: "Check agent process group",
-  checks: "Open Checks",
-  publication: "Draft publication status",
-  commands: "Open Commands",
-  review: "Review this commit",
-};
-let nextAction: NextAction = null;
-
-export function wireNextStep(): void {
-  byId("next-step-action").addEventListener("click", () => {
-    switch (nextAction) {
-      case "commit":
-        openCommit("next-step-action");
-        break;
-      case "reconcile": {
-        const run = state.runs.find(
-          (item) => item.status === "needs_attention",
-        );
-        if (run) actions.reconcileAgent(run.id);
-        break;
-      }
-      case "checks":
-        openChecks();
-        break;
-      case "publication":
-        void openPublicationStatus();
-        break;
-      case "commands":
-        byId("workspace-commands").click();
-        break;
-      case "review":
-        openCandidateReview();
-        break;
-    }
-  });
 }
 
 export function resetTranscript(): void {

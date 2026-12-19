@@ -174,37 +174,56 @@ test("archive confirmation identifies its branch, resets discard, and sends once
   ]);
 });
 
-test("an archived workspace leaves the main list for its repository's Archived fold", async () => {
-  const { element, workspaces, poll } = await launch();
+test("Settings keeps archived history distinct from Restore across polls and renames", async () => {
+  const { element, workspaces, poll, sent } = await launch();
   const list = element("workspace-list");
-  const fold = () => list.find((node) => node.tagName === "DETAILS");
-  const row = (id: string) =>
-    list.find((node) => node.dataset.workspaceId === id)!;
-  const inFold = (id: string) => !!fold()?.find((node) => node === row(id));
-  assert.equal(fold(), undefined);
+  const archives = element("archived-list");
+  const row = () => archives.find((node) => node.dataset.workspaceId === "one");
+  assert.equal(row(), undefined);
   element("workspace-archive").click();
   element("archive-confirm").click();
   await settle();
+  await openWorkspace(element, "two");
+  element("settings-open").click();
+  assert.equal(element("settings-dialog").open, true);
+  assert.equal(element("archived-count").textContent, "1");
+  assert.equal(
+    list.find((node) => node.dataset.workspaceId === "one"),
+    undefined,
+  );
+  assert.equal(
+    archives.find((node) => node.dataset.workspaceId === "two"),
+    undefined,
+  );
+  assert.equal(element("settings-archived").open, false);
+  element("settings-archived").open = true;
+  workspaces[0]!.name = "My saved work";
   await poll();
-  // The selected workspace moved into the fold, which opened to keep it in view.
-  assert.equal(inFold("one"), true);
-  assert.equal(inFold("two"), false);
-  assert.equal(fold()!.open, true);
-  assert.match(fold()!.text, /Archived\s+1/);
-  // Closed by the person while another workspace is in view, it stays closed.
-  row("two").click();
+  assert.equal(element("settings-archived").open, true);
+  assert.match(row()!.text, /My saved work.*argent\/one/);
+  row()!.click();
   await settle();
-  fold()!.open = false;
-  fold()!.fire("toggle");
-  workspaces.find((w) => w.id === "two")!.name = "Renamed";
-  await poll();
-  assert.equal(inFold("one"), true);
-  assert.equal(fold()!.open, false);
-  fold()!.open = true;
-  fold()!.fire("toggle");
-  workspaces.find((w) => w.id === "two")!.name = "Renamed again";
-  await poll();
-  assert.equal(fold()!.open, true);
+  assert.equal(element("settings-dialog").open, false);
+  assert.equal(element("workspace-state").textContent, "Archived");
+  assert.deepEqual(sent, [["one", false]]);
+  await openWorkspace(element, "two");
+  element("settings-open").click();
+  const restore = archives.find((node) =>
+    node.className.includes("archive-restore"),
+  )!;
+  await poll(false);
+  restore.fire("click");
+  assert.deepEqual(sent, [["one", false]]);
+  await poll(true);
+  restore.click();
+  await settle();
+  assert.deepEqual(sent, [
+    ["one", false],
+    ["restore", "one"],
+  ]);
+  assert.equal(row(), undefined);
+  assert.equal(element("archived-count").textContent, "0");
+  assert.ok(list.find((node) => node.dataset.workspaceId === "one"));
 });
 
 test("right-clicking a row opens that workspace's actions, which forward to the header's", async () => {
@@ -250,7 +269,11 @@ test("right-clicking a row opens that workspace's actions, which forward to the 
   assert.deepEqual(sent, [["two", false]]);
   // An archived workspace offers Restore instead of Archive or Copy path.
   await poll();
-  row("two").fire("contextmenu", { clientX: 1, clientY: 1 });
+  element("settings-open").click();
+  element("archived-list")
+    .find((node) => node.dataset.workspaceId === "two")!
+    .fire("contextmenu", { clientX: 1, clientY: 1 });
+  assert.equal(element("settings-dialog").open, false);
   await settle();
   assert.deepEqual(labels(), [
     "Rename workspace…",

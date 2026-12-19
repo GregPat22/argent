@@ -70,11 +70,22 @@ worktree identity before accepting a turn.
 Argent offers no separate Delete. It never deletes a branch it created; the
 branch stays in the repository, where a person can delete it with Git.
 
+### Archive navigation revision (in development)
+
+Move the folded Archived group to Settings. Show repository and branch
+alongside the workspace name. Opening history and restoring the kept branch
+must be distinct actions. Keep search, the workspace menu and right-click.
+Only confirmed archives leave the sidebar. An uncertain archive or restore
+stays visible there. The development fixture against baseline `ccbbb99`
+on 18 December 2026 checks a clean archive with a local commit, the Settings
+row and a right-click restore at the same tip. The usability review in
+[Exit evidence](#exit-evidence) remains open.
+
 ### Archived group implementation evidence
 
 What `main` does:
 
-- Each repository in the sidebar lists its active workspaces, then a folded
+- In the original layout, each repository in the sidebar lists its active workspaces, then a folded
   **Archived** group with a count, shown only when that repository has a
   confirmed archive. An archive still awaiting inspection stays in the main
   list, where it needs a person.

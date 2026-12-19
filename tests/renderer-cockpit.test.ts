@@ -398,14 +398,11 @@ function cardText(app: App): string {
   ].join("\n");
 }
 
-test("the commit next step opens staged review before creating anything", async () => {
+test("the workspace menu offers staged review without a recommendation or automatic commit", async () => {
   const app = await launch({ runs: [run("r1", "completed")], turnHead: BASE });
-  assert.equal(
-    words(app.element("next-step-text")),
-    "Commit the changes to check them",
-  );
-  const button = app.element("next-step-action");
-  assert.equal(button.hidden, false);
+  assert.doesNotMatch(html, /next-step|Commit the changes to check them/);
+  const button = app.element("workspace-commit");
+  assert.equal(button.disabled, false);
   button.click();
   assert.equal(app.element("commit-dialog").open, true);
   assert.equal(app.element("commit-confirm").disabled, true);
@@ -882,13 +879,18 @@ test("cards keep a fixed order, each header a named button in reading order", ()
   assert.ok(html.indexOf('id="cockpit"') < html.indexOf('id="changes-scrim"'));
 });
 
-test("a changed line fades out, then the new one rises in; a running clock swaps in place", async () => {
+test("a changed line appears without waiting for animation; a running clock swaps in place", async () => {
   const app = await launch({ runs: [run("r1", "completed")] });
   const glance = app.element("card-evidence-glance");
   await app.answer(app.checkReads, null);
   assert.equal(content(glance), "No check recorded for abc1234");
   display(glance);
-  // A new reading: the old text leaves before the new one is drawn.
+  let entrances = 0;
+  Object.assign(glance, {
+    animate: () => {
+      entrances++;
+    },
+  });
   app.setRuns([run("r2", "running", 20), run("r1", "completed")]);
   await app.poll();
   app.setRuns([run("r2", "completed", 20), run("r1", "completed")]);
@@ -898,43 +900,27 @@ test("a changed line fades out, then the new one rises in; a running clock swaps
   running.result = null;
   running.createdAt = Date.now() - 62_000;
   await app.answer(app.checkReads, running);
-  assert.ok(classes(glance).includes("glance-out"));
-  assert.equal(content(glance), "No check recorded for abc1234");
-  // The accessible name is already the new line.
+  assert.equal(entrances, 1);
   assert.match(
     app.glance("evidence")!,
     /^Evidence: Checks running, abc1234, 1m 0[2-3]s$/,
   );
-  glance.fire("animationend", {
-    type: "animationend",
-    animationName: "glance-out",
-  });
   assert.match(content(glance), /^Checks running · abc1234 · 1m 0[2-3]s$/);
-  assert.ok(classes(glance).includes("glance-in"));
-  glance.fire("animationend", {
-    type: "animationend",
-    animationName: "glance-in",
-  });
-  assert.ok(!classes(glance).includes("glance-in"));
   // Only queued and running pulse.
   assert.equal(app.element("card-evidence").dataset.pulse, "true");
   // The clock advances by swapping its digits, with no transition.
   const clockNode = glance.find((node) => node.className === "clock");
   assert.ok(clockNode);
   await app.poll();
-  assert.ok(!classes(glance).includes("glance-out"));
+  assert.equal(entrances, 1);
   assert.equal(
     glance.find((node) => node.className === "clock"),
     clockNode,
   );
-  // A transition cut short (the card hid) draws the new line at once.
+  // No animation event is needed to draw another new line.
   app.checkPoll();
   await app.answer(app.checkReads, check("c1"));
-  assert.ok(classes(glance).includes("glance-out"));
-  glance.fire("animationcancel", {
-    type: "animationcancel",
-    animationName: "glance-out",
-  });
+  assert.equal(entrances, 2);
   assert.equal(content(glance), "Passed for abc1234 · 0 judging changes");
   assert.ok(!classes(glance).includes("glance-in"));
   assert.equal(app.element("card-evidence").dataset.pulse, "false");
@@ -1103,7 +1089,7 @@ test("each sidebar row gains its reason line and state glyph from the summary", 
   assert.doesNotMatch(content(list), /All tests pass|fedcba9|agent-only/);
 });
 
-/* ---------- Spec 0020, "Progress lines" and "The next step" ---------- */
+/* ---------- Spec 0020, "Progress lines" ---------- */
 
 const words = (node: FakeElement): string =>
   node.text.replace(/\s+/g, " ").trim();
@@ -1156,7 +1142,7 @@ const workedEvents = (runId: string): RunEvent[] => [
   runEvent(runId, "run.completed", 136_000),
 ];
 
-test("a turn ends in progress lines from records, and one next step follows the latest", async () => {
+test("a turn ends with independent records and no command lookup", async () => {
   const app = await launch({
     runs: [run("r1", "completed")],
     events: { r1: workedEvents("r1") },
@@ -1183,8 +1169,6 @@ test("a turn ends in progress lines from records, and one next step follows the 
     "Argent recorded abc1234 · 5 files · not tested",
   ]);
 
-  // Until the check and receipt are read, the next step says nothing.
-  assert.equal(app.element("next-step").hidden, true);
   await app.answer(app.checkReads, check("c1"));
   await app.answer(app.receiptReads, null);
   const tail = all(transcript, (item) => classes(item).includes("turn-tail"));
@@ -1192,47 +1176,22 @@ test("a turn ends in progress lines from records, and one next step follows the 
   assert.deepEqual(progressLines(tail[0]!), [
     "Checks passed for abc1234 · 0 judging changes · 0s",
   ]);
-  assert.equal(app.element("next-step").hidden, false);
-  assert.equal(
-    words(app.element("next-step-text")),
-    "Open a draft pull request for abc1234",
-  );
-  assert.equal(
-    app.element("next-step-action").textContent,
-    "Review this commit",
-  );
-  assert.equal(app.element("next-step-action").hidden, false);
-
-  // A new turn: no next step while it works; the line is replaced when it
-  // ends, never appended. The approval is read once, when the turn ends.
   assert.deepEqual(app.configurationReads, []);
   app.setRuns([run("r2", "running", 20), run("r1", "completed")]);
   await app.poll();
-  assert.equal(app.element("next-step").hidden, true);
   app.setRuns([run("r2", "completed", 20), run("r1", "completed")]);
   await app.poll();
-  assert.deepEqual(app.configurationReads, ["one"]);
+  assert.deepEqual(app.configurationReads, []);
   await app.answer(app.receiptReads, receipt());
   assert.deepEqual(
     progressLines(transcript).filter((line) => line.startsWith("Draft")),
     ["Draft #123 opened for abc1234"],
   );
-  assert.equal(
-    words(app.element("next-step-text")),
-    "Review the draft on GitHub; merging is yours",
-  );
-  assert.equal(
-    app.element("next-step-action").textContent,
-    "Draft publication status",
-  );
-
-  // No agent text in any progress line or the next step.
   const shown = [
     ...progressLines(transcript),
     ...all(transcript, (item) => classes(item).includes("status-text")).map(
       words,
     ),
-    words(app.element("next-step")),
   ].join("\n");
   for (const agent of [
     "All tests pass",
@@ -1259,33 +1218,20 @@ test("the check line follows the turn whose head it names, or the last turn", as
   assert.deepEqual(progressLines(tails[1]!), [
     "Checks failed for def5678 · test exited 1 · 0s",
   ]);
-  assert.equal(
-    words(app.element("next-step-text")),
-    "Review abc1234 for checks",
-  );
 });
 
-test("unapproved commands come before checks, and an uncertain run offers its existing action", async () => {
-  const app = await launch({
-    runs: [run("r1", "running")],
-    approved: false,
-  });
-  // Nothing is read while the turn runs; its end reads the approval.
+test("commands stay on demand and uncertain runs retain their own recovery action", async () => {
+  const app = await launch({ runs: [run("r1", "running")], approved: false });
   app.setRuns([run("r1", "completed")]);
   await app.poll();
-  await app.answer(app.receiptReads, null);
-  assert.equal(
-    words(app.element("next-step-text")),
-    "Approve the commands in Commands",
-  );
-  assert.equal(app.element("next-step-action").textContent, "Open Commands");
-
+  assert.deepEqual(app.configurationReads, []);
+  app.element("workspace-commands").click();
+  await settle();
+  assert.deepEqual(app.configurationReads, ["one"]);
   const uncertain = await launch({ runs: [run("r1", "needs_attention")] });
-  assert.equal(
-    words(uncertain.element("next-step-text")),
-    "Check what happened before continuing",
-  );
-  const action = uncertain.element("next-step-action");
+  const action = uncertain
+    .element("transcript")
+    .find((node) => node.getAttribute("data-action") === "reconcile-agent")!;
   assert.equal(action.textContent, "Check agent process group");
   action.click();
   await settle();
@@ -1556,4 +1502,109 @@ test("an unchanged poll writes nothing to the roadmap card", async () => {
       .children.map((child, index) => child === body[index]),
     body.map(() => true),
   );
+});
+
+test("ready cards paint under a resting pointer and distinguish a cached list from a fresh reading", async () => {
+  const app = await launch();
+  const body = app.element("card-changes-body");
+  const toggle = app.element("card-changes-head");
+  app.element("cockpit").fire("pointerenter");
+  toggle.click();
+  await app.answer(app.changeReads, changes());
+  const first = button(body, "a.ts")!;
+  assert.ok(first);
+  assert.equal(first.disabled, false);
+  await app.poll();
+  assert.equal(button(body, "a.ts"), first);
+  toggle.click();
+  toggle.click();
+  assert.equal(app.changeReads.length, 2);
+  assert.match(content(body), /Refreshing… Showing the previous reading/);
+  assert.equal(button(body, "a.ts")!.disabled, true);
+  await app.select("two");
+  assert.doesNotMatch(content(body), /a.ts/);
+  app.changeReads[1]!.resolve(changes());
+  await settle();
+  assert.doesNotMatch(content(body), /a.ts/);
+  await app.answer(app.changeReads, { ...changes("two"), files: [] });
+  assert.equal(
+    app.glance("changes"),
+    "Changes: No changes against base 9f3c2e1",
+  );
+  assert.doesNotMatch(content(body), /Refreshing|a.ts/);
+});
+
+test("project map groups real branches, opens nested paths on request and reuses the same diff", async () => {
+  const app = await launch();
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading("# Ship\n- [ ] Plan\n  - [ ] Review\n"),
+  );
+  app.element("card-roadmap-head").click();
+  button(app.element("card-roadmap-body"), "Explore project map")!.click();
+  const branches = app.element("map-branches");
+  assert.equal(app.element("project-map").open, true);
+  assert.equal(all(branches, (n) => classes(n).includes("map-base")).length, 1);
+  assert.equal(
+    all(branches, (n) => classes(n).includes("map-branch")).length,
+    2,
+  );
+  assert.match(content(branches), /argent\/oneCurrent/);
+  assert.doesNotMatch(content(branches), /demo/);
+  assert.equal(
+    all(app.element("map-plan"), (n) => classes(n).includes("plan-children"))
+      .length,
+    1,
+  );
+  assert.equal(app.changeReads.length, 0);
+  const files = app.element("map-changes");
+  files.open = true;
+  files.fire("toggle");
+  assert.equal(app.changeReads.length, 1);
+  await app.answer(app.changeReads, changes());
+  const paths = app.element("map-files");
+  assert.match(content(paths), /"src"/);
+  button(paths, "a.ts")!.click();
+  assert.equal(app.element("project-map").open, false);
+  assert.match(app.element("changes-file-title").textContent, /src\/a.ts/);
+  assert.equal(app.changeReads.length, 1);
+});
+
+test("map queue preserves written fields, folds checked rows and switches to the selected workspace", async () => {
+  const app = await launch();
+  await app.answer(
+    app.roadmapReads,
+    roadmapReading(
+      [
+        "## Work queue",
+        "| # | Item | Status | Depends on | Done when |",
+        "| --- | --- | --- | --- | --- |",
+        ...[1, 2, 3].map((n) => `| ${n} | Closed ${n} | Done | | |`),
+        "| 7 | Review | Next | 3 | <img src=x> |",
+        "| 8 | Publish | Planned | 7 | Ship |",
+      ].join("\n"),
+    ),
+  );
+  app.element("card-roadmap-head").click();
+  button(app.element("card-roadmap-body"), "Explore project map")!.click();
+  const plan = app.element("map-plan");
+  assert.equal(
+    app.glance("roadmap"),
+    "Roadmap: 3 of 5 checked, First open, Review",
+  );
+  assert.match(content(plan), /3 checked at base/);
+  assert.match(content(plan), /Publishsecond open#8Status in filePlanned/);
+  assert.match(
+    content(plan),
+    /Reviewfirst open#7Status in fileNextDepends on3Done when<img src=x>/,
+  );
+  assert.equal(
+    plan.find((n) => n.tagName === "IMG"),
+    undefined,
+  );
+  assert.equal(app.changeReads.length, 0);
+  button(app.element("map-branches"), "Open workspace")!.click();
+  await settle();
+  assert.equal(app.element("project-map").open, false);
+  assert.equal(app.element("workspace-branch").textContent, "argent/two");
 });

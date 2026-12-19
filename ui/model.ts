@@ -129,13 +129,13 @@ export interface WorkspaceGroup {
    * a person.
    */
   items: Workspace[];
-  /** Workspaces whose archive is confirmed, shown in a folded group. */
+  /** Workspaces whose archive is confirmed, shown in Settings. */
   archived: Workspace[];
 }
 
 /**
  * Groups workspaces by repository, newest group first, keeping input order.
- * A confirmed archive leaves the main list for the group's Archived fold; an
+ * A confirmed archive leaves the main list for Settings → Archived; an
  * archive still awaiting inspection stays in the main list, where it needs
  * a person.
  */
