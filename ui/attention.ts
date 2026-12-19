@@ -72,6 +72,7 @@ export function attention(
     return needs(1, "Archive needs inspection");
   if (workspace.restoreNeedsAttention)
     return needs(1, "Restore needs inspection");
+  if (agent?.awaitingPermission) return needs(2, name + " needs permission");
   if (agent?.status === "failed") return needs(2, name + " failed");
   if (
     check &&

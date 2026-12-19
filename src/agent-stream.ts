@@ -5,6 +5,10 @@ const MAX_STREAM_BYTES = 64 << 20;
 export interface StreamEvent {
   type: string;
   subtype?: string;
+  request_id?: unknown;
+  request?: unknown;
+  response?: unknown;
+  permissionMode?: unknown;
   session_id?: string;
   model?: string;
   is_error?: boolean;

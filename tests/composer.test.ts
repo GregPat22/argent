@@ -218,29 +218,35 @@ test("Enter sends straight to the service with edits only and the default limit"
   assert.match(ui.element("transcript").text, /inspect the change/);
 });
 
-test("full access needs one confirmation per workspace and resets after each send", async () => {
+test("full access needs an explicit choice and resets after each send", async () => {
   const ui = await launch();
   const toggle = ui.element("permission-toggle");
-  assert.equal(toggle.textContent, "Edits only");
+  assert.equal(ui.element("permission-mode").textContent, "Edits only");
   toggle.click();
   assert.equal(ui.element("full-access-confirm").popoverOpen, true);
   assert.equal(ui.element("codex-access-note").hidden, true);
-  assert.equal(toggle.textContent, "Edits only", "not granted until allowed");
+  assert.equal(
+    ui.element("permission-mode").textContent,
+    "Edits only",
+    "not granted until allowed",
+  );
   ui.element("full-access-allow").click();
-  assert.equal(toggle.textContent, "Full access");
+  assert.equal(ui.element("permission-mode").textContent, "Full access · once");
   await ui.type("run the tests");
   await ui.enter();
   assert.equal(ui.created[0]![4], "full");
-  assert.equal(toggle.textContent, "Edits only");
+  assert.equal(ui.element("permission-mode").textContent, "Edits only");
   // The run is still active, so finish it before the next message.
   ui.runs[0]!.status = "completed";
   await ui.poll();
-  ui.element("full-access-confirm").popoverOpen = false;
   toggle.click();
-  assert.equal(ui.element("full-access-confirm").popoverOpen, false);
-  assert.equal(toggle.textContent, "Full access");
+  assert.equal(ui.element("full-access-confirm").popoverOpen, true);
+  assert.equal(ui.element("permission-mode").textContent, "Edits only");
+  ui.element("full-access-allow").click();
+  assert.equal(ui.element("permission-mode").textContent, "Full access · once");
   toggle.click();
-  assert.equal(toggle.textContent, "Edits only");
+  ui.element("full-access-keep").click();
+  assert.equal(ui.element("permission-mode").textContent, "Edits only");
 });
 
 test("an unconfirmed message keeps its key and text until a retry is accepted", async () => {
@@ -323,7 +329,7 @@ test("a local composer says plainly that work runs as you, in either mode", asyn
   assert.equal(note(), "Runs as you · not a sandbox");
   ui.element("permission-toggle").click();
   ui.element("full-access-allow").click();
-  assert.equal(ui.element("permission-toggle").textContent, "Full access");
+  assert.equal(ui.element("permission-mode").textContent, "Full access · once");
   assert.equal(note(), "Runs as you · not a sandbox");
 
   const demo = await launch({ local: false });

@@ -80,7 +80,7 @@ export interface Workspace {
   symbol?: string;
 }
 
-/** `edits`: file edits only, prompts denied. `full`: commands without approval. */
+/** `edits`: no blanket command grant. `full`: commands without approval. */
 export type PermissionMode = "edits" | "full";
 
 /** Only plain model identifiers from the matching CLI initialization event. */
@@ -154,7 +154,15 @@ export interface RunEvent {
   createdAt: number;
 }
 
-export type RunView = Omit<Run, "leaseToken">;
+export interface PermissionRequest {
+  id: string;
+  command: string;
+}
+
+export type RunView = Omit<Run, "leaseToken"> & {
+  /** A snapshot of a live request. Never recover one from history. */
+  permissionRequest?: PermissionRequest;
+};
 
 export interface Page<T> {
   items: T[];

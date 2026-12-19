@@ -117,9 +117,11 @@ function renderHeader(): void {
         ? archiveLabel(workspace) || "Stopped"
         : review
           ? "Needs review"
-          : working
-            ? "Working"
-            : "Ready";
+          : state.runs.some((run) => run.permissionRequest)
+            ? "Needs permission"
+            : working
+              ? "Working"
+              : "Ready";
   setText("workspace-state", label);
   show("workspace-state", !!workspace && label !== "Ready");
   assign(

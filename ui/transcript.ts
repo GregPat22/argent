@@ -161,6 +161,7 @@ function stepRow(step: Step): HTMLElement {
 function statusText(run: RunView): string {
   if (isWorking(run.status) && !state.connected)
     return `${statusLabels[run.status]} when last seen`;
+  if (run.permissionRequest) return "Waiting for permission";
   const events = turnRecord(run.id).events;
   if (run.simulation) {
     if (isWorking(run.status))
@@ -290,6 +291,7 @@ function liveKey(run: RunView): string {
   const record = turnRecord(run.id);
   return JSON.stringify([
     run.status,
+    run.permissionMode,
     run.simulation,
     product(run)?.icon,
     requestedModel(run),
@@ -654,6 +656,7 @@ function signature(run: RunView): string {
   const record = turnRecord(run.id);
   return JSON.stringify([
     run.status,
+    run.permissionMode,
     run.simulation,
     product(run)?.icon,
     requestedModel(run),

@@ -1,9 +1,9 @@
 import { agentName } from "./agent.js";
 // The composer sends a message straight to the selected workspace. Permission
-// and time limit are chips; Full access is confirmed once per workspace and
+// and time limit are chips; Full access applies to one message and
 // returns to edits only after every send. An unconfirmed submission keeps its
 // idempotency key until the service accepts or rejects it.
-import type { PermissionMode } from "../src/domain.js";
+import type { PermissionMode, RunView } from "../src/domain.js";
 import { actions, api } from "./actions.js";
 import {
   assign,
@@ -18,6 +18,7 @@ import {
 import { mergeHistory } from "./history.js";
 import {
   composerGate,
+  displayText,
   isLocal,
   isWorking,
   limitChoices,
@@ -31,6 +32,7 @@ import { renderComposerChoices, wireChoices } from "./run-choices.js";
 
 let composerWorkspace = "";
 let limitKind = "";
+let permissionWorkspace = "";
 
 const input = () => byId<HTMLTextAreaElement>("composer-input");
 
@@ -113,20 +115,33 @@ export function renderComposer(): void {
   const toggle = byId<HTMLButtonElement>("permission-toggle");
   show("permission-toggle", local);
   show("codex-access-note", workspace?.agent === "codex");
-  setText("permission-toggle", mode === "full" ? "Full access" : "Edits only");
-  setAttr(toggle, "aria-pressed", String(mode === "full"));
-  setClass(toggle, "is-full", mode === "full");
-  assign(toggle, "disabled", !status.canType || !!pendingHere);
+  const full = mode === "full";
+  setText("permission-label", status.working ? "Next message" : "Permissions");
+  setText("permission-mode", full ? "Full access · once" : "Edits only");
+  setClass(toggle, "is-full", full);
+  assign(toggle, "disabled", !local || !status.canType || !!pendingHere);
+  const description =
+    workspace?.agent === "codex"
+      ? "Codex can apply patches. Shell tools are disabled."
+      : "Read and edit files. Review command requests in chat.";
+  setText("edits-description", description);
+  setAttr(byId("full-access-keep"), "aria-pressed", String(!full));
+  setAttr(byId("full-access-allow"), "aria-pressed", String(full));
   assign(
     toggle,
     "title",
-    mode === "full"
+    full
       ? name +
-          " may run any command as you for this message. Click for edits only."
-      : workspace?.agent === "codex"
-        ? "Codex can apply file edits with shell tools disabled."
-        : "Claude Code may read and edit files in this worktree. Commands are denied.",
+          " can run any command for one message. Change permissions before sending."
+      : description + " Change permissions to allow commands for one message.",
   );
+  if (
+    permissionWorkspace &&
+    (permissionWorkspace !== state.selectedWorkspace || toggle.disabled)
+  ) {
+    permissionWorkspace = "";
+    byId("full-access-confirm").hidePopover();
+  }
 
   setText("agent-label", local ? name : "Scripted demo");
   setText(
@@ -137,7 +152,14 @@ export function renderComposer(): void {
         : "Runs as you · not a sandbox"
       : "Scripted demo. No model, cloud resource or pull request.",
   );
-  setText("composer-status", status.hint);
+  const active = state.runs.find((run) => isWorking(run.status));
+  renderPermissionRequest(local && state.connected ? active : undefined);
+  setText(
+    "composer-status",
+    active?.permissionRequest && state.connected
+      ? "Waiting for your decision. The time limit still applies."
+      : status.hint,
+  );
   show(
     "composer-start",
     !!workspace &&
@@ -155,7 +177,6 @@ export function renderComposer(): void {
   show("composer-submit", !status.working);
   enable("composer-submit", status.canSend);
   const cancel = byId<HTMLButtonElement>("cancel-run");
-  const active = state.runs.find((run) => isWorking(run.status));
   show("cancel-run", status.working);
   assign(
     cancel,
@@ -183,6 +204,63 @@ export function renderComposer(): void {
   show("pending-dismiss", closed);
   enable("pending-dismiss", !!pendingHere && closed && !state.sending);
   setClass(byId("composer-form"), "is-full", local && mode === "full");
+}
+
+// Replace the buttons on a new request. An old click can never answer a
+// different prompt, even if a poll or workspace switch lands during the click.
+let displayed = "";
+function renderPermissionRequest(run: RunView | undefined) {
+  const request = run?.permissionRequest;
+  const visible =
+    run &&
+    run.workspaceId === state.selectedWorkspace &&
+    run.status === "running" &&
+    run.agent === "claude-code" &&
+    !run.simulation &&
+    run.permissionMode === "edits" &&
+    request;
+  show("command-request", !!visible);
+  if (!visible) {
+    displayed = "";
+    setText("requested-command", "");
+    return;
+  }
+  if (displayed !== request.id) {
+    displayed = request.id;
+    setText("requested-command", displayText(request.command));
+    byId("requested-command").scrollTop = 0;
+    const button = (decision: "deny" | "full", text: string) =>
+      h("button", {
+        class: "button small" + (decision === "full" ? " warning" : ""),
+        attrs: { type: "button", "aria-describedby": "request-scope" },
+        text,
+        on: {
+          click: () => {
+            if (
+              displayed !== request.id ||
+              !state.connected ||
+              run.workspaceId !== state.selectedWorkspace
+            )
+              return;
+            void actions.mutate(async () => {
+              const updated = await api().answerPermission(
+                run.id,
+                request.id,
+                decision,
+              );
+              if (updated.workspaceId === state.selectedWorkspace)
+                state.runs = mergeHistory(state.runs, [updated]);
+            });
+          },
+        },
+      });
+    byId("request-actions").replaceChildren(
+      button("deny", "Deny"),
+      button("full", "Allow full access for this message"),
+    );
+  }
+  for (const button of byId("request-actions").querySelectorAll("button"))
+    assign(button, "disabled", state.mutationBusy);
 }
 
 export async function sendMessage(): Promise<void> {
@@ -255,6 +333,14 @@ export async function sendMessage(): Promise<void> {
 }
 
 function setPermission(mode: PermissionMode): void {
+  if (
+    !permissionWorkspace ||
+    permissionWorkspace !== state.selectedWorkspace ||
+    byId<HTMLButtonElement>("permission-toggle").disabled
+  )
+    return;
+  permissionWorkspace = "";
+  byId("full-access-confirm").hidePopover();
   state.permission.set(state.selectedWorkspace, mode);
   actions.render();
 }
@@ -294,22 +380,22 @@ export function wireComposer(): void {
       Number(byId<HTMLSelectElement>("limit-select").value),
     );
   });
+  const picker = byId("full-access-confirm");
+  picker.addEventListener("toggle", (event) => {
+    if ((event as ToggleEvent).newState === "closed") permissionWorkspace = "";
+  });
   byId("permission-toggle").addEventListener("click", () => {
-    if (permission() === "full") return setPermission("edits");
-    if (state.confirmedFull.has(state.selectedWorkspace))
-      return setPermission("full");
-    byId("full-access-confirm").showPopover();
+    permissionWorkspace = state.selectedWorkspace;
+    picker.showPopover();
     byId("full-access-keep").focus();
   });
   byId("full-access-allow").addEventListener("click", () => {
-    state.confirmedFull.add(state.selectedWorkspace);
-    byId("full-access-confirm").hidePopover();
     setPermission("full");
     input().focus();
   });
   byId("full-access-keep").addEventListener("click", () => {
-    byId("full-access-confirm").hidePopover();
-    byId("permission-toggle").focus();
+    setPermission("edits");
+    input().focus();
   });
   byId("cancel-run").addEventListener("click", () => {
     const run = state.runs.find((item) => isWorking(item.status));

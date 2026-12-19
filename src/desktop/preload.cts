@@ -72,6 +72,8 @@ const bridge: DesktopBridge = {
   events: (id, after) => invoke("events", [id, after]),
   artifact: (id) => invoke("artifact", [id]),
   setWorkspaceState: (id, state) => invoke("setWorkspaceState", [id, state]),
+  answerPermission: (id, request, decision) =>
+    invoke("answerPermission", [id, request, decision]),
   cancelRun: (id) => invoke("cancelRun", [id]),
   reconcileAgent: (id) => invoke("reconcileAgent", [id]),
   resolveRun: (id, note) => invoke("resolveRun", [id, note]),

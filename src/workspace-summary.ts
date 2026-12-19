@@ -7,6 +7,8 @@ import type { PublicationStatus } from "./publication-record.js";
 
 /** The newest agent run of a workspace. */
 export interface SummaryAgentRun {
+  /** Live desktop overlay. The command stays out of summaries and notifications. */
+  awaitingPermission?: true;
   id: string;
   status: RunStatus;
   createdAt: number;

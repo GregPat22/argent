@@ -1,3 +1,4 @@
+import type { ClaudePermissions } from "./claude-permissions.js";
 import type { RecoveryOwner } from "./local-agent-recovery.js";
 import { parseCommandDescriptor } from "./local-command-config.js";
 import { timingSafeEqual, createHash } from "node:crypto";
@@ -7,7 +8,12 @@ import {
   type Server,
   type ServerResponse,
 } from "node:http";
-import { DomainError, requireString, type Run } from "./domain.js";
+import {
+  DomainError,
+  requireString,
+  type Run,
+  type RunView,
+} from "./domain.js";
 import { Store } from "./store.js";
 import {
   type LocalPublications,
@@ -70,6 +76,7 @@ function send(response: ServerResponse, status: number, body: unknown): void {
 }
 
 export interface ServerOptions {
+  permissions?: ClaudePermissions;
   artifactRoot?: string;
   /** Enables real local worktree workspaces (spec 0013) under this folder. */
   worktreeRoot?: string;
@@ -106,6 +113,13 @@ export function makeServer(
       );
   }
   const expected = createHash("sha256").update(`Bearer ${token}`).digest();
+  const liveRun = (run: Run): RunView => {
+    const view: RunView = publicRun(run);
+    const prompt =
+      run.status === "running" && options.permissions?.pending(run.id);
+    if (prompt) view.permissionRequest = prompt;
+    return view;
+  };
   const readiness = new Map<string, Promise<void>>();
   const server = createServer((request, response) => {
     void (async () => {
@@ -415,13 +429,19 @@ export function makeServer(
         )
           throw new DomainError(400, "Expected up to 100 distinct id values");
         send(response, 200, {
-          items: ids.map((id) =>
-            summarizeWorkspace(
+          items: ids.map((id) => {
+            const summary = summarizeWorkspace(
               store,
               checkId(id),
               options.localChecks ? options.localCommandOperatorId : undefined,
-            ),
-          ),
+            );
+            if (
+              summary.agent?.status === "running" &&
+              options.permissions?.pending(summary.agent.id)
+            )
+              summary.agent.awaitingPermission = true;
+            return summary;
+          }),
         });
       } else if (method === "GET" && url.pathname === "/workspaces") {
         send(
@@ -752,7 +772,7 @@ export function makeServer(
           Number(url.searchParams.get("limit") ?? 50),
           url.searchParams.get("before") ?? undefined,
         );
-        send(response, 200, { ...page, items: page.items.map(publicRun) });
+        send(response, 200, { ...page, items: page.items.map(liveRun) });
       } else if (
         parts[0] === "workspaces" &&
         parts.length === 2 &&
@@ -900,7 +920,28 @@ export function makeServer(
         parts.length === 2 &&
         method === "GET"
       ) {
-        send(response, 200, publicRun(store.getRun(parts[1]!)));
+        send(response, 200, liveRun(store.getRun(parts[1]!)));
+      } else if (
+        parts[0] === "runs" &&
+        parts.length === 3 &&
+        parts[2] === "permission" &&
+        method === "POST" &&
+        options.permissions
+      ) {
+        const { permissions } = options;
+        const body = await readBody(request);
+        if (
+          url.searchParams.size ||
+          Object.keys(body).length !== 2 ||
+          (body.decision !== "full" && body.decision !== "deny")
+        )
+          throw new DomainError(
+            400,
+            "Expected a permission request and decision.",
+          );
+        const id = checkId(parts[1]);
+        permissions.answer(id, checkId(body.requestId), body.decision);
+        send(response, 200, liveRun(store.getRun(id)));
       } else if (
         parts[0] === "runs" &&
         parts.length === 3 &&

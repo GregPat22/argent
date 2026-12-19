@@ -54,7 +54,16 @@ function agent(value: unknown): SummaryAgentRun | null {
   if (value === null) return null;
   const run = value as SummaryAgentRun;
   if (
-    !shaped(value, ["id", "status", "createdAt", "endedAt", "headSha"]) ||
+    !shaped(value, [
+      "id",
+      "status",
+      "createdAt",
+      "endedAt",
+      "headSha",
+      ...(run?.awaitingPermission === true && run.status === "running"
+        ? ["awaitingPermission"]
+        : []),
+    ]) ||
     !matches(run.id, WORKSPACE_ID) ||
     !status(run.status) ||
     !time(run.createdAt) ||

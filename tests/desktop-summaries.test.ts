@@ -93,6 +93,7 @@ test("anything unexpected refuses the whole reply", () => {
     { ...item, extra: "agent text" },
     { ...item, agent: { ...item.agent, summary: "All tests pass" } },
     { ...item, agent: { ...item.agent, status: "done" } },
+    { ...item, agent: { ...item.agent, awaitingPermission: true } },
     { ...item, agent: { ...item.agent, endedAt: null } },
     { ...item, agent: { ...item.agent, status: "running" } },
     { ...item, agent: { ...item.agent, status: "failed" } },

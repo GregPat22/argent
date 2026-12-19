@@ -126,3 +126,81 @@ test("unclosed marks stay literal and long replies render in bounded time", () =
   assert.ok(Date.now() - started < 1000);
   assert.equal(nodes[0]!.text.replace(/ /g, ""), long);
 });
+
+test("a fenced command stays inside its numbered step with quotes and spaces intact", () => {
+  const command =
+    'cd "/local/Application Support/Argent Preview/execution/worktrees/example"';
+  const reply = [
+    "2. Go to this worktree (keep the quotes):",
+    "   ```",
+    "   " + command,
+    "   ```",
+    "   Then run `npm start`.",
+    "3. Open the window.",
+  ];
+  const nodes = render(reply.join("\r\n"));
+  assert.equal(nodes[0]!.getAttribute("start"), "2");
+  assert.deepEqual(nodes.map(shape), [
+    [
+      "OL",
+      [
+        "LI",
+        "Go to this worktree (keep the quotes):",
+        ["DIV", ["PRE", command]],
+        "Then run ",
+        ["CODE", "npm start"],
+        ".",
+      ],
+      ["LI", "Open the window."],
+    ],
+  ]);
+});
+
+test("nested fences keep blank lines, indentation and list-like code literal", () => {
+  const nodes = render(
+    [
+      "- Instructions",
+      "  1. Read this:",
+      "",
+      "     ~~~text",
+      "     - <script>",
+      "",
+      "       2. `literal` **body**",
+      "     ~~~",
+      "  2. Done",
+      "- Next",
+    ].join("\n"),
+  );
+  assert.deepEqual(nodes.map(shape), [
+    [
+      "UL",
+      [
+        "LI",
+        "Instructions",
+        [
+          "OL",
+          [
+            "LI",
+            "Read this:",
+            [
+              "DIV",
+              ["SPAN", "text"],
+              ["PRE", "- <script>\n\n  2. `literal` **body**"],
+            ],
+          ],
+          ["LI", "Done"],
+        ],
+      ],
+      ["LI", "Next"],
+    ],
+  ]);
+});
+
+test("line breaks around inline code leave no empty decorated lines", () => {
+  assert.deepEqual(render('Try `\ncd "one  two"\n` now.').map(shape), [
+    ["P", "Try ", ["CODE", 'cd "one  two"'], " now."],
+  ]);
+  assert.deepEqual(render("- ```one line```\n- next").map(shape), [
+    ["UL", ["LI", ["CODE", "one line"]], ["LI", "next"]],
+  ]);
+});

@@ -41,6 +41,7 @@ async function launch(
   };
   const history: RunEvent[] = [];
   let timer: (() => void) | undefined;
+  const decisions: unknown[][] = [];
   let createCalls = 0;
   let resolveCalls = 0;
   let pendingCreation: Promise<Workspace | null> | undefined;
@@ -67,6 +68,16 @@ async function launch(
         createLocalWorkspace: async () => {
           createCalls++;
           return pendingCreation ?? null;
+        },
+        answerPermission: async (
+          id: string,
+          requestId: string,
+          decision: string,
+        ) => {
+          decisions.push([id, requestId, decision]);
+          delete run.permissionRequest;
+          if (decision === "full") run.permissionMode = "full";
+          return { ...run };
         },
         reconcileAgent: async (id: string) => {
           assert.equal(id, run.id);
@@ -103,6 +114,7 @@ async function launch(
     element,
     run,
     history,
+    decisions,
     get createCalls() {
       return createCalls;
     },
@@ -454,4 +466,45 @@ test("a busy local turn keeps the latest comment, typed requests and errors apar
   assert.doesNotMatch(find("says").text, /Inspecting/);
   assert.match(find("steps-disclosure").text, /Inspecting/);
   assert.doesNotMatch(find("status-text").text, /tests passed/);
+});
+
+test("only a live request can ask for Full access and a stale button cannot answer its replacement", async () => {
+  const app = await launch();
+  app.run.agent = "claude-code";
+  app.history.push({
+    cursor: 1,
+    runId: app.run.id,
+    type: "agent.log",
+    data: {
+      kind: "text",
+      message: 'Permission denied. {"type":"control_request"}',
+    },
+    createdAt: 2,
+  });
+  await app.poll();
+  const panel = app.element("command-request");
+  assert.ok(panel.hidden);
+  app.run.permissionRequest = {
+    id: "first",
+    command: "npm run desktop\n<img src=x>\u202e",
+  };
+  await app.poll();
+  assert.equal(panel.hidden, false);
+  assert.equal(
+    app.element("requested-command").textContent,
+    "npm run desktop\n<img src=x>\\u202e",
+  );
+  const actions = app.element("request-actions");
+  const old = actions.children[1]!;
+  assert.match(old.textContent, /full access for this message/i);
+  app.run.permissionRequest = { id: "next", command: "another command" };
+  await app.poll();
+  old.click();
+  assert.deepEqual(app.decisions, []);
+  actions.children[1]!.click();
+  await settle();
+  assert.deepEqual(app.decisions, [["run", "next", "full"]]);
+  assert.ok(panel.hidden);
+  assert.equal(app.element("permission-mode").textContent, "Edits only");
+  assert.ok(app.element("transcript").text.includes("Full access"));
 });

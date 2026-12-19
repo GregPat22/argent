@@ -24,6 +24,7 @@ export async function runDesktopSmoke(
     suite === "welcome" ||
       suite === "workspace" ||
       suite === "commands" ||
+      suite === "permissions" ||
       suite === "suggestions",
     "known smoke suite",
   );
@@ -470,7 +471,7 @@ export async function runDesktopSmoke(
     assert.equal(await text("#workspace-branch"), local.local!.branch);
     assert.deepEqual(
       await js(
-        `[document.querySelector('#permission-toggle').textContent.trim(), document.querySelector('#limit-select').value]`,
+        `[document.querySelector('#permission-mode').textContent.trim(), document.querySelector('#limit-select').value]`,
       ),
       ["Edits only", "1800000"],
     );
@@ -1255,6 +1256,77 @@ export async function runDesktopSmoke(
     );
     return;
   }
+  if (suite === "permissions") {
+    await ready();
+    window.setSize(1380, 900);
+    const local = await createLocalWorkspace("#welcome-create");
+    // The fake CLI blocks until the desktop answers the live request.
+    for (const allow of [true, false]) {
+      if (!allow) window.setSize(900, 620);
+      const turn = await send(
+        allow ? "Launch the local preview" : "Ask about the preview again",
+        local.id,
+      );
+      assert.equal(turn.permissionMode, "edits");
+      await until(
+        () =>
+          js(`!document.querySelector('#command-request').hidden &&
+      document.querySelector('.workspace-row.selected .row-reason').textContent.includes('needs permission')`),
+        "permission request visible in the conversation and sidebar",
+      );
+      assert.equal(await text("#requested-command"), "npm run desktop");
+      assert.equal(await text("#permission-label"), "Next message");
+      // Selecting a mode for the next draft must leave this request pending.
+      await clickAtCenter("#permission-toggle");
+      await clickAtCenter("#full-access-keep");
+      assert.ok((await call<RunView>("getRun", [turn.id])).permissionRequest);
+      if (allow) await capture("permission-request");
+      else {
+        await until(
+          () =>
+            js(
+              `document.querySelector('#full-access-confirm').matches(':popover-open') === false`,
+            ),
+          "permission picker closed",
+        );
+        assert.ok(
+          await js(`['#requested-command','#request-actions','#cancel-run'].every(selector => {
+          const box = document.querySelector(selector).getBoundingClientRect();
+          return box.top >= 0 && box.bottom <= innerHeight && box.right <= innerWidth && box.left >= 0;
+        })`),
+          "the command, decision and Stop stay visible in a compact window",
+        );
+        await capture("permission-compact");
+      }
+      await clickAtCenter(
+        allow
+          ? "#request-actions .warning"
+          : "#request-actions button:first-child",
+      );
+      await until(
+        async () =>
+          (await call<RunView>("getRun", [turn.id])).status === "completed",
+        "the same message continues after the decision",
+      );
+      assert.equal(
+        (await call<RunView>("getRun", [turn.id])).permissionMode,
+        allow ? "full" : "edits",
+      );
+      await until(
+        () =>
+          js(
+            `document.querySelector('#command-request').hidden && !document.querySelector('.turn.is-working')`,
+          ),
+        "permission prompt cleared",
+      );
+      assert.equal(await text("#permission-mode"), "Edits only");
+    }
+
+    console.log(
+      `[ARGENT_SMOKE]${JSON.stringify({ passed: true, suite, elapsedMs: Date.now() - started })}`,
+    );
+    return;
+  }
   if (suite === "commands") {
     await ready();
     await checkCommands(await createLocalWorkspace("#welcome-create"));
@@ -1737,16 +1809,22 @@ export async function runDesktopSmoke(
     ),
     true,
   );
-  assert.equal(await text("#permission-toggle"), "Edits only");
+  assert.equal(await text("#permission-mode"), "Edits only");
+  assert.ok(
+    await js(
+      `document.querySelector('#full-access-confirm').getBoundingClientRect().bottom <= document.querySelector('#composer-form').getBoundingClientRect().top`,
+    ),
+    "permissions leave the draft visible",
+  );
   await capture("local-full-access");
   await js(`document.querySelector('#full-access-allow').click()`);
-  assert.equal(await text("#permission-toggle"), "Full access");
+  assert.equal(await text("#permission-mode"), "Full access · once");
   const localTask = "Write a short note about this repository";
   await js(`document.querySelector('#model-options input[value=sonnet]').click();
     document.querySelector('#effort-options input[value=high]').click();`);
   const localRun = await send(localTask, local.id);
   assert.equal(
-    await text("#permission-toggle"),
+    await text("#permission-mode"),
     "Edits only",
     "full access resets",
   );
@@ -1805,6 +1883,15 @@ export async function runDesktopSmoke(
   await js("document.querySelector('#workspace-commit').click()");
   assert.equal(await js("document.querySelector('#commit-dialog').open"), true);
   await js("document.querySelector('#commit-close').click()");
+  assert.ok(
+    await js(`(() => {
+      const code = document.querySelector('.says-text ol li .md-pre');
+      return code && code.scrollWidth <= code.clientWidth &&
+        code.innerText === 'cd "/local/Application Support/Argent Preview/execution/worktrees/12345678-abcd-4321-8444-0123456789ab"' &&
+        code.offsetHeight > 2 * parseFloat(getComputedStyle(code).lineHeight);
+    })()`),
+    "a quoted command wraps within its step without inserting a newline",
+  );
   await capture("local-session");
   await js(
     `document.querySelectorAll('.record-disclosure').forEach((item) => { item.open = true; });

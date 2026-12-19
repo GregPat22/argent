@@ -88,7 +88,9 @@ human-controlled pull request that a person can merge from Argent, bound to
 the commit they reviewed. It includes review by exception: one list that says
 which workspaces need a person and why. [Codex and per-run model and effort choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) are
 in development for that release. The local composer already supports Claude Code model and
-effort requests. Checked links between workspaces follow the release, as an experiment:
+effort requests. [In-chat permission requests](docs/specs/0013-local-mvp.md#claude-code-permission-requests-in-development)
+are in development so the developer can grant command access for the rest
+of one message while Claude Code waits. Checked links between workspaces follow the release, as an experiment:
 Argent warns when two linked workspaces changed the same paths and runs the
 approved tests on a trial merge of their exact commits. More kinds of project
 rule come after the release.

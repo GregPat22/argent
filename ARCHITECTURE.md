@@ -474,6 +474,16 @@ writes the task to standard input and maps its JSON event stream to bounded log
 events. Completion evidence is the worker's own inspection of the worktree
 (commit, changed files, diff hash), never the agent's statement.
 
+The [desktop permission flow in development](docs/specs/0013-local-mvp.md#claude-code-permission-requests-in-development)
+keeps the Claude Code input pipe open in Edits only. The service pairs
+a live CLI control request with a fresh request ID. The renderer can return
+only a decision and the two IDs. The store checks the lease and deadline
+and records a grant with the mode change in one transaction. The adapter
+then requests the CLI mode switch and waits for confirmation before replying
+with the original tool input. A failed switch stops the turn. The grant
+records consent, never proof that a command ran. Restart loses the live
+pipe and any unanswered request. No worker reconstructs it from events.
+
 [Codex support](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) is in development.
 The workspace owns the agent choice. The store copies it onto each run at
 enqueue time and defaults existing local rows to Claude Code. The desktop

@@ -1318,6 +1318,7 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   animation: ring 1.6s var(--ease) infinite;
   pointer-events: none;
 }
+.pill-needs-permission,
 .pill-needs-review,
 .pill-archive-needs-attention {
   color: var(--attention);
@@ -1924,6 +1925,8 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   color: var(--sterling-dim);
 }
 .md-code {
+  box-decoration-break: clone;
+  white-space: pre-wrap;
   padding: 1px 5px;
   border: 1px solid var(--line);
   border-radius: 4px;
@@ -1964,6 +1967,7 @@ ol.md-list {
   list-style: decimal;
 }
 .md-list li {
+  min-width: 0;
   white-space: pre-line;
 }
 .md-list li::marker {
@@ -1975,6 +1979,9 @@ ol.md-list {
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--oxide);
+}
+.md-list .md-fence {
+  margin-block: 6px;
 }
 .md-fence-label {
   display: block;
@@ -1988,7 +1995,8 @@ ol.md-list {
   overflow-x: auto;
   color: var(--polished);
   font: 12.5px/1.65 var(--mono);
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   tab-size: 4;
   user-select: text;
 }
@@ -2413,6 +2421,47 @@ details[open]::details-content {
 .notice-offline > .icon {
   color: var(--fault);
 }
+.command-request {
+  margin-bottom: 10px;
+  padding: 14px;
+  border: 1px solid rgb(245 194 107 / 0.4);
+  border-radius: 14px;
+  background: var(--pewter);
+}
+.dock:has(.command-request:not([hidden])) {
+  max-height: 82vh;
+  overflow-y: auto;
+}
+.command-request:not([hidden]) + .composer textarea {
+  max-height: 12vh;
+}
+.command-request strong {
+  color: var(--attention);
+}
+.command-request pre {
+  margin: 10px 0;
+  padding: 10px 12px;
+  max-height: 16vh;
+  overflow: auto;
+  background: var(--oxide);
+  border-radius: 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12.5px/1.6 var(--mono);
+  font-variant-ligatures: none;
+  user-select: text;
+}
+.command-request p {
+  color: var(--sterling);
+  font-size: 12.5px;
+}
+#request-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
 .composer {
   position: relative;
   padding: 16px 12px 12px 16px;
@@ -2531,23 +2580,23 @@ details[open]::details-content {
 .chip:disabled {
   opacity: 0.5;
 }
-.permission {
-  anchor-name: --permission;
+.permission-label {
+  color: var(--sterling-dim);
+  font-weight: 500;
 }
-.permission::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--sterling-dim);
+.permission .icon {
+  width: 13px;
+  height: 13px;
+  flex-basis: 13px;
+  transition: transform var(--settle);
+}
+.composer:has(.confirm:popover-open) .permission .icon {
+  transform: rotate(180deg);
 }
 .permission.is-full {
   color: var(--attention);
   border-color: rgb(245 194 107 / 0.45);
   background: rgb(245 194 107 / 0.08);
-}
-.permission.is-full::before {
-  background: var(--attention);
 }
 .select-chip {
   padding: 0;
@@ -2960,15 +3009,45 @@ details[open]::details-content {
   background: #10141a;
 }
 .confirm {
-  position-anchor: --permission;
-  position-area: top span-right;
+  position-anchor: --model-trigger;
+  position-area: top;
   margin-bottom: 8px;
-  max-width: 340px;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  max-height: 53vh;
+  overflow-y: auto;
+  transform-origin: bottom;
 }
-.confirm-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
+.access-option {
+  display: grid;
+  gap: 3px;
+  width: 100%;
+  padding: 9px 10px 9px 32px;
+  position: relative;
+  text-align: left;
+  border-radius: 8px;
+}
+.access-option span {
+  color: var(--sterling);
+  font-size: 12px;
+}
+.access-option:hover,
+.access-option[aria-pressed="true"] {
+  background: var(--wash);
+}
+.access-option[aria-pressed="true"]::before {
+  content: "";
+  position: absolute;
+  left: 13px;
+  top: 14px;
+  width: 5px;
+  height: 9px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+#full-access-allow {
+  color: var(--attention);
 }
 .composer-foot {
   display: flex;

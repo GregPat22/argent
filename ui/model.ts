@@ -208,6 +208,18 @@ export function turnFrom(events: readonly RunEvent[]): Turn {
       else if (text)
         turn.steps.push({ kind: "note", text, at: event.createdAt });
     } else if (
+      event.type === "run.permission_full" ||
+      event.type === "run.permission_deny"
+    ) {
+      turn.steps.push({
+        kind: "note",
+        text:
+          event.type === "run.permission_full"
+            ? "You granted Full access for the rest of this message."
+            : "You denied a command request.",
+        at: event.createdAt,
+      });
+    } else if (
       event.type === "run.failed" ||
       event.type === "run.cancelled" ||
       event.type === "run.needs_attention" ||

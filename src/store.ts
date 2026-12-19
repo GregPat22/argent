@@ -1034,12 +1034,20 @@ export class Store {
       .get(requestKey);
     if (previous) {
       const run = readRun(previous);
+      // A mid-turn grant changes the effective mode, never the submitted payload.
+      const granted =
+        run.permissionMode === "full" &&
+        this.db
+          .prepare(
+            "SELECT 1 FROM events WHERE run_id = ? AND type = 'run.permission_full' LIMIT 1",
+          )
+          .get(run.id);
       if (
         previous.kind !== "agent" ||
         run.workspaceId !== workspaceId ||
         run.task !== text ||
         run.maxRuntimeMs !== runtime ||
-        run.permissionMode !== permission ||
+        (granted ? "edits" : run.permissionMode) !== permission ||
         run.model !== choice.model ||
         run.effort !== choice.effort
       ) {
@@ -1684,6 +1692,34 @@ export class Store {
         .prepare("UPDATE runs SET lease_expires_at = ? WHERE id = ?")
         .run(now + leaseMs, id);
       return this.getRun(id);
+    });
+  }
+
+  recordClaudePermission(
+    id: string,
+    token: string,
+    requestId: string,
+    decision: "requested" | "withdrawn" | "deny" | "full",
+  ): void {
+    this.transaction(() => {
+      const now = Date.now();
+      const run = this.owned(id, token, now);
+      if (
+        run.status !== "running" ||
+        (run.deadlineAt ?? 0) <= now ||
+        run.agent !== "claude-code" ||
+        run.permissionMode !== "edits" ||
+        this.runKind(id) !== "agent"
+      )
+        throw new DomainError(
+          409,
+          "This run cannot accept a permission decision.",
+        );
+      if (decision === "full")
+        this.db
+          .prepare("UPDATE runs SET permission_mode = 'full' WHERE id = ?")
+          .run(id);
+      this.event(id, "run.permission_" + decision, { requestId }, now);
     });
   }
 

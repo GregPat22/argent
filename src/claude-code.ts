@@ -1,3 +1,4 @@
+import type { ClaudePermissions } from "./claude-permissions.js";
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, relative } from "node:path";
@@ -91,6 +92,7 @@ function executable(path: string): boolean {
 }
 
 export interface ClaudeCodeOptions {
+  permissions?: ClaudePermissions;
   /** Absolute path or name of the official `claude` CLI. */
   executable?: string;
   env?: NodeJS.ProcessEnv;
@@ -193,6 +195,8 @@ export class ClaudeCodeAgent implements AgentAdapter {
     const env = agentEnvironment(this.env);
     await requireSupportedCli(command, directory, env, signal);
     const session = this.store.agentSession(run.workspaceId);
+    const host =
+      run.permissionMode === "edits" ? this.options.permissions : undefined;
     const args = [
       "-p",
       "--output-format",
@@ -201,7 +205,17 @@ export class ClaudeCodeAgent implements AgentAdapter {
       "--permission-mode",
       run.permissionMode === "full" ? "bypassPermissions" : "acceptEdits",
       "--permission-prompts",
-      "none",
+      host ? "host" : "none",
+      // Enable switching through the control protocol, still start in acceptEdits.
+      ...(host
+        ? [
+            "--input-format",
+            "stream-json",
+            "--permission-prompt-tool",
+            "stdio",
+            "--allow-dangerously-skip-permissions",
+          ]
+        : []),
       ...(run.model ? ["--model", run.model] : []),
       ...(run.effort ? ["--effort", run.effort] : []),
       ...(session.started
@@ -233,19 +247,55 @@ export class ClaudeCodeAgent implements AgentAdapter {
           this.options.recoveryOwner,
           child.pid,
         );
-      child.stdin.end(run.task);
+      const turn = host?.open(run, child.stdin, signal);
+      let initialized = false;
+      if (turn) {
+        child.stdin.write(
+          JSON.stringify({
+            type: "user",
+            session_id: "",
+            parent_tool_use_id: null,
+            message: { role: "user", content: run.task },
+          }) + "\n",
+        );
+      } else child.stdin.end(run.task);
 
       yield {
         kind: "status",
         text:
           run.permissionMode === "full"
             ? "Claude Code started with full access: commands run without approval."
-            : "Claude Code started: file edits allowed, other actions needing approval are denied.",
+            : turn
+              ? "Claude Code started with Edits only. Command requests appear in chat."
+              : "Claude Code started: file edits allowed, other actions needing approval are denied.",
       };
       let result: StreamEvent | null = null;
       const requests = new Map<string, ToolRequest>();
       for await (const event of readAgentEvents(child.stdout)) {
-        if (event.type === "system" && event.subtype === "init") {
+        if (turn && event.type.startsWith("control_")) {
+          if (
+            !initialized ||
+            result ||
+            (event.session_id && event.session_id !== session.id)
+          )
+            throw new DomainError(
+              409,
+              "Unexpected Claude Code permission request.",
+            );
+          turn.handle(event);
+        } else if (event.type === "system" && event.subtype === "init") {
+          if (
+            turn &&
+            (initialized ||
+              event.session_id !== session.id ||
+              (event.permissionMode !== undefined &&
+                event.permissionMode !== "acceptEdits"))
+          )
+            throw new DomainError(
+              409,
+              "Claude Code did not confirm the requested session and permissions.",
+            );
+          initialized = true;
           if (event.session_id === session.id)
             this.store.markAgentSessionStarted(run.workspaceId);
           yield {
@@ -256,6 +306,12 @@ export class ClaudeCodeAgent implements AgentAdapter {
             text: `Session ${session.started ? "resumed" : "started"}${event.model ? ` (${event.model})` : ""}.`,
           };
         } else if (event.type === "result") {
+          if (turn) {
+            if (event.subtype === "success" && !event.is_error)
+              turn.assertSettled();
+            host?.close(run.id);
+            child.stdin.end();
+          }
           result = event;
         } else {
           yield* describe(event, directory, requests);
@@ -291,6 +347,7 @@ export class ClaudeCodeAgent implements AgentAdapter {
         text: `Claude Code finished after ${result.num_turns ?? "?"} turns in ${Math.round((result.duration_ms ?? 0) / 1000)} s.`,
       };
     } finally {
+      host?.close(run.id);
       await execution.dispose();
     }
   }
@@ -347,7 +404,8 @@ function toolSummary(
         ? relative(directory, value) || "."
         : value
       : "";
-  if (typeof input.command === "string") return `${name}: ${input.command}`;
+  // Show the command in the live permission request, not the durable tool log.
+  if (typeof input.command === "string") return `${name}: command requested`;
   if (input.file_path !== undefined) return `${name}: ${path(input.file_path)}`;
   if (typeof input.pattern === "string") return `${name}: ${input.pattern}`;
   if (typeof input.description === "string")

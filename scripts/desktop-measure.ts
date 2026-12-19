@@ -1,3 +1,4 @@
+import { claudeFixtureInput } from "./harness.js";
 // Measures what the desktop's motion costs in the packaged app, following the
 // performance budget of spec 0020: DevTools protocol metrics, three runs of
 // ten seconds per case, the median reported. A fake Claude Code CLI keeps a
@@ -70,9 +71,8 @@ if (process.argv[2] === "auth" && process.argv[3] === "status") {
   process.exit(0);
 }
 if (process.argv.includes("--version")) { console.log("2.1.259 (Claude Code)"); process.exit(0); }
-let input = "";
-process.stdin.on("data", (c) => (input += c));
-process.stdin.on("end", () => {
+${claudeFixtureInput}
+readTask((input) => {
   const args = process.argv.slice(2);
   const session = args[args.indexOf("--session-id") + 1 || args.indexOf("--resume") + 1];
   const out = (event) => process.stdout.write(JSON.stringify(event) + "\\n");

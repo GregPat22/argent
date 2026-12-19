@@ -46,8 +46,9 @@ function inline(text: string): Inline[] {
       const end = text.indexOf(run, i + run.length);
       if (end !== -1) {
         flush();
-        let code = text.slice(i + run.length, end);
-        if (/^ .* $/.test(code)) code = code.slice(1, -1);
+        // Soft line breaks in a code span are spaces, not empty fragments.
+        let code = text.slice(i + run.length, end).replaceAll("\n", " ");
+        if (code.trim() && /^ .* $/.test(code)) code = code.slice(1, -1);
         out.push(h("code", { class: "md-code", text: code }));
         i = end + run.length;
         continue;
@@ -125,7 +126,7 @@ function inline(text: string): Inline[] {
   return out;
 }
 
-const fence = /^ {0,3}(`{3,}|~{3,})\s*([^`\s]*)/;
+const fence = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})\s*([^`\s]*)/;
 const heading = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
 const rule = /^ {0,3}([-*_])(\s*\1){2,}\s*$/;
 const item = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
@@ -137,6 +138,34 @@ const cells = (line: string) =>
     .split(/(?<!\\)\|/)
     .map((cell) => cell.trim().replace(/\\\|/g, "|"));
 const tableRule = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** Consume the body before interpreting any of its lines as list markers. */
+function codeBlock(
+  lines: string[],
+  from: number,
+  open: RegExpExecArray,
+  indent: number,
+) {
+  const marker = open[1]!;
+  const close = new RegExp(
+    `^ {0,${indent + 3}}${marker[0]}{${marker.length},}\\s*$`,
+  );
+  const body: string[] = [];
+  let end = from + 1;
+  while (end < lines.length) {
+    const line = lines[end++]!;
+    if (close.test(line)) break;
+    const spaces = line.length - line.trimStart().length;
+    body.push(line.slice(Math.min(spaces, indent)));
+  }
+  const element = h(
+    "div",
+    { class: "md-fence" },
+    open[2] ? h("span", { class: "md-fence-label", text: open[2] }) : null,
+    h("pre", { class: "md-pre", text: body.join("\n") }),
+  );
+  return { element, end };
+}
 
 /** Block structure: headings, fences, lists, quotes, tables, rules, paragraphs. */
 function blocks(lines: string[]): HTMLElement[] {
@@ -156,27 +185,9 @@ function blocks(lines: string[]): HTMLElement[] {
     }
     const open = fence.exec(line);
     if (open) {
-      const marker = open[1]!;
-      const body: string[] = [];
-      i++;
-      while (
-        i < lines.length &&
-        !new RegExp(`^ {0,3}${marker[0]}{${marker.length},}\\s*$`).test(
-          lines[i]!,
-        )
-      )
-        body.push(lines[i++]!);
-      i++;
-      out.push(
-        h(
-          "div",
-          { class: "md-fence" },
-          ...(open[2]
-            ? [h("span", { class: "md-fence-label", text: open[2] })]
-            : []),
-          h("pre", { class: "md-pre", text: body.join("\n") }),
-        ),
-      );
+      const code = codeBlock(lines, i, open, 0);
+      out.push(code.element);
+      i = code.end;
       continue;
     }
     const title = heading.exec(line);
@@ -205,9 +216,9 @@ function blocks(lines: string[]): HTMLElement[] {
       continue;
     }
     if (item.test(line)) {
-      const end = listEnd(lines, i);
-      out.push(list(lines.slice(i, end), 0));
-      i = end;
+      const group = list(lines, i, 0);
+      out.push(group.element);
+      i = group.end;
       continue;
     }
     if (
@@ -258,34 +269,13 @@ function blocks(lines: string[]): HTMLElement[] {
   return out;
 }
 
-/**
- * A list runs until a line that is not part of it, or an item of the other
- * kind (bulleted or numbered) at its own level. A blank line is kept only
- * when the list continues after it.
- */
-function listEnd(lines: string[], from: number): number {
+/** Read a level in order so text, code and nested lists stay in their step. */
+function list(
+  lines: string[],
+  from: number,
+  depth: number,
+): { element: HTMLElement; end: number } {
   const first = item.exec(lines[from]!)!;
-  const indent = first[1]!.length,
-    ordered = /\d/.test(first[2]!);
-  const belongs = (line: string | undefined) => {
-    if (line === undefined) return false;
-    const match = item.exec(line);
-    if (match)
-      return match[1]!.length > indent || /\d/.test(match[2]!) === ordered;
-    return /^\s+\S/.test(line);
-  };
-  let i = from + 1;
-  while (i < lines.length) {
-    if (belongs(lines[i])) i++;
-    else if (!lines[i]!.trim() && belongs(lines[i + 1])) i++;
-    else break;
-  }
-  return i;
-}
-
-/** One list level; items indented further than the first start a nested list. */
-function list(lines: string[], depth: number): HTMLElement {
-  const first = item.exec(lines[0]!)!;
   const indent = first[1]!.length;
   const ordered = /\d/.test(first[2]!);
   const element = h(ordered ? "ol" : "ul", { class: "md-list" });
@@ -293,31 +283,60 @@ function list(lines: string[], depth: number): HTMLElement {
     const start = parseInt(first[2]!, 10);
     if (start !== 1) element.setAttribute("start", String(start));
   }
-  let current: { text: string[]; nested: string[] } | null = null;
-  const close = () => {
-    if (!current) return;
-    const li = h("li", {}, ...inline(current.text.join("\n")));
-    const nested = current.nested.filter((line) => line.trim());
-    if (nested.length)
-      li.append(
-        ...(depth + 1 < DEPTH_LIMIT && item.test(nested[0]!)
-          ? [list(nested, depth + 1)]
-          : blocks(nested.map((line) => line.trim()))),
-      );
+  let i = from;
+  while (i < lines.length) {
+    const match = item.exec(lines[i]!);
+    if (
+      !match ||
+      match[1]!.length !== indent ||
+      /\d/.test(match[2]!) !== ordered
+    )
+      break;
+    const li = h("li", {});
     element.append(li);
-  };
-  for (const line of lines) {
-    const match = item.exec(line);
-    if (match && match[1]!.length <= indent) {
-      close();
-      current = { text: [match[3]!], nested: [] };
-    } else if (current) {
-      if (match || current.nested.length) current.nested.push(line);
-      else if (line.trim()) current.text.push(line.trim());
+    const text: string[] = [];
+    const flush = () => {
+      if (text.length) li.append(...inline(text.join("\n")));
+      text.length = 0;
+    };
+    const contentIndent = lines[i]!.length - match[3]!.length;
+    const start = i;
+    while (i < lines.length) {
+      const line = i === start ? match[3]! : lines[i]!;
+      if (!line.trim()) {
+        i++;
+        continue;
+      }
+      const spaces = line.length - line.trimStart().length;
+      if (i !== start) {
+        if (spaces <= indent) break;
+        if (item.test(line) && depth + 1 < DEPTH_LIMIT) {
+          flush();
+          const nested = list(lines, i, depth + 1);
+          li.append(nested.element);
+          i = nested.end;
+          continue;
+        }
+      }
+      const open = fence.exec(line.trimStart());
+      if (open) {
+        flush();
+        const code = codeBlock(
+          lines,
+          i,
+          open,
+          i === start ? contentIndent : spaces,
+        );
+        li.append(code.element);
+        i = code.end;
+      } else {
+        text.push(line.trim());
+        i++;
+      }
     }
+    flush();
   }
-  close();
-  return element;
+  return { element, end: i };
 }
 
 /** The reply as Markdown blocks built only from text nodes. */

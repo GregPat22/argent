@@ -49,7 +49,11 @@ const GLYPH_LABELS: Record<GlyphKind, string> = {
  */
 function glyphKind(workspace: Workspace, found: Attention | null): GlyphKind {
   if (workspace.id === state.selectedWorkspace) {
-    if (state.runs.some((run) => run.status === "needs_attention"))
+    if (
+      state.runs.some(
+        (run) => run.status === "needs_attention" || run.permissionRequest,
+      )
+    )
       return "attention";
     if (state.connected && state.runs.some((run) => isWorking(run.status)))
       return "working";

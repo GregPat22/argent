@@ -126,3 +126,21 @@ export async function waitForStatus(
   }
   throw new Error(`Run did not reach ${status}`);
 }
+
+/** Fake Claude CLIs receive one task, either plain stdin or a streaming user frame. */
+export const claudeFixtureInput = `
+function readTask(receive) {
+  if (process.argv.includes("--input-format")) {
+    const lines = require("node:readline").createInterface({ input: process.stdin });
+    lines.once("line", line => {
+      const frame = JSON.parse(line);
+      if (frame.type !== "user" || frame.message.role !== "user") process.exit(2);
+      receive(frame.message.content, lines);
+    });
+  } else {
+    let input = "";
+    process.stdin.setEncoding("utf8").on("data", chunk => input += chunk);
+    process.stdin.on("end", () => receive(input));
+  }
+}
+`;

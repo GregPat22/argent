@@ -93,6 +93,21 @@ npm run start:worker   # terminal 2
 
 The demo uses its own disposable token; never reuse it for a real deployment.
 
+## Claude Code command requests in development
+
+In a local workspace, leave **Permissions** on **Edits only**. If Claude
+Code requests permission to run a Bash command, review the command in chat.
+**Deny** declines that request. **Allow full access for this message**
+allows this and other commands without further prompts for this message,
+even outside the worktree. The time limit continues while Claude waits.
+A refusal written in plain text cannot trigger a prompt. In that case,
+choose **Permissions → Full access for one message** and send a follow-up.
+A running service needs the updated code too. Finish its active work before
+restarting it.
+
+Run `npm run desktop:smoke -- permissions` for the offline Electron
+walkthrough with a fixture CLI and a temporary repository.
+
 ## Trying Codex in development
 
 Use the official Codex CLI (minimum 0.177.1). Run `codex login` and choose
@@ -147,6 +162,7 @@ every request.
 | POST   | `/runs/:id/cancel`                                          | Persist cancellation; the worker acknowledges it cooperatively.                                                                                  |
 | GET    | `/runs/:id/artifact`                                        | The artifact, after checking its committed SHA-256.                                                                                              |
 | POST   | `/runs/:id/resolve`                                         | `{"note":"…"}`; audited abandonment of an uncertain simulated run.                                                                               |
+| POST   | `/runs/:id/permission`                                      | Desktop in development. Send `{"requestId":"…","decision":"deny"}` or choose `"full"` for a live Claude Code `permissionRequest`.                |
 | POST   | `/runs/:id/reconcile-agent`                                 | Desktop service only. Check the recorded group after a same-boot service restart. An absent group closes the interrupted agent run as failed.    |
 
 Repeating a submission with the same key and payload returns the original run; a

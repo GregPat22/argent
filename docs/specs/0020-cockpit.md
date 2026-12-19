@@ -452,8 +452,9 @@ exists today. Every count and time comes from Argent's records.
   `tool_error`: requests the agent's CLI reported, not effects Argent
   observed. If the run reached its event limit, the counts read "at least".
   The line never says the agent "edited" or "ran" anything: file counts
-  come only from Argent's worktree record, and in Edits only the CLI denies
-  commands.
+  come only from Argent's worktree record. A
+  [Claude Code permission request](0013-local-mvp.md#claude-code-permission-requests-in-development)
+  or a grant also gives no evidence that a command ran.
 - **"Commands"** joins the line ("9 tool calls · 3 commands") only once the
   event records the kind of request as a field; parsing the recorded summary
   text is not allowed.
@@ -547,7 +548,10 @@ A workspace is in exactly one state, chosen in this order:
    2. a commit, publication or archive needs attention: "Commit outcome
       unknown", "Draft publication needs inspection", "Archive needs
       inspection";
-   3. the latest agent run failed: "Claude Code failed";
+   3. the latest agent run failed ("Claude Code failed") or, in development,
+      the local Claude Code adapter has a pending command request ("Claude Code
+      needs permission"). Only the running summary carries the live flag.
+      Show the command and decision in the selected conversation only.
    4. the latest check failed and no agent turn has ended since: "Checks
       failed on `7d21f90`".
 2. **Working:** an agent run or check is queued, running or cancelling.

@@ -1,3 +1,4 @@
+import { claudeFixtureInput } from "./harness.js";
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import {
@@ -40,7 +41,13 @@ if (process.env.ARGENT_PACKAGED_EXECUTABLE) {
 }
 
 // Keep independent walkthroughs within the same per-process deadline.
-const suites = ["welcome", "workspace", "commands", "suggestions"] as const;
+const suites = [
+  "welcome",
+  "workspace",
+  "commands",
+  "suggestions",
+  "permissions",
+] as const;
 const selected = process.argv[2];
 if (selected && !suites.some((suite) => suite === selected))
   throw new Error("Unknown desktop smoke suite");
@@ -185,6 +192,15 @@ require("node:test")("reads the checked README", () => {
   }
   git("add", "--", ".");
   git("commit", "--quiet", "-m", "initial");
+  const reply = [
+    "Added notes.txt with the requested text.",
+    "",
+    "2. Go to this worktree (keep the quotes, because the path has spaces):",
+    "   ```sh",
+    '   cd "/local/Application Support/Argent Preview/execution/worktrees/12345678-abcd-4321-8444-0123456789ab"',
+    "   ```",
+    "3. Run `npm run desktop`.",
+  ].join("\n");
   const claude = join(directory, "claude");
   writeFileSync(
     claude,
@@ -196,13 +212,37 @@ if (process.argv[2] === 'auth' && process.argv[3] === 'status') {
   process.exit(signedIn ? 0 : 1);
 }
 if (process.argv.includes('--version')) { console.log('2.1.259 (Claude Code)'); process.exit(0); }
-let input = "";
-process.stdin.on("data", (c) => (input += c));
-process.stdin.on("end", () => {
+${claudeFixtureInput}
+readTask((input, lines) => {
   const args = process.argv.slice(2);
   const session = args[args.indexOf("--session-id") + 1 || args.indexOf("--resume") + 1];
   const out = (event) => process.stdout.write(JSON.stringify(event) + "\\n");
   out({ type: "system", subtype: "init", session_id: session, model: "smoke" });
+  if (input === "Launch the local preview" || input === "Ask about the preview again") {
+    const flag = name => args[args.indexOf(name) + 1];
+    if (flag("--permission-mode") !== "acceptEdits" || flag("--permission-prompts") !== "host" ||
+        flag("--permission-prompt-tool") !== "stdio" || !args.includes("--allow-dangerously-skip-permissions")) process.exit(4);
+    const allow = input === "Launch the local preview";
+    const command = "npm run desktop";
+    out({ type:"control_request", request_id:"fixture", request:{
+      subtype:"can_use_tool", tool_name:"Bash", input:{command},
+    }});
+    let switched = false;
+    lines.on("line", line => {
+      const event = JSON.parse(line);
+      if (event.type === "control_request" && event.request.subtype === "set_permission_mode") {
+        if (!allow || switched || event.request.mode !== "bypassPermissions") process.exit(2);
+        switched = true;
+        out({type:"control_response", response:{subtype:"success",request_id:event.request_id,response:{mode:"bypassPermissions"}}});
+        return;
+      }
+      if (switched !== allow || event.response.request_id !== "fixture" ||
+          event.response.response.behavior !== (allow ? "allow" : "deny") ||
+          (allow && event.response.response.updatedInput.command !== command)) process.exit(3);
+      out({type:"result", subtype:"success", is_error:false, result:"done"});
+    });
+    return;
+  }
   // A held turn changes nothing and ends when the smoke writes the release file.
   if (input.includes("Hold this turn open")) {
     out({ type:"assistant", message:{content:[{type:"text",text:"I’m checking how the workspace menu behaves when the window is narrow."}]} });
@@ -224,7 +264,7 @@ process.stdin.on("end", () => {
   }
   out({ type: "assistant", message: { content: [{ type: "tool_use", name: "Write", input: { file_path: process.cwd() + "/notes.txt" } }] } });
   fs.writeFileSync("notes.txt", input + "\\n");
-  out({ type: "assistant", message: { content: [{ type: "text", text: "Added notes.txt with the requested text." }] } });
+  out({ type: "assistant", message: { content: [{ type: "text", text: input.includes("Write a short note about this repository") ? ${JSON.stringify(reply)} : "Added notes.txt with the requested text." }] } });
   out({ type: "result", subtype: "success", is_error: false, num_turns: 2, duration_ms: 40, result: "done" });
 });
 `,

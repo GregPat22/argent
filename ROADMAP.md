@@ -12,6 +12,8 @@ Milestones advance when their exit evidence is recorded.
   sign-in and no provider API-key variables. A local agent runs as the
   developer. The [L1 walkthrough](docs/specs/0013-local-mvp.md#exit-evidence-for-l1)
   covers the path from a task to a human-merged draft. Before signed distribution come Codex and its models, readable workspace names and removal, shipping from Argent up to a merge of the exact checked commit, and setting the simulated cloud work aside. The release starts on the maintainers' go-ahead.
+  [Claude Code command requests](docs/specs/0013-local-mvp.md#claude-code-permission-requests-in-development)
+  are in development for local workspaces. Full access stays per message.
 - **Review by exception.** Built alongside distribution, it ships with the
   first release. The desktop shows each workspace's reason for attention, its
   changes, the chosen roadmap file, exact-commit evidence and draft receipt.

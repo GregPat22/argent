@@ -755,6 +755,21 @@ export class DesktopClient {
         );
       case "artifact":
         return send(connection, `/runs/${id()}/artifact`);
+      case "answerPermission":
+        if (
+          args.length !== 3 ||
+          !uuid(args[0]) ||
+          !uuid(args[1]) ||
+          (args[2] !== "full" && args[2] !== "deny")
+        )
+          throw new DomainError(
+            400,
+            "Expected a run, permission request and decision.",
+          );
+        return send(connection, `/runs/${id()}/permission`, "POST", {
+          requestId: args[1],
+          decision: args[2],
+        });
       case "cancelRun":
         return send(connection, `/runs/${id()}/cancel`, "POST", {});
       case "reconcileAgent":

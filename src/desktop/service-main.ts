@@ -1,3 +1,4 @@
+import { ClaudePermissions } from "../claude-permissions.js";
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -55,8 +56,13 @@ try {
     shutdown.signal,
   );
   const codex = new CodexAgent(store, { recoveryOwner: owner });
-  const agent = new ClaudeCodeAgent(store, { recoveryOwner: owner });
+  const permissions = new ClaudePermissions(store);
+  const agent = new ClaudeCodeAgent(store, {
+    recoveryOwner: owner,
+    permissions,
+  });
   const server = makeServer(store, token, {
+    permissions,
     artifactRoot: paths.workspaces,
     worktreeRoot,
     // This private single-user store retains the same actor across token rotation.

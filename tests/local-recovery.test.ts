@@ -1,3 +1,4 @@
+import { claudeFixtureInput } from "../scripts/harness.js";
 import { randomUUID } from "node:crypto";
 import { Store } from "../src/store.js";
 import assert from "node:assert/strict";
@@ -85,9 +86,8 @@ if (process.argv[2] === 'auth' && process.argv[3] === 'status') { console.log(JS
 if (process.argv.includes('--version')) { console.log('2.1.259 (Claude Code)'); process.exit(0); }
 const fs = require('node:fs');
 process.stdout.on('error', () => {});
-let task = '';
-process.stdin.on('data', chunk => { task += chunk; });
-process.stdin.on('end', () => {
+${claudeFixtureInput}
+readTask((task) => {
   fs.appendFileSync(${JSON.stringify(pidFile)}, String(process.pid) + "\\n");
   if (task === 'new task') {
     console.log(JSON.stringify({type:'result',subtype:'success',is_error:false,result:'OK'}));

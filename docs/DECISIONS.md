@@ -92,6 +92,23 @@ files there requests the same reading as expanding Changes in the column.
 replaces the sidebar fold. The archive, restore, consent and local execution
 contracts remain unchanged.
 
+### Message permissions in the composer — 18 December 2026
+
+In development. The [permission picker](specs/0015-desktop-restyle.md#message-permissions-in-development)
+shows the scope of Full access on every selection. An earlier confirmation
+in a workspace no longer turns the next click into an immediate grant.
+This revises the first-use interaction from 7 November. A new message
+still starts with Edits only.
+
+The [desktop Claude Code integration](specs/0013-local-mvp.md#claude-code-permission-requests-in-development)
+will pause on a live Bash permission request instead of automatically denying
+it. This lets a developer start a preview without resubmitting the task.
+Deny covers that request. Allow grants Full access for the rest of the
+message, including later commands outside the worktree. The original
+deadline still applies. No grant survives into the next message and
+ordinary assistant text cannot request access. Other tools requiring
+approval remain denied in Edits only. Codex retains its separate controls.
+
 ### Removing a workspace is Archive, then Restore — 12 December 2026
 
 Accepted by the maintainers. It revises the removal part of the

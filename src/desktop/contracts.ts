@@ -202,6 +202,11 @@ export interface DesktopBridge {
   ): Promise<{ events: RunEvent[]; nextCursor: number }>;
   artifact(id: string): Promise<ArtifactView>;
   setWorkspaceState(id: string, state: Workspace["state"]): Promise<Workspace>;
+  answerPermission(
+    id: string,
+    requestId: string,
+    decision: "full" | "deny",
+  ): Promise<RunView>;
   cancelRun(id: string): Promise<RunView>;
   reconcileAgent(id: string): Promise<RunView>;
   resolveRun(id: string, note: string): Promise<RunView>;

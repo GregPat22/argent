@@ -60,7 +60,6 @@ export const state = {
   showEarlier: new Set<string>(),
   drafts: new Map<string, string>(),
   permission: new Map<string, PermissionMode>(),
-  confirmedFull: new Set<string>(),
   welcomeAgent: "claude-code" as LocalAgent,
   catalog: undefined as ModelCatalog | undefined,
   choices: new Map<string, RunOptions>(),

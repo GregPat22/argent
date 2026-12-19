@@ -118,9 +118,10 @@ What Argent guarantees in local mode:
    sign-in fails visibly instead of silently using billable API credits. Argent
    never reads, copies or stores the agent's sign-in.
 5. **Conservative default permissions.** By default Claude Code may read and edit
-   files in the worktree, and any action that would need approval is denied
-   automatically. Full access (commands without approval) is an explicit per-run
-   choice, labelled as such and recorded in the run's events.
+   files in the worktree. Actions needing approval are denied automatically
+   unless the developer grants [in-chat access](#claude-code-permission-requests-in-development)
+   in the desktop integration in development. Full access (commands without
+   approval) is an explicit per-run choice recorded in the run's events.
 6. **Bounded runs.** Each run has a deadline and bounded log events; cancellation
    and deadlines terminate the agent's whole process group.
 7. **Untrusted output.** Agent statements are logged as agent output. Completion
@@ -243,6 +244,34 @@ Add-repository and create-workspace controls; the session view renders real
 transcripts and follow-ups; a visible permission-mode choice; the local-execution
 notice; real-agent labels replace simulation labels only for real workspaces.
 
+#### Claude Code permission requests (in development)
+
+Against main `ccbbb99` on 18 December 2026. A developer asking Claude Code
+to start a local preview can grant Full access for the remaining message.
+
+- Start in Edits only. In the desktop service, use the CLI's streaming
+  permission protocol. Only a live Bash permission request from the matching
+  session may open the prompt. Never interpret a reply, tool log or error as
+  a request. Show the complete bounded command as literal text.
+- Give the developer a choice in chat. Deny answers the request without
+  changing mode. Approval grants Full access for the rest of the same
+  message, including other commands. Do not retry the task or change the
+  next message. Keep Codex, simulations and independent checks separate.
+- Keep the original deadline, heartbeat, Stop and workspace exclusion active.
+  Bind the decision to one live request and lease. Reject stale or duplicate
+  decisions. Commit the permission change and its event together before
+  communicating it. Retrying submission compares the originally selected
+  mode. Reconnect can redisplay a live request but cannot replay a decision.
+- Exercise approval, denial, withdrawal, cancellation, stale requests and
+  follow-ups offline. A signed-in walkthrough remains separate.
+
+Offline verification on 19 December 2026 against `ccbbb99` used Claude Code
+2.1.348 with a local fixture supplying model responses. One grant covered
+two successive commands. The resumed session requested permission again
+and received a denial. The Electron walkthrough uses a fake CLI to check
+both decisions and the reset. Neither test establishes signed-in behavior
+or compatibility with every supported CLI version.
+
 #### L1.2 implementation and evidence
 
 - **The renderer never supplies a path.** The bridge method
@@ -258,8 +287,9 @@ notice; real-agent labels replace simulation labels only for real workspaces.
   and becomes "Continue the conversation" once the workspace has a run. A pending
   submission keeps its permission mode when retried. (Since
   [spec 0015](0015-desktop-restyle.md) these choices are composer chips: edits
-  only by default, full access confirmed once per workspace and reset after each
-  send.)
+  only by default, full access reset after each send. The
+  [picker in development](0015-desktop-restyle.md#message-permissions-in-development)
+  makes the one-message choice explicit every time.)
 - The activity view labels agent text, tool calls, tool errors and status lines;
   the verification view shows the worktree record as "NOT TESTED".
 - Resolving an interrupted real run records `abandon_run` with

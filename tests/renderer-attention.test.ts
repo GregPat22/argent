@@ -82,6 +82,15 @@ test("Needs you: the first matching reason, in the spec's order", () => {
   const rows: [Workspace, WorkspaceSummary, string, number][] = [
     [
       workspace(),
+      summary({
+        agent: agent("running", { awaitingPermission: true }),
+        check: check("failed"),
+      }),
+      "Claude Code needs permission",
+      2,
+    ],
+    [
+      workspace(),
       summary({ agent: agent("needs_attention"), check: check("failed") }),
       "Outcome unknown · needs inspection",
       0,

@@ -18,9 +18,9 @@ accessibility rules still apply.
    workspaces only. Older turns sit behind "Show earlier messages".
 3. **Send directly.** Enter sends, Shift+Enter adds a line, Cmd+Enter also sends.
    No review dialog. The composer holds the permission chip (local only) and the
-   time-limit chip. The permission chip defaults to Edits only, needs one
-   confirmation per workspace for Full access (shown in amber), and resets to
-   Edits only after every send. While a run is active the send button becomes Stop.
+   time-limit chip. The permission chip defaults to Edits only and resets
+   after every send. The [permission picker](#message-permissions-in-development)
+   revises the original first-use confirmation. While a run is active the send button becomes Stop.
    Unconfirmed submissions keep their idempotency key and show an inline Retry;
    the composer is locked to that text until it is confirmed or rejected.
 4. **Fonts match the website**: Inter, Manrope and JetBrains Mono (Latin variable
@@ -323,6 +323,10 @@ visited one returns to its earlier position.
   bulleted and numbered lists with nesting, bold, italic, strikethrough,
   inline code, fenced code with its language label, quotes, rules and tables.
   Underscores inside words stay literal, and an unclosed mark stays as typed.
+- In development against `ccbbb99` on 18 December 2026, a fenced command
+  inside a numbered or bulleted step must stay in one code block in that
+  step. Wrap long paths visually. Keep quotes, command spacing, blank lines
+  and list-like code literal when selected. Keep the next step separate.
 - A small parser in the renderer only chooses which of Argent's own elements
   hold the text. Every character still reaches the page through
   `textContent`: HTML in a reply stays literal text, and no element carries a
@@ -442,3 +446,19 @@ switching agents and preserving the requested model on a saved message.
 The spring curve is local CSS and adds no renderer dependency. The walkthrough
 does not measure task completion time or establish model access. Screen-reader
 use still needs human review.
+
+### Message permissions (in development)
+
+Against main `ccbbb99` on 18 December 2026. A developer asking the agent to
+launch a local app must be able to tell which message gets command access.
+
+- Show **Permissions** and the current choice beside the model. Explain the
+  control in Settings. Opening it must leave the draft visible and grant
+  nothing, even after an earlier message with Full access.
+- Show the risk of unrestricted commands before the choice. Indicate the
+  current option, allow switching back before sending and mark Full access
+  in amber for one message. Preserve the submitted mode on uncertain retry.
+  A choice for a new draft must never change a running message.
+- Check a long quoted command inside a numbered step. The original renderer
+  put a newline on each side inside an inline code span. In the Electron
+  fixture, verify a single block wraps without altering the command.
