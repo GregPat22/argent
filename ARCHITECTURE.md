@@ -490,6 +490,8 @@ enqueue time and defaults existing local rows to Claude Code. The desktop
 service checks readiness for that CLI. The worker refuses a mismatched agent.
 A leased Codex run binds the CLI's thread identifier to the workspace in the
 same transaction as the event. Follow-ups pass that identifier explicitly.
+Each Codex turn receives a private temporary copy of the CLI's cached model
+catalog with sub-agents removed, deleted when the turn ends.
 The worker still collects the worktree record independently of the CLI.
 
 The [composer refinement](docs/specs/0015-desktop-restyle.md#dashboard-and-model-choice-acceptance-in-development)

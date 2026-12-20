@@ -6,6 +6,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -56,7 +57,9 @@ if(args.join(" ")==="login status"){
  process.exit(mode==="out"?1:0);
 }
 const input=fs.readFileSync(0,"utf8");
-fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({args,input,cwd:process.cwd(),env:Object.keys(process.env)}));
+const option=args.find((arg)=>arg.startsWith("model_catalog_json="));
+const catalog=option?{path:JSON.parse(option.slice(19)),text:fs.readFileSync(JSON.parse(option.slice(19)),"utf8")}:null;
+fs.writeFileSync(${JSON.stringify(record)}, JSON.stringify({args,input,cwd:process.cwd(),env:Object.keys(process.env),catalog}));
 const emit=(type,extra={})=>console.log(JSON.stringify({type,...extra}));
 console.error("private diagnostic");
 if(mode==="malformed"){console.log("{");process.exit(0);}
@@ -118,6 +121,7 @@ else{
         args: string[];
         input: string;
         env: string[];
+        catalog: { path: string; text: string } | null;
       },
   };
 }
@@ -425,4 +429,66 @@ test("pre-Codex workspaces, queued turns and sessions keep Claude Code on upgrad
   assert.deepEqual(store.agentSession(id), session);
   assert.equal(store.getRun(run.id).agent, "claude-code");
   assert.equal(store.createRun(id, "kept task", "legacy").id, run.id);
+});
+
+test("Codex gets a copy of its model catalog with sub-agents removed, or a notice when it cannot", async (t) => {
+  const f = fixture(t),
+    { store, worker } = f.open();
+  const cache = join(f.root, ".codex", "models_cache.json");
+  mkdirSync(join(f.root, ".codex"));
+  const original = JSON.stringify({
+    fetched_at: "2026-12-20T00:00:00Z",
+    models: [
+      { slug: "gpt-test", multi_agent_version: "v2", tool_mode: "kept" },
+      { slug: "gpt-other", multi_agent_version: "v1" },
+    ],
+  });
+  writeFileSync(cache, original);
+  const { id } = await createLocalWorkspace(
+    store,
+    f.worktrees,
+    f.repo,
+    "codex",
+  );
+  const notice = /may offer sub-agents/;
+  const turn = async (key: string) => {
+    const run = store.createRun(id, "task", key);
+    await worker.tick();
+    assert.equal(store.getRun(run.id).status, "completed");
+    return { record: f.read(), events: JSON.stringify(store.events(run.id)) };
+  };
+
+  const first = await turn("with-catalog");
+  assert.ok(first.record.catalog);
+  const option = first.record.args.indexOf(
+    `model_catalog_json=${JSON.stringify(first.record.catalog.path)}`,
+  );
+  assert.equal(first.record.args[option - 1], "-c");
+  assert.deepEqual(JSON.parse(first.record.catalog.text), {
+    models: [
+      { slug: "gpt-test", multi_agent_version: null, tool_mode: "kept" },
+      { slug: "gpt-other", multi_agent_version: null },
+    ],
+  });
+  assert.throws(() => readFileSync(first.record.catalog!.path), /ENOENT/);
+  assert.equal(readFileSync(cache, "utf8"), original);
+  assert.doesNotMatch(first.events, notice);
+
+  for (const [key, content] of [
+    ["malformed", "{"],
+    ["no-models", JSON.stringify({ models: [] })],
+    ["bad-model", JSON.stringify({ models: [{ slug: 1 }] })],
+  ] as const) {
+    writeFileSync(cache, content);
+    const { record, events } = await turn(key);
+    assert.equal(record.catalog, null, key);
+    assert.ok(!record.args.some((arg) => arg.startsWith("model_catalog_json")));
+    assert.match(events, notice, key);
+  }
+  rmSync(cache);
+  symlinkSync(join(f.root, "elsewhere.json"), cache);
+  writeFileSync(join(f.root, "elsewhere.json"), original);
+  const linked = await turn("symlink");
+  assert.equal(linked.record.catalog, null);
+  assert.match(linked.events, notice);
 });

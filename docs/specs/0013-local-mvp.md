@@ -272,6 +272,24 @@ and received a denial. The Electron walkthrough uses a fake CLI to check
 both decisions and the reset. Neither test establishes signed-in behavior
 or compatibility with every supported CLI version.
 
+On 20 December 2026 at `d86d2d8`, a script drove the desktop bridge, local
+service and worker with the signed-in Claude Code CLI 2.1.348, `haiku` and
+low effort, in a disposable copy of Argent with no remote. Each message used
+Edits only.
+
+- Two `node -e` commands that write a file: one permission request appeared.
+  Granting it confirmed Full access for the rest of the message, and the
+  second command ran without another request. Both files were written.
+- The next message asked for another such command. A new request appeared,
+  showing the grant had not carried over. Denying it returned a permission
+  error to Claude Code. The file was not created.
+- Read-only `git rev-parse` and `git log`, and `mkdir` and `touch` in the
+  worktree, ran without any request. This matches Claude Code's own
+  [permission rules](https://code.claude.com/docs/en/permissions): a
+  built-in set of read-only commands needs no approval, and `acceptEdits`,
+  the mode Edits only uses, accepts common filesystem commands in the working
+  directory. Edits only therefore does not mean that every command asks.
+
 #### L1.2 implementation and evidence
 
 - **The renderer never supplies a path.** The bridge method
@@ -2287,6 +2305,17 @@ shell snapshots. Edits only requests `workspace-write` with both shell tools
 and unified execution disabled. Codex can apply patches, but discovering or
 reading files may be limited. Full access requests `danger-full-access` for
 one message and permits commands without prompting. These are CLI settings.
+`--disable multi_agent` alone does not remove sub-agents: the CLI's model
+catalog can mark a model as offering them. For each turn the adapter
+therefore reads the CLI's cached catalog in the standard CLI home (regular
+file, no symbolic link, at most 4 MiB). It writes a copy with that marker
+cleared for every model to a private temporary file and passes it as
+`model_catalog_json`. It removes the file when the turn ends. The cache is a
+private CLI format. When it is missing or unrecognised, the turn still runs
+and the transcript says Codex may offer sub-agents. A model missing from the
+copy runs with the CLI's fallback metadata, which the CLI reports as a
+startup warning. See the
+[Full access and cancellation evidence](#codex-full-access-and-cancellation-evidence-20-december-2026).
 The [local security model](#security-model) still applies. Argent offers no
 prevention control.
 
@@ -2360,9 +2389,62 @@ model list the CLI had cached for the account.
 
 This confirms that a named model and an effort request reach a signed-in
 Codex CLI through Argent. It does not show which other models a
-subscription can use. Full access, cancellation and publication with Codex
-remain unexercised against a signed-in CLI. The milestone still requires a
-real task with each agent.
+subscription can use. Full access and cancellation with Codex remained
+unexercised against a signed-in CLI until the evidence below. Publication
+with Codex still is. The milestone still requires a real task with each
+agent.
+
+#### Codex Full access and cancellation evidence, 20 December 2026
+
+At `d86d2d8`, a script drove the desktop bridge, local service and worker
+against a disposable copy of Argent at that commit with no remote. The
+signed-in Codex CLI 0.177.4 used ChatGPT sign-in. One new Codex workspace
+received four messages, each with `gpt-6-luna` and low effort.
+
+- **Edits only refuses a command.** The first message asked Codex to run
+  `git rev-parse HEAD` and write the output to a file. Codex tried to call
+  a command tool, found none and said it could not run commands. The run
+  completed with no file and Argent recorded no changed file.
+- **Full access runs one.** The second message, the same request with Full
+  access, ran the command and wrote the file. The file held the worktree's
+  head commit, checked independently. Argent recorded one changed file and
+  no test result.
+- **Cancellation during a command.** The third message, with Full access,
+  started a shell command that sleeps for 150 seconds before writing a
+  marker to a file. Three seconds after the sleeping process appeared, the
+  script cancelled the run. Argent settled it as cancelled about one second
+  later, with no worktree record. No sleeping process remained. The file
+  existed but was empty, because the shell had created it before the sleep;
+  the marker was never written. Cancellation stops processes. It does not
+  undo changes already made.
+- **The workspace continues.** The fourth message, in Edits only, resumed
+  the same thread and completed. Argent's record listed two changed files:
+  the first file and the empty file left by the cancelled command.
+
+The CLI's own session record for that thread, outside Argent, listed
+`workspace-write` for the first and fourth turns and `danger-full-access`
+for the second and third, so Full access applied to its message only. It
+recorded the third turn as interrupted by the user.
+
+The same record showed the first turn of the new thread offered sub-agent
+tools, including `spawn_agent`, although Argent passes `--disable
+multi_agent`. Resumed turns offered none. A separate Edits only workspace was
+asked to start a sub-agent that would run the same command. The sub-agent
+started under `workspace-write` without any command tool and created no
+file. The cause is the CLI's cached model catalog, which marks the model
+as offering sub-agents. In direct CLI calls, `--disable multi_agent_v2`,
+`--disable collaboration_modes`, `agents.max_depth` set to 0 and
+`agents.max_threads` set to 1 left the tools in place, and the CLI refused
+`agents.max_threads` set to 0. A copy of the catalog with the marker cleared,
+passed as `model_catalog_json`, removed them.
+
+After the adapter began passing that copy, the same Edits only sub-agent
+request through Argent found no `spawn_agent` tool and did nothing. The
+CLI's session record listed no sub-agent tools on the first turn. The
+four-message trial above, repeated on the changed adapter, gave the same
+results, and no temporary catalog file remained afterwards. The sub-agent
+request gave the same result with a Homebrew-installed Codex CLI 0.179.0,
+found on the search path without `ARGENT_CODEX_PATH`.
 
 ## Exit evidence for L1
 

@@ -1360,10 +1360,12 @@
           <li>
             Claude Code runs as you, with your files, network and credentials.
             It is not a sandbox. The same applies to Codex. Edits only is the
-            default for every message. When Claude Code asks to run a command,
-            deny it or grant Full access for the rest of that message in chat.
-            In Edits only, Codex can apply patches, but shell tools are
-            disabled, which can limit file discovery.
+            default for every message. In Edits only, Claude Code's own rules
+            still let it run read-only commands and basic file commands such as
+            mkdir or touch in the worktree without asking. When Claude Code asks
+            to run another command, deny it or grant Full access for the rest of
+            that message in chat. In Edits only, Codex can apply patches, but
+            shell tools are disabled, which can limit file discovery.
           </li>
           <li>
             To let the agent launch apps or run commands without asking, choose

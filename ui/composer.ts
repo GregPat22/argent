@@ -123,7 +123,7 @@ export function renderComposer(): void {
   const description =
     workspace?.agent === "codex"
       ? "Codex can apply patches. Shell tools are disabled."
-      : "Read and edit files. Review command requests in chat.";
+      : "Edit files. Claude Code may run read-only and basic file commands itself. Review other command requests in chat.";
   setText("edits-description", description);
   setAttr(byId("full-access-keep"), "aria-pressed", String(!full));
   setAttr(byId("full-access-allow"), "aria-pressed", String(full));

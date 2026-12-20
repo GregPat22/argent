@@ -88,7 +88,8 @@ for each message. The CLI decides which models your sign-in can use.
 
 Also in development, [Claude Code command requests](docs/specs/0013-local-mvp.md#claude-code-permission-requests-in-development)
 let you deny a command or grant Full access for the rest of the message in
-chat. To allow commands up front, choose **Permissions → Full access for one
+chat. Claude Code's own rules still let it run read-only and basic file
+commands in the worktree without asking. To allow commands up front, choose **Permissions → Full access for one
 message** beside the model. This allows any command as you, including outside
 the worktree. The next message defaults to **Edits only**.
 

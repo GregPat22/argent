@@ -102,8 +102,11 @@ sequence.
 
 Item 12 is in development. The [Codex integration evidence](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice)
 covers signed-in CLI trials, including a named Codex model with low and
-medium effort, and distinguishes model requests from models confirmed by the
-CLI. A real task with each agent remains before the item is done.
+medium effort, Full access for one message and cancellation during a
+command, and distinguishes model requests from models confirmed by the CLI.
+Codex no longer offers sub-agent tools: the adapter passes a copy of the
+CLI's model catalog with sub-agents removed. A real task with each agent
+remains before the item is done.
 
 Item 1 is complete: the [recorded walkthrough](docs/specs/0013-local-mvp.md#development-walkthrough-evidence)
 covers edits-only, full-access, cancellation and parallel workspaces, with the

@@ -1,3 +1,7 @@
+import { constants } from "node:fs";
+import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { isAbsolute, join } from "node:path";
 import type { AgentAdapter, AgentMessage } from "./adapters.js";
 import { eventLines } from "./agent-stream.js";
 import { agentEnvironment, findExecutable } from "./claude-code.js";
@@ -22,7 +26,7 @@ interface CodexOptions {
   killGraceMs?: number;
 }
 
-function argumentsFor(run: Run, thread: string | null) {
+function argumentsFor(run: Run, thread: string | null, catalog: string | null) {
   // Put exec options before the resume subcommand, including the permission
   // mode for THIS turn. Never use --last or trust a repository automatically.
   return [
@@ -53,11 +57,65 @@ function argumentsFor(run: Run, thread: string | null) {
     ...(run.permissionMode === "edits"
       ? ["--disable", "shell_tool", "--disable", "unified_exec"]
       : []),
+    // JSON string escapes are valid TOML basic-string escapes.
+    ...(catalog ? ["-c", `model_catalog_json=${JSON.stringify(catalog)}`] : []),
     ...(run.effort ? ["-c", `model_reasoning_effort="${run.effort}"`] : []),
     ...(run.model ? ["--model", run.model] : []),
     ...(thread ? ["resume", thread] : []),
     "-",
   ];
+}
+
+const CATALOG_LIMIT = 4 * 1024 * 1024;
+
+/**
+ * The CLI's catalog can mark a model as offering sub-agents, which
+ * `--disable multi_agent` does not remove. Copy the CLI's own cached catalog
+ * with that marker cleared for every model. The cache is a private CLI format:
+ * anything unexpected returns null and the caller says sub-agents may remain.
+ */
+async function catalogWithoutSubagents(
+  home: string | undefined,
+): Promise<string | null> {
+  if (!home || !isAbsolute(home)) return null;
+  try {
+    const file = await open(
+      join(home, ".codex", "models_cache.json"),
+      constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    );
+    let text: string;
+    try {
+      const stat = await file.stat();
+      if (!stat.isFile() || stat.size > CATALOG_LIMIT) return null;
+      const buffer = Buffer.alloc(stat.size + 1);
+      const { bytesRead } = await file.read(buffer);
+      if (bytesRead !== stat.size) return null;
+      text = buffer.toString("utf8", 0, bytesRead);
+    } finally {
+      await file.close();
+    }
+    const models = (JSON.parse(text) as { models?: unknown }).models;
+    if (
+      !Array.isArray(models) ||
+      !models.length ||
+      models.some(
+        (model) =>
+          !model ||
+          typeof model !== "object" ||
+          Array.isArray(model) ||
+          typeof (model as { slug?: unknown }).slug !== "string",
+      )
+    )
+      return null;
+    return JSON.stringify({
+      models: models.map((model: object) => ({
+        ...model,
+        multi_agent_version: null,
+      })),
+    });
+  } catch {
+    return null;
+  }
 }
 
 const invalid = () =>
@@ -178,13 +236,38 @@ export class CodexAgent implements AgentAdapter {
     const session = this.store.agentSession(run.workspaceId);
     if (session.started && !isCodexThread(session.id))
       throw new DomainError(409, "Invalid saved Codex thread");
-    const execution = launchProcess(
-      command,
-      argumentsFor(run, session.started ? session.id : null),
-      { cwd: directory, env },
-      signal,
-      this.options.killGraceMs ?? 3000,
-    );
+    const catalog = await catalogWithoutSubagents(env.HOME);
+    let catalogDirectory: string | null = null;
+    let catalogPath: string | null = null;
+    if (catalog) {
+      try {
+        catalogDirectory = await mkdtemp(join(tmpdir(), "argent-codex-"));
+        catalogPath = join(catalogDirectory, "models.json");
+        await writeFile(catalogPath, catalog, { mode: 0o600, flag: "wx" });
+      } catch {
+        catalogPath = null;
+      }
+    }
+    const removeCatalog = async () => {
+      if (catalogDirectory)
+        await rm(catalogDirectory, { recursive: true, force: true }).catch(
+          () => {},
+        );
+    };
+    let execution: ReturnType<typeof launchProcess>;
+    try {
+      signal.throwIfAborted();
+      execution = launchProcess(
+        command,
+        argumentsFor(run, session.started ? session.id : null, catalogPath),
+        { cwd: directory, env },
+        signal,
+        this.options.killGraceMs ?? 3000,
+      );
+    } catch (error) {
+      await removeCatalog();
+      throw error;
+    }
     const { child, exited } = execution;
     try {
       child.stderr.resume();
@@ -204,6 +287,11 @@ export class CodexAgent implements AgentAdapter {
             ? "Codex started with full access."
             : "Codex started with command tools disabled.",
       };
+      if (!catalogPath)
+        yield {
+          kind: "status",
+          text: "Codex's model list could not be read, so Codex may offer sub-agents in this turn.",
+        };
       let phase: "thread" | "turn" | "active" | "done" = "thread";
       for await (const line of eventLines(child.stdout, "Codex")) {
         let value: unknown;
@@ -275,6 +363,7 @@ export class CodexAgent implements AgentAdapter {
       yield { kind: "status", text: "Codex finished." };
     } finally {
       await execution.dispose();
+      await removeCatalog();
     }
   }
 }

@@ -95,8 +95,12 @@ The demo uses its own disposable token; never reuse it for a real deployment.
 
 ## Claude Code command requests in development
 
-In a local workspace, leave **Permissions** on **Edits only**. If Claude
-Code requests permission to run a Bash command, review the command in chat.
+In a local workspace, leave **Permissions** on **Edits only**. Claude
+Code's own [permission rules](https://code.claude.com/docs/en/permissions)
+still let it run read-only commands, such as `ls` or read-only `git`, and
+common file commands, such as `mkdir` or `touch`, in the worktree without
+asking. If Claude Code requests permission to run another Bash command,
+review the command in chat.
 **Deny** declines that request. **Allow full access for this message**
 allows this and other commands without further prompts for this message,
 even outside the worktree. The time limit continues while Claude waits.
