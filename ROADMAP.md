@@ -105,8 +105,11 @@ covers signed-in CLI trials, including a named Codex model with low and
 medium effort, Full access for one message and cancellation during a
 command, and distinguishes model requests from models confirmed by the CLI.
 Codex no longer offers sub-agent tools: the adapter passes a copy of the
-CLI's model catalog with sub-agents removed. A real task with each agent
-remains before the item is done.
+CLI's model catalog with sub-agents removed. The app packaged from main
+found a Homebrew-installed Codex CLI from the Finder's minimal search path
+and completed a task and a follow-up with it; see the
+[packaged app evidence](docs/specs/0013-local-mvp.md#packaged-app-with-a-homebrew-codex-cli-20-december-2026).
+A real task with each agent remains before the item is done.
 
 Item 1 is complete: the [recorded walkthrough](docs/specs/0013-local-mvp.md#development-walkthrough-evidence)
 covers edits-only, full-access, cancellation and parallel workspaces, with the

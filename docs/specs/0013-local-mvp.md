@@ -2446,6 +2446,44 @@ results, and no temporary catalog file remained afterwards. The sub-agent
 request gave the same result with a Homebrew-installed Codex CLI 0.179.0,
 found on the search path without `ARGENT_CODEX_PATH`.
 
+#### Packaged app with a Homebrew Codex CLI, 20 December 2026
+
+The app was packaged from main `2995f4c` with the repository's recipe
+(`npm run desktop:package`). A script ran the packaged bridge, local service
+and worker under the app's own executable in Node mode. It used the minimal
+search path of an app opened from the Finder (`/usr/bin:/bin:/usr/sbin:/sbin`),
+no `ARGENT_CODEX_PATH` and a separate data directory. The repository was a
+disposable copy of Argent at that commit with no remote.
+
+- **The CLI is found.** The app located the Homebrew Codex CLI 0.179.0 on
+  its own search path and accepted the ChatGPT sign-in. The packaged model
+  reader listed four Codex models from the account's cached catalog, each
+  with five effort levels.
+- **A task and a follow-up.** A new Codex workspace received two Edits only
+  messages with the first listed model, `gpt-6.3-astra`. The first, at low
+  effort, asked for a Markdown note with a given heading. The run completed.
+  Argent recorded one changed file and no test result. The note was
+  inspected independently. The follow-up, at medium effort, asked for the
+  heading without reading any file. Codex resumed the same thread, replied
+  with the heading and changed nothing. Argent recorded the same diff hash.
+- **The CLI's record agrees.** The CLI's own session record for that thread,
+  outside Argent, listed the model with low effort for the first turn and
+  medium for the second, `workspace-write` and no approval prompts. It listed
+  no sub-agent tools. No temporary catalog file remained afterwards.
+
+Codex CLI 0.179.0 presents its tools through a single JavaScript tool,
+`exec`. By the CLI's own description, it runs code in an isolate without
+Node, file system or network access and calls the other tools from there.
+In Edits only its nested tools were file patching, a clock, goal tracking,
+image generation, reading resources of configured tool servers, a request
+for user input and image viewing. None runs a command. Codex wrote the note through the patch tool.
+Argent does not request the goal and image-generation tools; they come with
+the CLI version. Whether to turn them off is open.
+
+This check drove the packaged code from a script, not the native window or
+its folder dialog. It did not repeat Full access, cancellation or
+publication. It is not the real task the milestone requires.
+
 ## Exit evidence for L1
 
 As of 26 November 2026, main `9776992` includes
