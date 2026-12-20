@@ -69,6 +69,18 @@ Record the reason and evidence here when a choice is resolved.
 
 ## Engineering decisions
 
+### Codex versions newer than the checked one are refused — 20 December 2026
+
+Accepted by the maintainers. Edits only for Codex relies on a list of CLI
+features Argent turns off, and a new Codex version can add tools that the
+list does not cover: 0.179.0 added goal tracking and image generation. The
+adapter therefore accepts only versions from the oldest to the newest whose
+Edits only tools have been checked, and refuses a newer one with a message
+that names the checked range. The cost is that Codex stops working in
+Argent after an update until that version has been checked and the upper
+bound raised. Whether to turn off the goal and image-generation tools stays
+open. See the [L1.6 specification](specs/0013-local-mvp.md#execution-and-limits).
+
 ### Editing roadmap points (proposal) — 18 December 2026
 
 [Proposal 0022](specs/0022-roadmap-editing.md) explores edits to the chosen

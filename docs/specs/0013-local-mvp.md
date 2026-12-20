@@ -2262,7 +2262,9 @@ CLIs. Model suggestions are examples, independent of account entitlements.
   and runs retain Claude Code. A follow-up uses only the saved agent and
   thread, even after restart. A missing or mismatched thread must fail.
 - Probe the selected CLI outside the repository. Require ChatGPT sign-in for
-  Codex and refuse API-key, unknown or missing sign-in. Never send provider
+  Codex and refuse API-key, unknown or missing sign-in. Accept only Codex
+  versions from the oldest to the newest checked version, and refuse a newer
+  one until its Edits only tools have been checked. Never send provider
   variables, save probe output or fall back to another agent.
 - Offer agent-specific options and the CLI default in the
   [combined picker](0015-desktop-restyle.md#dashboard-and-model-choice-acceptance-in-development).
@@ -2288,7 +2290,12 @@ CLIs. Model suggestions are examples, independent of account entitlements.
 The adapter under development targets the official
 [non-interactive CLI](https://developers.openai.com/codex/noninteractive/).
 It checks the executable version and ChatGPT sign-in outside the repository
-before accepting a new desktop submission and again before dispatch. It uses
+before accepting a new desktop submission and again before dispatch. The
+accepted versions run from 0.177.1 to 0.179.0, the newest version whose
+Edits only tools are recorded
+[below](#packaged-app-with-a-homebrew-codex-cli-20-december-2026). A newer
+CLI can add tools, so the refusal names the checked range. Supporting a new
+version means repeating that check and raising the upper bound. It uses
 the standard CLI home for authentication, omits provider credentials from
 the environment and requests the OpenAI provider with ChatGPT login.
 A desktop app opened from the Finder has a minimal `PATH`, so the adapter
@@ -2478,7 +2485,9 @@ In Edits only its nested tools were file patching, a clock, goal tracking,
 image generation, reading resources of configured tool servers, a request
 for user input and image viewing. None runs a command. Codex wrote the note through the patch tool.
 Argent does not request the goal and image-generation tools; they come with
-the CLI version. Whether to turn them off is open.
+the CLI version. Whether to turn them off is open. Because the next version
+could add others, the adapter refuses Codex versions newer than 0.179.0 until
+they have been checked.
 
 This check drove the packaged code from a script, not the native window or
 its folder dialog. It did not repeat Full access, cancellation or

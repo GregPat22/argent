@@ -49,7 +49,7 @@ const mode=fs.readFileSync(${JSON.stringify(scenario)},"utf8");
 const args=process.argv.slice(2);
 if(args[0]==="--version"){
  if(process.cwd()!=="/") process.exit(2);
- console.log(mode==="old"?"codex-cli 0.1.0":"codex-cli 0.177.1");process.exit(0);
+ console.log(mode==="old"?"codex-cli 0.1.0":mode==="new"?"codex-cli 0.179.1":mode==="major"?"codex-cli 1.0.0":mode==="newest"?"codex-cli 0.179.0":"codex-cli 0.177.1");process.exit(0);
 }
 if(args.join(" ")==="login status"){
  if(process.cwd()!=="/") process.exit(2);
@@ -227,18 +227,26 @@ test("Codex keeps its own thread, stdin, permissions, model and independent evid
   assert.deepEqual(store.agentSession(id), { id: thread, started: true });
 });
 
-test("Codex rejects credentials other than ChatGPT and old versions without leaking diagnostics", async (t) => {
+test("Codex rejects credentials other than ChatGPT and unchecked versions without leaking diagnostics", async (t) => {
   const f = fixture(t),
     { codex } = f.open();
   const probe = () => codex.checkReadiness(new AbortController().signal);
   await probe();
-  for (const mode of ["key", "out", "old"]) {
+  f.mode("newest");
+  await probe();
+  const expected: Record<string, RegExp> = {
+    key: /ChatGPT/,
+    out: /ChatGPT/,
+    old: /0\.177\.1 or newer.*Update codex/,
+    new: /0\.179\.1 is newer than Argent has checked.*0\.177\.1 to 0\.179\.0/,
+    major: /1\.0\.0 is newer than Argent has checked/,
+  };
+  for (const [mode, message] of Object.entries(expected)) {
     f.mode(mode);
     await assert.rejects(
       probe(),
       (err: Error) =>
-        !err.message.includes("private") &&
-        (mode === "old" ? /Update codex/ : /ChatGPT/).test(err.message),
+        !err.message.includes("private") && message.test(err.message),
     );
   }
 });

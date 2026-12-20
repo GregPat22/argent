@@ -114,7 +114,8 @@ walkthrough with a fixture CLI and a temporary repository.
 
 ## Trying Codex in development
 
-Use the official Codex CLI (minimum 0.177.1). Run `codex login` and choose
+Use the official Codex CLI, from 0.177.1 to 0.179.0. Argent refuses newer
+versions until their Edits only tools have been checked. Run `codex login` and choose
 ChatGPT. Check `codex login status` in Terminal. If the desktop cannot find
 the executable, set `ARGENT_CODEX_PATH` to its absolute path before launching
 `npm run desktop`. A running service keeps its original environment. Finish

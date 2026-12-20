@@ -150,6 +150,21 @@ function itemMessage(
   return undefined;
 }
 
+/**
+ * Codex versions whose Edits only tools have been checked (spec 0013, L1.6).
+ * A newer CLI can add tools, so it is refused until it has been checked.
+ */
+const oldestCodexVersion = [0, 177, 1];
+const newestCodexVersion = [0, 179, 0];
+
+function compareVersions(a: readonly number[], b: readonly number[]) {
+  for (let i = 0; i < 3; i++) {
+    const difference = (a[i] ?? 0) - (b[i] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
 /** The CLI issues its own thread UUID. Only the matching lease may bind it. */
 export class CodexAgent implements AgentAdapter {
   constructor(
@@ -182,15 +197,16 @@ export class CodexAgent implements AgentAdapter {
       const match = /^codex-cli (\d+)\.(\d+)\.(\d+)$/.exec(
         version.toString().trim(),
       );
-      if (
-        !match ||
-        (Number(match[1]) === 0 &&
-          (Number(match[2]) < 177 ||
-            (Number(match[2]) === 177 && Number(match[3]) < 1)))
-      )
+      const reported = match?.slice(1).map(Number);
+      if (!reported || compareVersions(reported, oldestCodexVersion) < 0)
         throw new DomainError(
           409,
-          "Codex CLI 0.177.1 or newer is required. Update codex and retry.",
+          `Codex CLI ${oldestCodexVersion.join(".")} or newer is required. Update codex and retry.`,
+        );
+      if (compareVersions(reported, newestCodexVersion) > 0)
+        throw new DomainError(
+          409,
+          `Codex CLI ${reported.join(".")} is newer than Argent has checked. A new version can add tools that Edits only has not been checked against. Install a Codex CLI from ${oldestCodexVersion.join(".")} to ${newestCodexVersion.join(".")}, or wait for an Argent update, then retry.`,
         );
       const status = await captureProcessResult(
         command,
