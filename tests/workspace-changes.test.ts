@@ -300,7 +300,11 @@ test("file, total diff and enumeration bounds fail closed; cancellation interrup
     );
     await assert.rejects(
       f.inspect(),
-      (error: unknown) => error instanceof DomainError && error.status === 413,
+      (error: unknown) =>
+        error instanceof DomainError &&
+        error.status === 413 &&
+        /1 MiB/.test(error.message) &&
+        /both versions/.test(error.message),
     );
   });
   await t.test("file count", async (t) => {

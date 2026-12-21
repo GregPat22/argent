@@ -644,3 +644,43 @@ test("a rejected unconfirmed message returns with its own model", async () => {
   assert.equal(ui.created[1]?.[5]?.model, "opus");
   assert.equal(ui.created[1]?.[5]?.effort, "high");
 });
+
+test("Codex explains file access before sending and switching agents removes the hint", async () => {
+  const ui = await launch({ firstLaunch: true });
+  const note = ui.element("welcome-codex-note");
+  assert.equal(note.hidden, true);
+  ui.choose("agent", "codex");
+  assert.equal(note.hidden, false);
+  ui.choose("agent", "claude-code");
+  assert.equal(note.hidden, true);
+  ui.choose("agent", "codex");
+  ui.element("welcome-input").value = "Read the tests";
+  ui.element("welcome-create").click();
+  await settle();
+  assert.equal(ui.composer.value, "Read the tests");
+  assert.equal(ui.created.length, 0);
+  assert.match(ui.element("edits-description").text, /cannot read files/);
+  assert.equal(ui.element("permission-mode").text, "Edits only");
+});
+
+test("Full access stays on an uncertain retry but ends when that message is rejected", async () => {
+  const ui = await launch();
+  ui.element("permission-toggle").click();
+  ui.element("full-access-allow").click();
+  ui.failWith(new Error("lost reply"));
+  await ui.type("run tests");
+  await ui.enter();
+  assert.equal(ui.element("permission-mode").text, "Full access · once");
+  ui.failWith(new Error("Request rejected (409): Workspace has an active run"));
+  ui.element("pending-retry").click();
+  await settle();
+  await settle();
+  assert.equal(ui.created[1]![3], ui.created[0]![3]);
+  assert.equal(ui.created[1]![4], "full");
+  assert.equal(ui.composer.value, "run tests");
+  assert.equal(ui.element("permission-mode").text, "Edits only");
+  ui.failWith(null);
+  await ui.type("explain the test");
+  await ui.enter();
+  assert.equal(ui.created[2]![4], "edits");
+});

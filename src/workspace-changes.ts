@@ -29,6 +29,14 @@ const unsafe = () =>
   );
 const limit = () =>
   new DomainError(413, "Workspace changes exceed inspection limits");
+export class DiffSizeError extends DomainError {
+  constructor() {
+    super(
+      413,
+      "The diff exceeds 1 MiB. Argent counts both versions of each changed text file in full. Try reviewing fewer files together.",
+    );
+  }
+}
 const decode = (bytes: Buffer) =>
   new TextDecoder("utf8", { fatal: true, ignoreBOM: true }).decode(bytes);
 
@@ -557,7 +565,7 @@ function patch(
   if (!a.equals(b)) {
     // Refuse before allocating line arrays or a rendered body. Each source byte
     // appears in the output, and every line needs another prefix byte.
-    if (a.length + b.length > remainingBytes) throw limit();
+    if (a.length + b.length > remainingBytes) throw new DiffSizeError();
     const countLines = (bytes: Buffer) => {
       let count = bytes.length && bytes.at(-1) !== 10 ? 1 : 0;
       for (const byte of bytes) if (byte === 10) count++;
@@ -579,7 +587,7 @@ function patch(
         suffixBytes >
       remainingBytes
     )
-      throw limit();
+      throw new DiffSizeError();
     const body = (text: string, prefix: string) => {
       if (!text) return "";
       return text.endsWith("\n")
@@ -588,7 +596,7 @@ function patch(
     };
     diff += body(oldText, "-") + body(newText, "+");
   }
-  if (Buffer.byteLength(diff) > remainingBytes) throw limit();
+  if (Buffer.byteLength(diff) > remainingBytes) throw new DiffSizeError();
   return { diff, binary: false };
 }
 
@@ -631,7 +639,7 @@ export async function compareEntries<E extends Entry>(
       CHANGES_LIMITS.diffBytes - diffBytes,
     );
     diffBytes += Buffer.byteLength(rendered.diff);
-    if (diffBytes > CHANGES_LIMITS.diffBytes) throw limit();
+    if (diffBytes > CHANGES_LIMITS.diffBytes) throw new DiffSizeError();
     compared.push({
       change: {
         path: name,

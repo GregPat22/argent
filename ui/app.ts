@@ -72,12 +72,22 @@ let notificationWorkspace = "";
 restore();
 const texture = startTexture();
 
-function showError(error: unknown): void {
-  byId("error-text").textContent = readableError(error);
-  byId("error-banner").hidden = false;
+// Keep worktree advice with its target, even if the request finishes
+// after a switch. The empty key is reserved for app-wide errors.
+const errors = new Map<string, string>();
+function renderError(): void {
+  const text = errors.get("") ?? errors.get(state.selectedWorkspace);
+  setText("error-text", text ?? "");
+  show("error-banner", text !== undefined);
+}
+function showError(error: unknown, workspaceId = ""): void {
+  errors.set(workspaceId, readableError(error));
+  renderError();
 }
 function clearError(): void {
-  byId("error-banner").hidden = true;
+  errors.delete("");
+  errors.delete(state.selectedWorkspace);
+  renderError();
 }
 function formError(id: string, error?: unknown): void {
   byId(id).textContent = error ? readableError(error) : "";
@@ -229,6 +239,7 @@ function render(): void {
   );
   setText("reconnect-inline", state.otherBuild ? "Stop it…" : "Reconnect");
   enable("reconnect-inline", !state.mutationBusy && hasBridge());
+  renderError();
   renderWelcomeActions();
   renderShell();
   renderSidebar();
@@ -503,7 +514,10 @@ async function rereadWorkspace(id: string): Promise<void> {
   }
 }
 
-async function mutate(action: () => Promise<void>): Promise<void> {
+async function mutate(
+  action: () => Promise<void>,
+  workspaceId = "",
+): Promise<void> {
   if (state.mutationBusy) return;
   state.mutationBusy = true;
   clearError();
@@ -511,7 +525,7 @@ async function mutate(action: () => Promise<void>): Promise<void> {
   try {
     await action();
   } catch (error) {
-    showError(error);
+    showError(error, workspaceId);
   } finally {
     state.mutationBusy = false;
     render();
@@ -602,7 +616,8 @@ Object.assign(actions, {
   render,
   refresh,
   selectWorkspace,
-  mutate,
+  mutate: (action: () => Promise<void>) =>
+    mutate(action, state.selectedWorkspace),
   showError,
   clearError,
   addRepository,
@@ -623,7 +638,7 @@ Object.assign(actions, {
       const updated = await api().reconcileAgent(id);
       if (state.selectedWorkspace === updated.workspaceId)
         state.runs = merge(state.runs, [updated]);
-    });
+    }, run.workspaceId);
   },
   resolveRun,
   focusComposer,
@@ -663,7 +678,10 @@ for (const id of ["new-workspace", "welcome-create"])
   byId(id).addEventListener("click", addRepository);
 byId("welcome-demo").addEventListener("click", openDemo);
 byId("settings-open").addEventListener("click", openSettings);
-byId("dismiss-error").addEventListener("click", clearError);
+byId("dismiss-error").addEventListener("click", () => {
+  errors.delete(errors.has("") ? "" : state.selectedWorkspace);
+  renderError();
+});
 byId("workspace-parallel").addEventListener("click", () => {
   byId("workspace-menu").hidePopover?.();
   newWorkspaceFrom(state.selectedWorkspace);
@@ -674,8 +692,8 @@ byId("copy-path").addEventListener("click", () => {
 });
 function copyPath(): void {
   const workspace = currentWorkspace();
-  if (workspace?.archiveStatus) return;
-  const path = workspace?.local?.worktreePath;
+  if (!workspace || workspace.archiveStatus) return;
+  const path = workspace.local?.worktreePath;
   if (!path) return;
   void navigator.clipboard.writeText(path).then(
     () => {
@@ -683,7 +701,11 @@ function copyPath(): void {
       setClass(branch, "copied", true);
       setTimeout(() => setClass(branch, "copied", false), 1400);
     },
-    () => showError(new Error("The worktree path could not be copied.")),
+    () =>
+      showError(
+        new Error("The worktree path could not be copied."),
+        workspace.id,
+      ),
   );
 }
 for (const button of document.querySelectorAll<HTMLButtonElement>(
@@ -821,6 +843,7 @@ byId<HTMLFormElement>("rename-form").addEventListener("submit", (event) => {
   void (async () => {
     try {
       const updated = await api().renameWorkspace(id, name);
+      epoch++; // Ignore a workspace list read before the rename completed.
       state.workspaces = merge(state.workspaces, [updated]);
       if (renaming === id) closeRename();
       render();
@@ -865,7 +888,7 @@ byId("archive-confirm").addEventListener("click", () => {
     const updated = await api().archiveWorkspace(workspace.id, discard);
     epoch++; // An older in-flight poll may still hold the pre-archive state.
     state.workspaces = merge(state.workspaces, [updated]);
-  });
+  }, workspace.id);
 });
 // Restore changes nothing the person could lose, so it asks no confirmation.
 byId("workspace-restore").addEventListener("click", () => {
@@ -883,7 +906,7 @@ byId("workspace-restore").addEventListener("click", () => {
     const updated = await api().restoreWorkspace(workspace.id);
     epoch++; // An older in-flight poll may still hold the archived state.
     state.workspaces = merge(state.workspaces, [updated]);
-  });
+  }, workspace.id);
 });
 function toggleLifecycle(): void {
   byId("workspace-menu").hidePopover?.();
@@ -895,7 +918,7 @@ function toggleLifecycle(): void {
       workspace.state === "running" ? "stopped" : "running",
     );
     state.workspaces = merge(state.workspaces, [updated]);
-  });
+  }, workspace.id);
 }
 byId("workspace-lifecycle").addEventListener("click", toggleLifecycle);
 byId("composer-start").addEventListener("click", toggleLifecycle);
@@ -990,7 +1013,7 @@ byId("more-runs").addEventListener("click", () => {
       state.runCursor = page.nextCursor;
       state.runPaging = true;
     }
-  });
+  }, id);
 });
 
 document.addEventListener("keydown", (event) => {

@@ -464,11 +464,18 @@
                 </button>
               </div>
             </form>
-            <p class="welcome-hint" id="welcome-hint">
-              <span class="local-note">Runs as you · Not a sandbox</span>
-              <kbd>↵</kbd> Choose a repository and send
-              <span><kbd>⇧↵</kbd> New line</span>
-            </p>
+            <div id="welcome-hint">
+              <p class="welcome-hint" id="welcome-codex-note" hidden>
+                In Edits only, Codex can apply patches but cannot read files.
+                <br />Choose <strong>Add repository</strong> to review
+                permissions before sending.
+              </p>
+              <p class="welcome-hint">
+                <span class="local-note">Runs as you · Not a sandbox</span>
+                <kbd>↵</kbd> Choose a repository and send
+                <span><kbd>⇧↵</kbd> New line</span>
+              </p>
+            </div>
           </div>
         </section>
 
@@ -1365,7 +1372,7 @@
             mkdir or touch in the worktree without asking. When Claude Code asks
             to run another command, deny it or grant Full access for the rest of
             that message in chat. In Edits only, Codex can apply patches, but
-            shell tools are disabled, which can limit file discovery.
+            shell tools are disabled, so Codex cannot read files.
           </li>
           <li>
             To let the agent launch apps or run commands without asking, choose
@@ -1511,10 +1518,9 @@
       <form class="dialog-form" id="rename-form" novalidate>
         <h2 id="rename-title">Rename workspace</h2>
         <label
-          >Name
+          >Name (up to 40 characters)
           <input
             id="rename-input"
-            maxlength="40"
             required
             autocomplete="off"
             spellcheck="false"

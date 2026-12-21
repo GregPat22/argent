@@ -26,6 +26,7 @@ async function launch(pending = false) {
   const sent: unknown[] = [];
   const renames: [string, string][] = [];
   const rename = { refuse: "" };
+  const archive: { result?: Promise<never> } = {};
   const requests: unknown[] = [];
   let tick: (() => void) | undefined;
   let connected = true;
@@ -77,6 +78,7 @@ async function launch(pending = false) {
     },
     archiveWorkspace: async (id: string, discard: boolean) => {
       sent.push([id, discard]);
+      if (archive.result) return archive.result;
       const w = workspaces.find((w) => w.id === id)!;
       w.archiveStatus = "archived";
       w.state = "stopped";
@@ -116,6 +118,7 @@ async function launch(pending = false) {
   return {
     element,
     sent,
+    archive,
     renames,
     rename,
     requests,
@@ -448,3 +451,46 @@ test("a poll that read the workspace during a commit cannot block Archive after 
   element("workspace-archive").click();
   assert.equal(element("archive-dialog").open, true);
 });
+
+test("a late workspace list cannot undo a confirmed rename", async () => {
+  const { element, list, poll } = await launch();
+  let release!: () => void;
+  list.held = new Promise<void>((resolve) => (release = resolve));
+  await poll();
+  element("workspace-rename").click();
+  element("rename-input").value = "Review checkout";
+  element("rename-form").fire("submit");
+  await settle();
+  assert.match(element("workspace-list").text, /Review checkout/);
+  delete list.held;
+  release();
+  await settle();
+  await settle();
+  assert.match(element("workspace-list").text, /Review checkout/);
+});
+
+for (const timing of ["before", "after"]) {
+  test(`an archive refusal arriving ${timing} switching belongs to the original workspace`, async () => {
+    const { element, archive, sent } = await launch();
+    let refuse!: (error: Error) => void;
+    archive.result = new Promise<never>((_, reject) => (refuse = reject));
+    element("workspace-archive").click();
+    element("archive-confirm").click();
+    if (timing === "after") await openWorkspace(element, "two");
+    refuse(new Error("This worktree contains uncommitted changes."));
+    await settle();
+    if (timing === "before") {
+      assert.equal(element("error-banner").hidden, false);
+      await openWorkspace(element, "two");
+    }
+    assert.equal(element("error-banner").hidden, true);
+    await openWorkspace(element, "one");
+    assert.equal(element("error-banner").hidden, false);
+    assert.match(element("error-text").textContent, /uncommitted changes/);
+    element("dismiss-error").click();
+    await openWorkspace(element, "two");
+    await openWorkspace(element, "one");
+    assert.equal(element("error-banner").hidden, true);
+    assert.deepEqual(sent, [["one", false]]);
+  });
+}

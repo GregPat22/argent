@@ -69,6 +69,15 @@ Record the reason and evidence here when a choice is resolved.
 
 ## Engineering decisions
 
+### Desktop permission and rename regressions (in development) — 21 December 2026
+
+The [composer checks](specs/0015-desktop-restyle.md#first-message-and-permission-recovery-in-development)
+cover the first Codex message and distinguish retrying an uncertain send
+from editing after a rejection. Full access remains a one-message choice.
+The [rename checks](specs/0021-local-workspace-lifecycle.md#rename-corrections-in-development)
+apply the existing name limit consistently across the desktop and storage.
+The agent tools and the archive and restore rules stay unchanged.
+
 ### Codex versions newer than the checked one are refused — 20 December 2026
 
 Accepted by the maintainers. Edits only for Codex relies on a list of CLI

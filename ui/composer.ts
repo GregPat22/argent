@@ -137,7 +137,7 @@ export function renderComposer(): void {
   assign(toggle, "disabled", !local || !status.canType || !!pendingHere);
   const description =
     workspace?.agent === "codex"
-      ? "Codex can apply patches. Shell tools are disabled."
+      ? "Codex can apply patches but cannot read files. Shell tools are disabled."
       : "Edit files. Claude Code may run read-only and basic file commands itself. Review other command requests in chat.";
   setText("edits-description", description);
   setAttr(byId("full-access-keep"), "aria-pressed", String(!full));
@@ -308,6 +308,9 @@ export async function sendMessage(): Promise<void> {
     state.pending = null;
     return;
   }
+  // The pending message owns its mode, including on retry. A rejection
+  // returns an editable draft with no grant for a different message.
+  state.permission.set(workspace.id, permissionAfterSend());
   persist();
   state.sending = true;
   actions.clearError();
@@ -327,7 +330,6 @@ export async function sendMessage(): Promise<void> {
     if (composerWorkspace === submission.workspaceId) input().value = "";
     if (state.drafts.get(submission.workspaceId)?.trim() === submission.task)
       state.drafts.delete(submission.workspaceId);
-    state.permission.set(submission.workspaceId, permissionAfterSend());
     if (state.selectedWorkspace === run.workspaceId) {
       state.runs = mergeHistory(state.runs, [run]);
       state.seen.set(run.id, run.status);
@@ -342,7 +344,7 @@ export async function sendMessage(): Promise<void> {
       if (composerWorkspace === submission.workspaceId)
         input().value = submission.task;
     }
-    actions.showError(error);
+    actions.showError(error, submission.workspaceId);
   } finally {
     state.sending = false;
     actions.render();

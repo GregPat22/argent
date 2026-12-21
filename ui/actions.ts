@@ -24,7 +24,7 @@ export const actions = {
   refresh: async (): Promise<void> => {},
   selectWorkspace: (_id: string): void => {},
   mutate: async (_action: () => Promise<void>): Promise<void> => {},
-  showError: (_error: unknown): void => {},
+  showError: (_error: unknown, _workspaceId?: string): void => {},
   clearError: (): void => {},
   addRepository: (): void => {},
   newWorkspaceFrom: (_id: string): void => {},

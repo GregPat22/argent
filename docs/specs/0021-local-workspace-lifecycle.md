@@ -22,6 +22,26 @@ no separate Delete ([12 December decision](../DECISIONS.md#removing-a-workspace-
   Show the assigned symbol and actual branch even after rename. Restart must
   preserve both. Existing workspaces keep their IDs, history and branches.
 
+### Rename corrections (in development)
+
+At `394fdc1` on 21 December 2026, pasting a 40-character name starting
+with an emoji lost the final character in the desktop. The field counted
+UTF-16 units while the service counted Unicode code points. Separately,
+the API accepted lone surrogates that became the same replacement character
+in storage. A delayed workspace list could also replace a confirmed name
+with its old value until the next refresh.
+
+- Keep pasted text intact for validation. Accept 40 Unicode code points
+  after trimming and NFC normalization. Show an error for 41 and let the
+  person correct the draft. Reject unpaired surrogates before storage.
+- Ignore a workspace list started before a successful rename. Keep the
+  confirmed name visible while the next read is pending.
+
+The native welcome fixture checks both paste lengths. The HTTP fixture
+checks malformed text leaves the saved name intact, and a renderer fixture
+releases a stale list after confirmation. The broader desktop review in
+[Exit evidence](#exit-evidence) remains open.
+
 ### Naming implementation evidence
 
 What `main` does:
@@ -69,6 +89,15 @@ worktree identity before accepting a turn.
 
 Argent offers no separate Delete. It never deletes a branch it created; the
 branch stays in the repository, where a person can delete it with Git.
+
+### Archive warnings when switching workspaces (in development)
+
+On 21 December 2026 at `394fdc1`, an archive refusal for a dirty worktree
+remained visible over a clean workspace. Show the refusal only in the
+workspace that requested the archive, including when it arrives after
+a switch. Returning there must show the warning until dismissed or a
+new action clears it. Switching must never repeat the archive request.
+Renderer fixtures cover both response orders and dismissal.
 
 ### Archive navigation revision (in development)
 

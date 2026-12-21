@@ -953,6 +953,13 @@ export async function runDesktopSmoke(
     await choose("effort", "high");
     await delay(430);
     await capture("codex-selection");
+    assert.match(await text("#welcome-codex-note"), /cannot read files/);
+    assert.ok(
+      await js(
+        `document.querySelector('#welcome-codex-note').checkVisibility()`,
+      ),
+      "the first message explains Codex file access before sending",
+    );
     assert.ok(
       await js(`(()=>{
       const picker=document.querySelector('#model-picker').getBoundingClientRect();
@@ -986,6 +993,10 @@ export async function runDesktopSmoke(
     window.setSize(1380, 900);
     await delay(350);
     await choose("agent", "claude-code");
+    assert.equal(
+      await js("document.querySelector('#welcome-codex-note').hidden"),
+      true,
+    );
     assert.equal(
       await js("document.querySelector('#welcome-model').value"),
       "",
@@ -1119,6 +1130,24 @@ export async function runDesktopSmoke(
     );
     await closeChoices();
     window.setSize(1380, 900);
+    // Native insertion respects HTML maxlength, which counts UTF-16 units.
+    // The service counts Unicode code points and must see the entire name.
+    await js(`document.querySelector('#workspace-menu-button').click();
+      document.querySelector('#workspace-rename').click()`);
+    const name = "🧪" + "a".repeat(39);
+    await window.webContents.insertText(name + "b");
+    await js("document.querySelector('#rename-confirm').click()");
+    await until(
+      () => js("!document.querySelector('#rename-error').hidden"),
+      "an oversized paste is refused instead of silently shortened",
+    );
+    await js("document.querySelector('#rename-input').select()");
+    await window.webContents.insertText(name);
+    await js("document.querySelector('#rename-confirm').click()");
+    await until(
+      async () => (await text("#workspace-list")).includes(name),
+      "a 40-character name with an emoji survives the rename",
+    );
     const signedOut = join(
       process.env.ARGENT_DESKTOP_DATA_DIR!,
       "fixture-signed-out",

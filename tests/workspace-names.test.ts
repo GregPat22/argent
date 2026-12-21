@@ -415,6 +415,13 @@ test("the API renames a workspace and accepts nothing else in the request", asyn
       body: (await response.json()) as Record<string, unknown>,
     };
   };
+  const boundary = "🧪" + "a".repeat(NAME_MAX_LENGTH - 1);
+  assert.equal((await rename({ name: boundary })).body.name, boundary);
+  assert.equal((await rename({ name: boundary + "b" })).status, 400);
+  for (const name of ["Build\ud800", "Build\ud801", "Build\udfff"]) {
+    assert.equal((await rename({ name })).status, 400);
+    assert.equal(f.store.getWorkspace(workspace.id).name, boundary);
+  }
   const ok = await rename({ name: "Checkout flow" });
   assert.equal(ok.status, 200);
   assert.equal(ok.body.name, "Checkout flow");

@@ -194,6 +194,10 @@ export function validateDisplayName(value: unknown): string {
   if (typeof value !== "string")
     throw new DomainError(400, "Workspace name must be text");
   const name = value.trim().normalize("NFC");
+  // Distinct lone surrogates become the same replacement character in SQLite.
+  if (/\p{Surrogate}/u.test(name)) {
+    throw new DomainError(400, "Workspace name must be valid Unicode");
+  }
   if (!name) throw new DomainError(400, "Workspace name cannot be empty");
   if ([...name].length > NAME_MAX_LENGTH)
     throw new DomainError(

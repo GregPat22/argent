@@ -471,3 +471,31 @@ launch a local app must be able to tell which message gets command access.
 - Check a long quoted command inside a numbered step. The original renderer
   put a newline on each side inside an inline code span. In the Electron
   fixture, verify a single block wraps without altering the command.
+
+### Oversized review feedback (in development)
+
+On 21 December 2026 at `394fdc1`, reviewing small edits across several
+large files gave a generic inspection error. If the rendered diff exceeds
+[the review bound](0013-local-mvp.md#clean-commit-scale-acceptance),
+identify the 1 MiB limit, explain that both complete versions count and
+suggest a smaller change set. Keep the refusal and show no partial diff.
+Other size limits must not be reported as diff overflow.
+
+### First message and permission recovery (in development)
+
+On 21 December 2026 at `394fdc1`, choosing Codex on the welcome screen
+offered to send a request to read the repository with no indication that
+[Edits only lacks file reading](0013-local-mvp.md#execution-and-limits).
+A renderer test also reproduced a rejected Full access submission leaving
+Full access selected for a different draft.
+
+- When Codex is selected, explain the file limit before the first send and
+  identify **Add repository** as the way to review permissions first.
+  Keep the draft and send nothing on that path. Hide this hint on switching
+  back to Claude Code. Check the compact picker and the workspace explanation.
+- Keep the original permission and key for a retry while delivery is unknown.
+  Once rejected, return the text for editing with Edits only. A new message
+  needs its own grant. Keep model and effort recovery unchanged.
+
+The renderer fixtures cover both transitions. The native welcome fixture
+checks the hint and switching agents. Speech output still needs human review.

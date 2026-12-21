@@ -268,6 +268,8 @@ export function renderComposerChoices(
   activeKey = key;
   show("agent-chip", !local);
   show("chat-choices", local);
+  // Part of the welcome field's description, so it is read with the field.
+  show("welcome-codex-note", welcome && state.welcomeAgent === "codex");
   if (!welcome && !local) return;
   const prefix = welcome ? "welcome" : "chat";
   const agent = welcome

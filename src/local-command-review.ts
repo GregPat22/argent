@@ -28,6 +28,7 @@ import type { Store } from "./store.js";
 import {
   CHANGES_LIMITS,
   CLEAN_COMMIT_LIMITS,
+  DiffSizeError,
   compareEntries,
   inspectLocalCommandCandidate,
   pathName,
@@ -400,6 +401,7 @@ export async function reviewLocalCommandCandidate(
   } catch (error) {
     if (error instanceof UncertainExecutionError) throw error;
     if (signal.aborted) signal.throwIfAborted();
+    if (error instanceof DiffSizeError) throw error;
     if (error instanceof DomainError)
       throw error.status === 413 ? limit() : error;
     throw unreviewable();
