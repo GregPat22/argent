@@ -163,7 +163,8 @@ hosts or a managed multi-tenant service. Do not put SQLite on a network filesyst
 ## 8. Verify and report honestly
 
 - Run `npm run check` before reporting completion. The website's source is
-  maintained separately and runs its own checks.
+  maintained separately and runs its own checks. Test and debug following
+  [docs/testing.md](docs/testing.md).
 - If a test fails, run it on unchanged `main` before concluding whether your change
   caused it, and report the result either way. Never delete or weaken a test to
   get a pass.
