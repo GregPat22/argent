@@ -42,6 +42,8 @@ export const state = {
   selectedWorkspace: "",
   /** The workspace whose messages have been read since it was selected. */
   runsLoaded: "",
+  /** The selected workspace whose messages could not be read since it was selected. */
+  runsFailed: "",
   workspaceCursor: null as string | null,
   runCursor: null as string | null,
   workspacePaging: false,

@@ -277,6 +277,7 @@ function selectWorkspace(id: string): void {
   rememberScroll();
   state.selectedWorkspace = id;
   state.runsLoaded = "";
+  state.runsFailed = "";
   state.runs = [];
   state.runCursor = null;
   state.runPaging = false;
@@ -379,6 +380,9 @@ async function refresh(): Promise<void> {
         setChangesCardOpen(cockpitWantsChanges());
         renderChanges();
         renderChecks();
+        // Fill in the model from the history now, with the picker, rather
+        // than after long event and artifact reads.
+        renderComposer();
       }
       // The newest completed turn's record backs the cards even when its
       // message is beyond the visible turns.
@@ -446,6 +450,12 @@ async function refresh(): Promise<void> {
     render();
   } catch (error) {
     if (version === epoch) {
+      // Send waits for the history to choose a model; say it did not load.
+      if (
+        state.selectedWorkspace &&
+        state.runsLoaded !== state.selectedWorkspace
+      )
+        state.runsFailed = state.selectedWorkspace;
       showError(error);
       render();
     }

@@ -433,9 +433,13 @@ distinguish a recorded change from a verified commit.
   draft. Retrying an uncertain submission preserves the original request.
   A workspace with no choice in memory, for example after a restart, starts
   from the model and effort of its latest message. Until its messages have
-  loaded, Send waits rather than falling back to the CLI default. An
-  unconfirmed submission is settled first, because it may be missing from the
-  history. A choice made meanwhile or later, Default included, stays.
+  loaded, Send waits rather than falling back to the CLI default, and the
+  composer says it is loading them. The picker shows the restored choice
+  before Send can use it. If the messages cannot be read, the composer says
+  so and Send uses the choice shown. An unconfirmed submission is settled
+  first, because it may be missing from the history; if the service rejects
+  it, its text returns with its own model and effort. A choice made meanwhile
+  or later, Default included, stays.
 - Keep the message, local execution warning and send action visible at
   900 × 620 and 1380 × 900. Check intermediate widths with Changes docked.
   Show requested overrides on the message, separate from the agent's reply.

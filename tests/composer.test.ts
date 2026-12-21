@@ -29,6 +29,10 @@ async function launch(
     history?: RunView[];
     /** Hold the workspace's messages until releaseRuns(). */
     holdRuns?: boolean;
+    /** Hold every message's events until releaseEvents(). */
+    holdEvents?: boolean;
+    /** Every read of the workspace's messages fails. */
+    failRuns?: boolean;
     /** An unconfirmed submission saved before the restart. */
     pending?: Record<string, unknown>;
   } = {},
@@ -57,6 +61,8 @@ async function launch(
   const created: Created[] = [];
   let held = options.holdRuns ?? false;
   let release: (() => void) | undefined;
+  let eventsHeld = options.holdEvents ?? false;
+  let releaseEvents: (() => void) | undefined;
   let hasWorkspace = !options.firstLaunch;
   let folderPicks = 0;
   let cancelPicker = false;
@@ -88,9 +94,15 @@ async function launch(
         getWorkspace: async () => ({ ...workspace }),
         listRuns: async () => {
           if (held) await new Promise<void>((resolve) => (release = resolve));
+          if (options.failRuns)
+            throw new Error("Request failed (500): Messages unavailable");
           return { items: runs.map((run) => ({ ...run })), nextCursor: null };
         },
-        events: async () => ({ events: [], nextCursor: 0 }),
+        events: async () => {
+          if (eventsHeld)
+            await new Promise<void>((resolve) => (releaseEvents = resolve));
+          return { events: [], nextCursor: 0 };
+        },
         artifact: async () => {
           throw new Error("No artifact in this test");
         },
@@ -173,6 +185,11 @@ async function launch(
     async releaseRuns() {
       held = false;
       release?.();
+      for (let i = 0; i < 4; i++) await settle();
+    },
+    async releaseEvents() {
+      eventsHeld = false;
+      releaseEvents?.();
       for (let i = 0; i < 4; i++) await settle();
     },
     async poll() {
@@ -562,4 +579,68 @@ test("an unconfirmed Default message keeps Default after a restart and its retry
   await ui.enter();
   assert.equal(ui.created.length, 2);
   assert.equal(ui.created[1]?.[5], undefined);
+});
+
+test("the restored model shows as soon as Send can use it, before long reads finish", async () => {
+  const ui = await launch({
+    history: [earlier({ model: "opus", effort: "high" })],
+    holdRuns: true,
+    holdEvents: true,
+  });
+  assert.equal(
+    ui.element("composer-status").textContent,
+    "Loading this workspace's messages",
+  );
+  await ui.type("Continue");
+  assert.equal(ui.element("composer-submit").disabled, true);
+  await ui.releaseRuns();
+  assert.equal(ui.element("chat-model").value, "opus", "events still held");
+  assert.equal(ui.element("composer-status").textContent, "");
+  await ui.type("Continue now");
+  assert.equal(ui.element("composer-submit").disabled, false);
+  await ui.enter();
+  assert.equal(ui.created[0]?.[5]?.model, "opus");
+  await ui.releaseEvents();
+});
+
+test("when the history cannot load, Send uses the model shown and says so", async () => {
+  const ui = await launch({
+    history: [earlier({ model: "opus" })],
+    failRuns: true,
+  });
+  await settle();
+  assert.equal(
+    ui.element("composer-status").textContent,
+    "Messages did not load. Check the model before sending.",
+  );
+  assert.equal(ui.element("chat-model").value, "");
+  await ui.type("Work anyway");
+  await ui.enter();
+  assert.equal(ui.created.length, 1);
+  assert.equal(ui.created[0]?.[5], undefined, "Default, as shown");
+});
+
+test("a rejected unconfirmed message returns with its own model", async () => {
+  const ui = await launch({
+    history: [earlier({ model: "sonnet" })],
+    pending: {
+      workspaceId: "workspace",
+      task: "Uncertain work",
+      maxRuntimeMs: 1800000,
+      key: "key-before",
+      permissionMode: "edits",
+      options: { model: "opus", effort: "high" },
+    },
+  });
+  ui.failWith(new Error("Request rejected (409): Workspace has an active run"));
+  ui.element("pending-retry").click();
+  await settle();
+  await settle();
+  assert.equal(ui.composer.value, "Uncertain work");
+  assert.equal(ui.element("chat-model").value, "opus");
+  ui.failWith(null);
+  await ui.enter();
+  assert.equal(ui.created.length, 2);
+  assert.equal(ui.created[1]?.[5]?.model, "opus");
+  assert.equal(ui.created[1]?.[5]?.effort, "high");
 });

@@ -136,7 +136,7 @@ test("the composer explains why it cannot send", () => {
     busy: false,
     workspace: workspace("w", "/repos/api"),
     runs: [] as RunView[],
-    choiceReady: true,
+    choice: "ready" as const,
     pendingHere: false,
     pendingElsewhere: false,
     text: "work",
@@ -172,9 +172,16 @@ test("the composer explains why it cannot send", () => {
   );
   assert.equal(composerGate({ ...base, pendingHere: true }).canType, false);
   assert.equal(composerGate({ ...base, text: "  " }).canSend, false);
-  const loading = composerGate({ ...base, choiceReady: false });
+  const loading = composerGate({ ...base, choice: "loading" });
   assert.equal(loading.canType, true, "drafting continues while loading");
   assert.equal(loading.canSend, false);
+  assert.equal(loading.hint, "Loading this workspace's messages");
+  const unloaded = composerGate({ ...base, choice: "unloaded" });
+  assert.equal(unloaded.canSend, true, "the model shown is used");
+  assert.equal(
+    unloaded.hint,
+    "Messages did not load. Check the model before sending.",
+  );
 });
 
 test("limits are minutes for local work and seconds for demos; full access never sticks", () => {

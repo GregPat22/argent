@@ -238,13 +238,18 @@ export function turnFrom(events: readonly RunEvent[]): Turn {
   return turn;
 }
 
+export type ChoiceStatus = "ready" | "loading" | "unloaded";
+
 export interface ComposerInput {
   connected: boolean;
   busy: boolean;
   workspace: Workspace | undefined;
   runs: readonly RunView[];
-  /** The model and effort of the next message are known, not still loading. */
-  choiceReady: boolean;
+  /**
+   * Whether the model and effort of the next message are known, still loading
+   * from the workspace's history, or unloaded because that read failed.
+   */
+  choice: ChoiceStatus;
   pendingHere: boolean;
   pendingElsewhere: boolean;
   text: string;
@@ -287,7 +292,11 @@ export function composerGate(input: ComposerInput): ComposerGate {
               ? "Working. You can draft your next message."
               : input.pendingElsewhere
                 ? "Another workspace has an unconfirmed message"
-                : "";
+                : input.choice === "loading"
+                  ? "Loading this workspace's messages"
+                  : input.choice === "unloaded"
+                    ? "Messages did not load. Check the model before sending."
+                    : "";
   return {
     canType,
     canSend:
@@ -296,7 +305,7 @@ export function composerGate(input: ComposerInput): ComposerGate {
       !working &&
       !review &&
       !input.pendingElsewhere &&
-      input.choiceReady &&
+      input.choice !== "loading" &&
       !!input.text.trim(),
     hint,
     working,

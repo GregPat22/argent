@@ -29,9 +29,11 @@ import {
 import { currentWorkspace, persist, state } from "./state.js";
 
 import {
+  keepWorkspaceChoice,
   renderComposerChoices,
+  settleWorkspaceChoice,
   wireChoices,
-  workspaceChoiceReady,
+  workspaceChoiceStatus,
 } from "./run-choices.js";
 
 let composerWorkspace = "";
@@ -51,6 +53,8 @@ function limit(): number {
   );
 }
 
+// Reads state only: the choice is filled in by renderComposer, so typing can
+// never enable Send for a model the picker does not show yet.
 function gate() {
   const workspace = currentWorkspace();
   const pendingHere = state.pending?.workspaceId === state.selectedWorkspace;
@@ -59,10 +63,10 @@ function gate() {
     busy: state.mutationBusy || state.sending,
     workspace,
     runs: state.runs,
-    choiceReady:
-      !workspace ||
-      !isLocal(workspace) ||
-      workspaceChoiceReady(workspace.id, pendingHere),
+    choice:
+      workspace && isLocal(workspace)
+        ? workspaceChoiceStatus(workspace.id)
+        : "ready",
     pendingHere,
     pendingElsewhere:
       !!state.pending && state.pending.workspaceId !== state.selectedWorkspace,
@@ -88,6 +92,7 @@ export function renderComposer(): void {
   if (pendingHere && composer.value !== pendingHere.task)
     composer.value = pendingHere.task;
   assign(composer, "readOnly", !!pendingHere);
+  if (workspace && local) settleWorkspaceChoice(workspace.id, !!pendingHere);
   const status = gate();
   assign(composer, "disabled", !status.canType);
   assign(
@@ -331,6 +336,9 @@ export async function sendMessage(): Promise<void> {
     if (rejected(error)) {
       state.pending = null;
       persist();
+      // The history lacks this message, so keep its own model and effort
+      // for the text that returns to the composer.
+      keepWorkspaceChoice(submission.workspaceId, submission.options ?? {});
       if (composerWorkspace === submission.workspaceId)
         input().value = submission.task;
     }

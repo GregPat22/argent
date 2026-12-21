@@ -13,6 +13,7 @@ import {
 import { agentName } from "./agent.js";
 import { latestRequest } from "./history.js";
 import { state, currentWorkspace } from "./state.js";
+import type { ChoiceStatus } from "./model.js";
 
 // A missing cache must not force a model override or block offline use.
 const levels: Effort[] = ["low", "medium", "high", "xhigh", "max"];
@@ -192,19 +193,37 @@ function chooseAgent(value: string) {
 // next message does not silently fall back to the CLI default. Until then the
 // choice is unknown and the composer cannot send. A choice made by the person,
 // "Default" included, stays. An unconfirmed submission may be missing from the
-// history, so the latest request is read only after it is settled.
+// history, so the latest request is read only after it is settled. The choice
+// is filled in only while the composer is drawn, so the picker always shows
+// what Send would use.
 const known = new Set<string>();
-export function workspaceChoiceReady(key: string, pending: boolean): boolean {
-  if (!known.has(key) && !pending && state.runsLoaded === key) {
-    known.add(key);
-    const request = latestRequest(state.runs, key);
-    if (!state.choices.has(key) && (request?.model || request?.effort))
-      state.choices.set(key, request);
-  }
-  return known.has(key);
+export function settleWorkspaceChoice(key: string, pending: boolean) {
+  if (known.has(key) || pending || state.runsLoaded !== key) return;
+  known.add(key);
+  const request = latestRequest(state.runs, key);
+  if (!state.choices.has(key) && (request?.model || request?.effort))
+    state.choices.set(key, request);
 }
-/** A new workspace has no history: the welcome choice, or Default, is final. */
-export function keepWorkspaceChoice(key: string) {
+/**
+ * Whether Send knows the model and effort. After a failed history read the
+ * person can send with the choice shown; a later read can still fill it in.
+ */
+export function workspaceChoiceStatus(key: string): ChoiceStatus {
+  return known.has(key)
+    ? "ready"
+    : state.runsFailed === key
+      ? "unloaded"
+      : "loading";
+}
+/**
+ * The person's own choice is final: a new workspace's welcome choice, or the
+ * options of a message the service rejected, which the history does not hold.
+ */
+export function keepWorkspaceChoice(key: string, choice?: RunOptions) {
+  if (choice) {
+    if (choice.model || choice.effort) state.choices.set(key, choice);
+    else state.choices.delete(key);
+  }
   known.add(key);
 }
 
