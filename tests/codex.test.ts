@@ -211,6 +211,25 @@ test("Codex keeps its own thread, stdin, permissions, model and independent evid
   const next = again.store.createRun(id, "follow-up", "follow");
   await again.worker.tick();
   assert.equal(again.store.getRun(next.id).status, "completed");
+  // A startup notice is a status note, not a failed tool, and keeps the
+  // CLI's own text out of the record.
+  const logs = again.store
+    .events(next.id)
+    .filter((event) => event.type === "agent.log");
+  assert.ok(
+    logs.some(
+      (event) =>
+        event.data.kind === "status" &&
+        String(event.data.message).startsWith(
+          "Codex reported a startup warning",
+        ),
+    ),
+  );
+  assert.ok(!logs.some((event) => event.data.kind === "tool_error"));
+  assert.doesNotMatch(
+    JSON.stringify(again.store.events(next.id)),
+    /private diagnostic/,
+  );
   const { args } = f.read();
   assert.ok(!args.includes("--model"));
   assert.ok(!args.some((arg) => arg.startsWith("model_reasoning_effort=")));

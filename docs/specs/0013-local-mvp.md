@@ -2309,8 +2309,11 @@ UUID to `exec resume` and never picks the most recent session.
 The invocation skips the user configuration and user and project command
 policy files. It requests no hooks, plugins, apps, subagents, web search or
 shell snapshots. Edits only requests `workspace-write` with both shell tools
-and unified execution disabled. Codex can apply patches, but discovering or
-reading files may be limited. Full access requests `danger-full-access` for
+and unified execution disabled. Codex can apply patches. With Codex CLI
+0.179.0 it has no tool that reads files in Edits only, so it cannot read the
+repository; see the
+[two-agent walkthrough](#two-agent-walkthrough-in-the-desktop-window-21-december-2026).
+Full access requests `danger-full-access` for
 one message and permits commands without prompting. These are CLI settings.
 `--disable multi_agent` alone does not remove sub-agents: the CLI's model
 catalog can mark a model as offering them. For each turn the adapter
@@ -2321,7 +2324,9 @@ cleared for every model to a private temporary file and passes it as
 private CLI format. When it is missing or unrecognised, the turn still runs
 and the transcript says Codex may offer sub-agents. A model missing from the
 copy runs with the CLI's fallback metadata, which the CLI reports as a
-startup warning. See the
+startup warning. The CLI also warns when a conversation continues with a
+different model. Argent shows either as a status note without the CLI's
+text. See the
 [Full access and cancellation evidence](#codex-full-access-and-cancellation-evidence-20-december-2026).
 The [local security model](#security-model) still applies. Argent offers no
 prevention control.
@@ -2492,6 +2497,71 @@ they have been checked.
 This check drove the packaged code from a script, not the native window or
 its folder dialog. It did not repeat Full access, cancellation or
 publication. It is not the real task the milestone requires.
+
+#### Two-agent walkthrough in the desktop window, 21 December 2026
+
+At main `c640ee4`, the desktop app built from that commit ran with the
+minimal search path of an app opened from the Finder, no
+`ARGENT_CLAUDE_PATH` or `ARGENT_CODEX_PATH` and a separate data directory.
+A script drove the window through its debugging port. The native folder
+dialog and the agent choice sheet were answered through macOS accessibility
+controls. The repository was a disposable copy of Argent at that commit with
+no remote. Claude Code 2.1.348 and Codex CLI 0.179.0 were signed in, Codex
+with ChatGPT.
+
+- **Two agents side by side.** From the welcome composer, Claude Code with
+  Haiku 5.5 at low effort created a Markdown note in a new workspace. The
+  repository's new-workspace button then asked for an agent. Codex was chosen,
+  and the second workspace showed Codex, its own model list and Edits only.
+  While the Codex turn ran, the Claude Code workspace received a follow-up at
+  medium effort. It recalled its heading without changing anything. Each
+  workspace kept its own transcript, agent, model choice and permissions when
+  switching between them.
+- **Codex in Edits only cannot read files.** The first Codex message asked
+  it to read `README.md` and then write a note. Codex looked for a command
+  tool, found none and changed nothing. The CLI's session record listed file
+  patching, a clock, goals, image generation and the other tools recorded
+  [above](#packaged-app-with-a-homebrew-codex-cli-20-december-2026), and no
+  tool that reads a file. A follow-up at medium effort that needed no reading
+  wrote the note through the patch tool.
+- **Draft attribution after a changed commit.** In each workspace the note
+  was staged outside Argent and committed with Argent's commit dialog. The
+  draft evidence preview for each new commit said that the latest completed
+  run supplied no matching context, naming the workspace agent. One more
+  message per workspace followed: Claude Code in Edits only at high effort,
+  and Codex with Full access for that message, running
+  `git log -1 --format=%h`. Codex replied with the new commit. The previews
+  then attributed each commit to its agent: Claude Code, edits only, model
+  `claude-haiku-5-5` reported by the CLI; Codex, full access, model
+  unavailable. The composer returned to Edits only after the Codex message.
+  No check ran and nothing was published.
+- **After a restart.** The local service was stopped from the app and the
+  app was quit and opened again. Both workspaces kept their agent and
+  history. A follow-up in each resumed its own conversation and recalled its
+  heading.
+- **The CLIs' records agree.** The Codex session record, outside Argent,
+  showed one thread with the requested model at low, medium and low effort,
+  `workspace-write` for the Edits only turns, `danger-full-access` for the
+  Full access turn, and no sub-agent tools. The Claude Code record showed
+  Haiku 5.5 with low, medium and high effort and `acceptEdits`.
+
+After the restart the composer showed each agent's CLI default rather than
+the earlier choice, and the Codex follow-up ran with the CLI's default
+model. The CLI warned that the thread had been recorded with another model.
+Argent showed this as "Codex reported a startup warning" and counted it as a
+tool error. Two changes followed the same day. The composer now starts from
+the model and effort of the workspace's latest message when it has no choice
+in memory, for example after a restart
+([spec 0015](0015-desktop-restyle.md#dashboard-and-model-choice-acceptance-in-development)).
+A Codex startup warning is now a status note that names its usual causes,
+not a tool error. Argent still does not record the CLI's text. In the same
+window, a Codex message with a model chosen after a default one showed that
+note without a tool error. After another stop and restart, the composer
+showed that model and effort, and the next message ran with them without a
+warning. Choosing Default afterwards held across workspace switches.
+
+The walkthrough drove the window from a script and did not exercise
+publication with Codex. It is not the real task the milestone requires.
 
 ## Exit evidence for L1
 

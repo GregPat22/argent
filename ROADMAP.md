@@ -109,6 +109,11 @@ CLI's model catalog with sub-agents removed. The app packaged from main
 found a Homebrew-installed Codex CLI from the Finder's minimal search path
 and completed a task and a follow-up with it; see the
 [packaged app evidence](docs/specs/0013-local-mvp.md#packaged-app-with-a-homebrew-codex-cli-20-december-2026).
+In the desktop window, a Claude Code and a Codex workspace ran side by side,
+kept their agent, permissions and history across switches and a restart,
+and attributed a changed commit correctly in the draft evidence; in Edits
+only, Codex cannot read files; see the
+[two-agent walkthrough](docs/specs/0013-local-mvp.md#two-agent-walkthrough-in-the-desktop-window-21-december-2026).
 A real task with each agent remains before the item is done.
 
 Item 1 is complete: the [recorded walkthrough](docs/specs/0013-local-mvp.md#development-walkthrough-evidence)

@@ -344,14 +344,16 @@ export class CodexAgent implements AgentAdapter {
           case "item.started":
           case "item.completed": {
             // The CLI can emit startup notices between the thread and turn.
+            // The turn continues, so this is a note, not a failed tool. The
+            // CLI's text stays out of Argent's record.
             if (
               phase === "turn" &&
               event.type === "item.completed" &&
               record(event.item).type === "error"
             ) {
               yield {
-                kind: "tool_error",
-                text: "Codex reported a startup warning. Check your CLI and model selection.",
+                kind: "status",
+                text: "Codex reported a startup warning, for example a model that differs from earlier in this conversation or is missing from its catalog. Argent does not record the CLI's text.",
               };
               break;
             }

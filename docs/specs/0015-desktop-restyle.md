@@ -431,6 +431,9 @@ distinguish a recorded change from a verified commit.
   Switching agents clears both overrides. Switching models preserves compatible
   effort. A catalog refresh clears a removed effort level from an unsent
   draft. Retrying an uncertain submission preserves the original request.
+  A workspace with no choice in memory, for example after a restart, starts
+  from the model and effort of its latest message. A later choice of Default
+  stays.
 - Keep the message, local execution warning and send action visible at
   900 × 620 and 1380 × 900. Check intermediate widths with Changes docked.
   Show requested overrides on the message, separate from the agent's reply.

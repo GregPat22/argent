@@ -11,6 +11,7 @@ import {
   icon,
 } from "./dom.js";
 import { agentName } from "./agent.js";
+import { latestRequest } from "./history.js";
 import { state, currentWorkspace } from "./state.js";
 
 // A missing cache must not force a model override or block offline use.
@@ -185,6 +186,18 @@ function chooseAgent(value: string) {
   renderChanges();
 }
 
+// Choices live in memory. When a workspace has none yet, for example after a
+// restart, start from its latest request once, so the next message does not
+// silently fall back to the CLI default. A later "Default" choice stays.
+const seeded = new Set<string>();
+function seedFromLatestRun(key: string) {
+  if (seeded.has(key) || state.choices.has(key)) return;
+  const request = latestRequest(state.runs, key);
+  if (!request) return;
+  seeded.add(key);
+  if (request.model || request.effort) state.choices.set(key, request);
+}
+
 function focusSelection(id: string) {
   const selected = (group: string) =>
     byId(group).querySelector<HTMLInputElement>("input:checked");
@@ -231,6 +244,7 @@ export function renderComposerChoices(
   const agent = welcome
     ? state.welcomeAgent
     : (currentWorkspace()?.agent ?? "claude-code");
+  if (!welcome && !pending) seedFromLatestRun(key);
   let choice = pending ?? state.choices.get(key) ?? {};
   const options = available(agent);
   const model = options.find((row) => row.id === choice.model);

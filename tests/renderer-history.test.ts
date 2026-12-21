@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeHistory } from "../ui/history.js";
+import { latestRequest, mergeHistory } from "../ui/history.js";
 
 interface HistoryRecord {
   id: string;
@@ -75,4 +75,29 @@ test("equal-timestamp history follows descending identity order deterministicall
     loaded.map((record) => record.id),
     ["c", "b", "a"],
   );
+});
+
+test("a workspace's composer starts from its latest real request", () => {
+  const run = (
+    workspaceId: string,
+    createdAt: number,
+    options: { model?: string; effort?: "low" | "high" } = {},
+    simulation = false,
+  ) => ({ workspaceId, createdAt, simulation, ...options });
+  const runs = [
+    run("a", 1, { model: "gpt-older", effort: "high" }),
+    run("a", 3, { model: "gpt-latest", effort: "low" }),
+    run("a", 4, { model: "scripted" }, true),
+    run("b", 9, { model: "other-workspace" }),
+  ];
+  assert.deepEqual(latestRequest(runs, "a"), {
+    model: "gpt-latest",
+    effort: "low",
+  });
+  // The latest message used the CLI defaults: nothing to restore.
+  assert.deepEqual(latestRequest([...runs, run("a", 5)], "a"), {});
+  assert.deepEqual(latestRequest([run("a", 2, { effort: "high" })], "a"), {
+    effort: "high",
+  });
+  assert.equal(latestRequest(runs, "missing"), null);
 });
