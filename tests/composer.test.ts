@@ -25,6 +25,12 @@ async function launch(
     state?: Workspace["state"];
     firstLaunch?: boolean;
     catalog?: import("../src/desktop/model-catalog.js").ModelCatalog;
+    /** Messages sent before this launch, as after a restart. */
+    history?: RunView[];
+    /** Hold the workspace's messages until releaseRuns(). */
+    holdRuns?: boolean;
+    /** An unconfirmed submission saved before the restart. */
+    pending?: Record<string, unknown>;
   } = {},
 ) {
   const local = options.local ?? true;
@@ -47,8 +53,10 @@ async function launch(
         }
       : {}),
   };
-  const runs: RunView[] = [];
+  const runs: RunView[] = [...(options.history ?? [])];
   const created: Created[] = [];
+  let held = options.holdRuns ?? false;
+  let release: (() => void) | undefined;
   let hasWorkspace = !options.firstLaunch;
   let folderPicks = 0;
   let cancelPicker = false;
@@ -78,10 +86,10 @@ async function launch(
           return { ...workspace };
         },
         getWorkspace: async () => ({ ...workspace }),
-        listRuns: async () => ({
-          items: runs.map((run) => ({ ...run })),
-          nextCursor: null,
-        }),
+        listRuns: async () => {
+          if (held) await new Promise<void>((resolve) => (release = resolve));
+          return { items: runs.map((run) => ({ ...run })), nextCursor: null };
+        },
         events: async () => ({ events: [], nextCursor: 0 }),
         artifact: async () => {
           throw new Error("No artifact in this test");
@@ -100,6 +108,7 @@ async function launch(
             createdAt: 10 + created.length,
             deadlineAt: null,
             leaseExpiresAt: null,
+            ...args[5],
           };
           runs.unshift(run);
           return { ...run };
@@ -109,7 +118,10 @@ async function launch(
     },
     document,
     localStorage: {
-      getItem: () => null,
+      getItem: (key: string) =>
+        key === "argent.pending" && options.pending
+          ? JSON.stringify(options.pending)
+          : null,
       setItem: () => {},
       removeItem: () => {},
     },
@@ -157,6 +169,11 @@ async function launch(
       composer.fire("keydown", { key: "Enter", ...modifiers });
       await settle();
       await settle();
+    },
+    async releaseRuns() {
+      held = false;
+      release?.();
+      for (let i = 0; i < 4; i++) await settle();
     },
     async poll() {
       const callback = timer;
@@ -475,4 +492,74 @@ test("a refreshed catalog cannot leave a hidden effort on a draft or rewrite a r
       assert.equal(ui.created[0]?.[5]?.effort, undefined);
     }
   }
+});
+
+const earlier = (options: import("../src/domain.js").RunOptions): RunView => ({
+  id: "run-earlier",
+  workspaceId: "workspace",
+  task: "Earlier work",
+  status: "completed",
+  simulation: false,
+  permissionMode: "edits",
+  maxRuntimeMs: 1800000,
+  createdAt: 5,
+  deadlineAt: null,
+  leaseExpiresAt: null,
+  ...options,
+});
+
+test("after a restart the composer waits for the history, then keeps the latest model", async () => {
+  const ui = await launch({
+    history: [earlier({ model: "opus", effort: "high" })],
+    holdRuns: true,
+  });
+  await ui.type("Continue");
+  await ui.enter();
+  assert.equal(ui.created.length, 0, "no send before the model is known");
+  assert.equal(ui.composer.disabled, false, "drafting continues");
+  await ui.releaseRuns();
+  assert.equal(ui.element("chat-model").value, "opus");
+  await ui.enter();
+  assert.equal(ui.created[0]?.[5]?.model, "opus");
+  assert.equal(ui.created[0]?.[5]?.effort, "high");
+});
+
+test("Default chosen before the history loads stays Default", async () => {
+  const ui = await launch({
+    history: [earlier({ model: "opus", effort: "high" })],
+    holdRuns: true,
+  });
+  ui.choose("model", "");
+  await ui.releaseRuns();
+  assert.equal(ui.element("chat-model").value, "");
+  await ui.type("Use defaults");
+  await ui.enter();
+  assert.equal(ui.created.length, 1);
+  assert.equal(ui.created[0]?.[5], undefined);
+});
+
+test("an unconfirmed Default message keeps Default after a restart and its retry", async () => {
+  const ui = await launch({
+    history: [earlier({ model: "sonnet" })],
+    pending: {
+      workspaceId: "workspace",
+      task: "Uncertain work",
+      maxRuntimeMs: 1800000,
+      key: "key-before",
+      permissionMode: "edits",
+    },
+  });
+  assert.equal(ui.element("pending-bar").hidden, false);
+  assert.equal(ui.element("chat-model").value, "");
+  ui.element("pending-retry").click();
+  await settle();
+  await settle();
+  assert.equal(ui.created[0]?.[3], "key-before");
+  assert.equal(ui.created[0]?.[5], undefined);
+  ui.runs[0]!.status = "completed";
+  await ui.poll();
+  await ui.type("Next");
+  await ui.enter();
+  assert.equal(ui.created.length, 2);
+  assert.equal(ui.created[1]?.[5], undefined);
 });

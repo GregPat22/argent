@@ -28,7 +28,11 @@ import {
 } from "./model.js";
 import { currentWorkspace, persist, state } from "./state.js";
 
-import { renderComposerChoices, wireChoices } from "./run-choices.js";
+import {
+  renderComposerChoices,
+  wireChoices,
+  workspaceChoiceReady,
+} from "./run-choices.js";
 
 let composerWorkspace = "";
 let limitKind = "";
@@ -48,12 +52,18 @@ function limit(): number {
 }
 
 function gate() {
+  const workspace = currentWorkspace();
+  const pendingHere = state.pending?.workspaceId === state.selectedWorkspace;
   return composerGate({
     connected: state.connected,
     busy: state.mutationBusy || state.sending,
-    workspace: currentWorkspace(),
+    workspace,
     runs: state.runs,
-    pendingHere: state.pending?.workspaceId === state.selectedWorkspace,
+    choiceReady:
+      !workspace ||
+      !isLocal(workspace) ||
+      workspaceChoiceReady(workspace.id, pendingHere),
+    pendingHere,
     pendingElsewhere:
       !!state.pending && state.pending.workspaceId !== state.selectedWorkspace,
     text: input().value ?? "",

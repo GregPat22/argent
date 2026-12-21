@@ -154,6 +154,7 @@ function save(choice: RunOptions) {
   if (locked || activeKey !== state.selectedWorkspace) return;
   if (choice.model || choice.effort) state.choices.set(activeKey, choice);
   else state.choices.delete(activeKey);
+  if (activeKey) known.add(activeKey);
   renderChanges();
 }
 function available(agent: LocalAgent) {
@@ -187,15 +188,24 @@ function chooseAgent(value: string) {
 }
 
 // Choices live in memory. When a workspace has none yet, for example after a
-// restart, start from its latest request once, so the next message does not
-// silently fall back to the CLI default. A later "Default" choice stays.
-const seeded = new Set<string>();
-function seedFromLatestRun(key: string) {
-  if (seeded.has(key) || state.choices.has(key)) return;
-  const request = latestRequest(state.runs, key);
-  if (!request) return;
-  seeded.add(key);
-  if (request.model || request.effort) state.choices.set(key, request);
+// restart, start from its latest request once its messages have loaded, so the
+// next message does not silently fall back to the CLI default. Until then the
+// choice is unknown and the composer cannot send. A choice made by the person,
+// "Default" included, stays. An unconfirmed submission may be missing from the
+// history, so the latest request is read only after it is settled.
+const known = new Set<string>();
+export function workspaceChoiceReady(key: string, pending: boolean): boolean {
+  if (!known.has(key) && !pending && state.runsLoaded === key) {
+    known.add(key);
+    const request = latestRequest(state.runs, key);
+    if (!state.choices.has(key) && (request?.model || request?.effort))
+      state.choices.set(key, request);
+  }
+  return known.has(key);
+}
+/** A new workspace has no history: the welcome choice, or Default, is final. */
+export function keepWorkspaceChoice(key: string) {
+  known.add(key);
 }
 
 function focusSelection(id: string) {
@@ -244,7 +254,6 @@ export function renderComposerChoices(
   const agent = welcome
     ? state.welcomeAgent
     : (currentWorkspace()?.agent ?? "claude-code");
-  if (!welcome && !pending) seedFromLatestRun(key);
   let choice = pending ?? state.choices.get(key) ?? {};
   const options = available(agent);
   const model = options.find((row) => row.id === choice.model);

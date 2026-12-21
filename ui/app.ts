@@ -27,6 +27,7 @@ import {
   show,
 } from "./dom.js";
 import { mergeHistory as merge } from "./history.js";
+import { keepWorkspaceChoice } from "./run-choices.js";
 import {
   archiveLabel,
   isActive,
@@ -541,6 +542,7 @@ async function chooseRepository(sendDraft: boolean): Promise<void> {
     );
     if (!workspace) return;
     createdId = workspace.id;
+    keepWorkspaceChoice(workspace.id);
     const choice = state.choices.get("");
     if (fromWelcome && choice) {
       state.choices.set(workspace.id, choice);

@@ -136,6 +136,7 @@ test("the composer explains why it cannot send", () => {
     busy: false,
     workspace: workspace("w", "/repos/api"),
     runs: [] as RunView[],
+    choiceReady: true,
     pendingHere: false,
     pendingElsewhere: false,
     text: "work",
@@ -171,6 +172,9 @@ test("the composer explains why it cannot send", () => {
   );
   assert.equal(composerGate({ ...base, pendingHere: true }).canType, false);
   assert.equal(composerGate({ ...base, text: "  " }).canSend, false);
+  const loading = composerGate({ ...base, choiceReady: false });
+  assert.equal(loading.canType, true, "drafting continues while loading");
+  assert.equal(loading.canSend, false);
 });
 
 test("limits are minutes for local work and seconds for demos; full access never sticks", () => {

@@ -243,6 +243,8 @@ export interface ComposerInput {
   busy: boolean;
   workspace: Workspace | undefined;
   runs: readonly RunView[];
+  /** The model and effort of the next message are known, not still loading. */
+  choiceReady: boolean;
   pendingHere: boolean;
   pendingElsewhere: boolean;
   text: string;
@@ -294,6 +296,7 @@ export function composerGate(input: ComposerInput): ComposerGate {
       !working &&
       !review &&
       !input.pendingElsewhere &&
+      input.choiceReady &&
       !!input.text.trim(),
     hint,
     working,
