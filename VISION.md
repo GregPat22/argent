@@ -110,7 +110,7 @@ Whether they keep using a capability decides whether it stays.
 
 ## Today
 
-Claude Code runs in local worktrees, and the desktop changes panel shows
+Claude Code runs in local worktrees, with Codex support in development, and the desktop changes panel shows
 current changed files and a bounded diff against the workspace base. Live diffs are
 observations of current files, not checks or immutable evidence. Argent runs approved checks against an exact commit after consent.
 Before consent, the judging-changes report lists recognised changes to tests,

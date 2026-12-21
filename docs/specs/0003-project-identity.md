@@ -12,7 +12,8 @@
   support the intended open-source community and self-hostable core.
 - Description: Open-source desktop app for AI coding agents in persistent
   workspaces, with durable runs, independent verification and human control.
-  Early prototype: agent execution is simulated.
+  Early prototype: agent execution is simulated. This was the description at
+  setup; the [README](../../README.md) states what runs today.
 - License: **MIT**, retained from the original foundation. Its permissive terms
   allow commercial use, modification and redistribution while requiring retention
   of the copyright and license notice. This fits a freely self-hostable core

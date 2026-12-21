@@ -1,7 +1,7 @@
 # Architecture
 
 Status: the M0 engine, the P1 local desktop prototype and the P2 desktop shell are
-implemented. The desktop app runs Claude Code in local worktrees
+implemented. The desktop app runs Claude Code, and Codex in development, in local worktrees
 with changes, exact-commit checks and confirmed GitHub draft publication
 ([local MVP](docs/specs/0013-local-mvp.md)). GitHub-URL workspaces and cloud work remain simulated. The managed architecture below is
 the proposed later target.

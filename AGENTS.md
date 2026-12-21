@@ -19,11 +19,10 @@ file later does not unpublish it. Check before you commit, not after.
 
 Never commit:
 
-- **Founder or maintainer instructions and process:** prompts written to agents,
-  "the founder asked/approved/wants…" narration, work logs, handoffs, session or
-  chat transcripts, "do not ask the founder again" notes.
-- **Business and market material:** competitor or market research, AI-generated
-  research reports, customer or outreach plans, pricing strategy, fundraising.
+- **Internal process:** prompts written to agents, narration of who asked for or
+  approved something, work logs, handoffs, session or chat transcripts.
+- **Business material:** market research, AI-generated research reports and
+  commercial planning. Cited, dated technical comparisons are fine (section 3).
 - **Third-party personal data:** names, handles or quotes of real people taken from
   research or social media. Cite official sources instead.
 - **Live account identifiers:** GitHub user, App, installation and repository IDs,
@@ -33,20 +32,23 @@ Never commit:
   token-bearing dependency URLs.
 - **Local machine details:** absolute home paths (`/Users/…`), local log paths
   (`.context/…`), personal email addresses, machine-specific tool setup.
-- **Branding provenance notes** naming the tool that generated an asset. The project is simply "Argent".
+- **Branding provenance notes** naming the tool that generated an asset. The
+  project is simply "Argent".
 
-Internal material belongs in the maintainers' private repository. If you have no access, leave the material out and tell the
-maintainer; never put it here "temporarily". Commits use the GitHub noreply email
+Leave internal material out and tell the maintainers; never put it here
+"temporarily". Commits use the GitHub noreply email
 address, never a personal one.
 
 ## 2. Every claim must match the code
 
 - Write in the present tense only what works on `main` today. Everything else is
   labelled planned, in development or illustrative. On `main`, the desktop app
-  runs **Claude Code in local worktrees** (not a sandbox); GitHub-URL workspaces
-  and all cloud work are **simulated**. Never describe other agents, cloud
-  workspaces, diffs, tests, mobile access or pull requests as working until they
-  land there.
+  runs **Claude Code in local worktrees** (not a sandbox), shows changes, runs
+  approved exact-commit checks and opens GitHub draft pull requests. **Codex**
+  runs there too and stays labelled **in development** until work-queue item 12
+  is done; always state its Edits only limit. GitHub-URL workspaces and all
+  cloud work are **simulated**. Never describe other agents, cloud workspaces,
+  mobile access or merging from Argent as working until they land there.
 - Describe `main`, not a branch. Never write "this branch contains…", "current
   branch…" or link to a branch in a public document.
 - Do not hard-code numbers that go stale (test counts, versions, dates of "latest

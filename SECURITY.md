@@ -12,8 +12,9 @@ you expect. Never include real credentials or other people's data in a report.
 
 ## Scope and expectations
 
-Argent is an early prototype. The desktop app runs Claude Code in local Git
-worktrees as the developer: **local execution is not a sandbox**. The agent has
+Argent is an early prototype. The desktop app runs Claude Code, and
+Codex in development, in local Git worktrees as the developer: **local execution
+is not a sandbox**. The agent has
 the developer's filesystem, network and credential access. GitHub-URL workspaces
 and cloud execution remain simulated.
 

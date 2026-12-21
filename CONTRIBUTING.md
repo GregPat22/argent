@@ -1,8 +1,9 @@
 # Contributing to Argent
 
 Argent is early-stage software: a durable local engine and a macOS desktop
-prototype that runs Claude Code in local Git worktrees. Other agents, persistent
-cloud execution and signed public distribution are future work. Start with the
+prototype that runs Claude Code in local Git worktrees. Codex support is in
+development. Further agents, persistent cloud execution and signed public
+distribution are future work. Start with the
 [README](README.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md) and
 [AGENTS.md](AGENTS.md).
 

@@ -37,7 +37,6 @@ interface Rule {
   name: string;
   pattern: RegExp;
   scope: (path: string) => boolean;
-  allow?: string[];
 }
 
 const rules: Rule[] = [
@@ -70,12 +69,16 @@ const rules: Rule[] = [
     name: "founder narration",
     pattern: /\bthe founder\b|\bfounder['’]s\b/i,
     scope: copy,
-    allow: ["AGENTS.md"],
   },
   {
     name: "asset-generator provenance notes",
     pattern: /ChatGPT Image|generated (?:by|with) (?:ChatGPT|DALL|Midjourney)/i,
     scope: any,
+  },
+  {
+    name: "claims that every agent run is simulated",
+    pattern: /\bagent execution is simulated\b/i,
+    scope: (path) => docs(path) && !path.startsWith("docs/"),
   },
   {
     name: "real-looking GitHub tokens",
@@ -93,7 +96,7 @@ for (const rule of rules) {
   test(`public content: no ${rule.name}`, () => {
     const hits: string[] = [];
     for (const { path, text } of tracked) {
-      if (!rule.scope(path) || rule.allow?.includes(path)) continue;
+      if (!rule.scope(path)) continue;
       text.split("\n").forEach((line, index) => {
         if (rule.pattern.test(line)) hits.push(`${path}:${index + 1}`);
       });
@@ -101,7 +104,7 @@ for (const rule of rules) {
     assert.deepEqual(
       hits,
       [],
-      `Found ${rule.name}; see AGENTS.md section 1. Remove it, or move it to the maintainers' private repository.`,
+      `Found ${rule.name}; see AGENTS.md section 1. Remove it from the public tree.`,
     );
   });
 }

@@ -82,9 +82,14 @@ puts the latest agent comment above an expandable log. **Roadmap → Explore
 project map** shows the written plan and local worktrees. **Settings → Archived**
 holds saved conversations and the option to restore a worktree.
 
-[Codex and model choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) will let you
-choose Claude Code or Codex for each new workspace and request a model and effort
-for each message. The CLI decides which models your sign-in can use.
+[Codex and model choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) is
+on `main` to try: choose Claude Code or Codex for each new workspace, and a
+model and effort for each message. The CLI decides which models your sign-in
+can use. In Edits only, Codex can apply patches but cannot read files. See the
+[supported versions and setup](docs/local-development.md#trying-codex-in-development).
+
+New workspaces are named after chemical elements and can be renamed. An archived
+workspace can be [restored on its kept branch](docs/specs/0021-local-workspace-lifecycle.md).
 
 Also in development, [Claude Code command requests](docs/specs/0013-local-mvp.md#claude-code-permission-requests-in-development)
 let you deny a command or grant Full access for the rest of the message in
@@ -98,9 +103,10 @@ records a pull request opened through Argent and merged by a maintainer.
 Review by exception is in the app and stays after its
 [real-work trial](docs/specs/0020-cockpit.md#real-work-trial-5-december-2026).
 The [follow-up](docs/specs/0020-cockpit.md#trial-defect-verification) records the fixes and their verification.
-Before the signed macOS download come Codex and its models, readable
-workspace names and removal, and shipping from Argent
-through commit, pull request and a merge of the exact commit Argent checked, then clean-up. The checked-links experiment
+Before the signed macOS download come finishing Codex and its models, readable
+workspace names and removal, shipping from Argent through commit, pull request
+and a merge of the exact commit Argent checked, then clean-up, and setting the
+simulated cloud work aside. The checked-links experiment
 follows the release. A link grants no access and carries no messages between agents.
 Cursor and OpenCode come later.
 Laptop-independent work starts on a host you own, followed by optional managed
