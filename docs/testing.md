@@ -110,6 +110,13 @@ verify the archive's checksum, contents and notices, extract it and run the
 smoke test again with `ARGENT_PACKAGED_EXECUTABLE` set to the extracted
 `Argent.app/Contents/MacOS/Argent`.
 
+On GitHub, the `desktop` job sometimes gets no Mac: it ends as cancelled after
+about 15 minutes with no steps, which says nothing about the change. The
+[rerun workflow](../.github/workflows/rerun-unstarted.yml) reruns only such a
+job, for up to 20 attempts, and never one that started and failed. Attempts
+alternate between macOS 26 and macOS 15, so name the attempt's system when it
+matters.
+
 ## 6. Report what happened
 
 Give the commit, each command, its exit status, test counts and duration, any
