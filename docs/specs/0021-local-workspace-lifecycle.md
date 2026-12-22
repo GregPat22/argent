@@ -74,8 +74,8 @@ What `main` does:
   Workspace details shows the name, symbol and branch; the workspace menu
   offers **Rename workspace…**.
 
-Not yet shown: a desktop walkthrough of creating and renaming in the built
-app, and the remaining exit evidence below.
+The [desktop walkthrough](#desktop-walkthrough-22-december-2026) creates and
+renames a workspace in the app built from `main`.
 
 ## Archive and restore
 
@@ -329,9 +329,9 @@ Limits that remain:
   in another folder.
 - On a file system that ignores case, a branch whose name now differs only
   in case is refused as missing.
-- No test kills the service or reaches the deadline in the middle of a Git
-  command after the intent. The tests make a Git step fail and make the
-  final record fail; both leave the intent, which is never repeated.
+- No test reaches the 120 s deadline in the middle of a Git command after the
+  intent. The [interruption tests](#interruption-evidence) kill the service
+  there instead.
 
 ## Exit evidence
 
@@ -348,3 +348,76 @@ In the desktop, review a renamed workspace containing an unpushed commit.
 Someone who wants to resume tomorrow must be able to identify Archive, find
 the folded entry and restore it. Record the actual implementation security
 review of Restore and test evidence before closing item 15.
+
+### Interruption evidence
+
+At main `3244a84` on 22 December 2026, `tests/local-lifecycle-crash.test.ts`
+runs the real local service over a Git stand-in that kills it with SIGKILL at
+a chosen Git command. That command either never starts or outlives the service
+and finishes alone. After a restart the test compares the stored entry with
+the branch, worktree registration and folder on disk.
+
+- **Archive and Restore, before the intent.** The entry and the disk are
+  unchanged, and the same request then succeeds.
+- **Archive and Restore, after the intent.** The entry is stopped and needs
+  attention, whether Git had not started, had finished or only the record was
+  missing. A repeated request and a turn are refused, the disk stays as the
+  crash left it and the branch keeps its tip.
+- **Creation.** No entry appears. The branch, the folder and any worktree Git
+  had registered there stay behind without an entry. The next creation takes
+  another element and adopts nothing. Argent does not list or remove these
+  leftovers; a person can remove them with Git.
+
+The committed test covers the stages around the intent, the change and the
+record. A one-off run of the same test killed the service at every Git
+command of both operations, 50 for Archive and 40 for Restore, each before
+and during the command. In all 180 the entry, the refusals and the branch tip
+were as described; that run did not check the worktree registration. Moving the intent after Git's change
+made the matching test fail, for Archive and for Restore. Rename is one
+database write and starts no Git command.
+
+The other service cases are covered by calling Argent's own functions on
+temporary repositories, not through the service process: concurrent creation
+and rename across a restart in `workspace-names`; dirty and ignored files, a
+busy workspace and missing ownership evidence in `local-worktree`; a second
+checkout and a branch replaced at another tip in `local-restore`.
+
+### Desktop walkthrough, 22 December 2026
+
+The desktop app built from main `3244a84` ran with a separate data directory,
+a disposable repository with no remote and a fake Claude Code CLI. A script
+drove the window with pointer and keyboard input through its debugging port.
+The agent sheet was answered through macOS accessibility controls. One
+workspace had been stored as Argent did before names existed, on
+`argent/<8 hex>`.
+
+- **Create, commit, rename.** A new workspace took a task, its change was
+  staged outside Argent and committed with Argent's dialog, without a push.
+  It was renamed "Invoice rounding". The sidebar showed the new name; the
+  symbol and branch stayed.
+- **An approved check on both kinds.** On the new and on the older workspace,
+  the commands were reviewed and approved, the exact commit received consent
+  and the check passed. Each result opened again from Checks with its commit.
+- **Resume tomorrow.** The renamed workspace was archived. The app was quit,
+  the service stopped and both started again. The workspace was gone from the
+  sidebar. Settings showed Archived without scrolling, and its row carried
+  the name, the branch and a Restore button. Restore returned it to the
+  sidebar with its conversation. Read with Git, the worktree was clean, on
+  the same branch and at the unpushed commit. Another turn completed.
+- **A replaced branch.** Archived again, its branch was moved to another
+  commit with Git. Restore refused, naming both commits. The replacement and
+  the entry stayed. With the branch moved back, Restore succeeded.
+
+Observations, not changed:
+
+- The archive confirmation names the repository and branch, not the name the
+  person gave the workspace, and does not mention Restore.
+- After that refusal, the Changes card still read "branch kept at" the old
+  commit and the Evidence card still showed its pass, while the branch was
+  elsewhere.
+- Right after Restore, the collapsed Changes card showed the count recorded
+  at the end of the last turn, at the commit before the unpushed one. Opening
+  it read the current changes, as [spec 0020](0020-cockpit.md) requires.
+
+This shows the steps work, not that a person finds them. The maintainers'
+own desktop review remains open before item 15 closes.
