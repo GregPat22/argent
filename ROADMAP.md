@@ -146,7 +146,10 @@ Item 15 follows the [local workspace lifecycle contract](docs/specs/0021-local-w
 Readable names, their branches, rename, the folded Archived group, the
 workspace actions on right-click and Restore are implemented, and the
 [security review of Restore](docs/specs/0021-local-workspace-lifecycle.md#security-review-of-restore)
-is recorded. The desktop review in the spec's exit evidence remains open.
+is recorded. The spec also records
+[service crashes during each operation](docs/specs/0021-local-workspace-lifecycle.md#interruption-evidence)
+and a [scripted desktop walkthrough](docs/specs/0021-local-workspace-lifecycle.md#desktop-walkthrough-22-december-2026).
+The maintainers' own desktop review remains open.
 
 ## L1.4 progress
 

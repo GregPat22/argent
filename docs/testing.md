@@ -43,7 +43,7 @@ files for the workflow you are changing:
 | Submit, claim, cancel, reconnect and recover           | `store`, `worker`, `contention`, `process`, `local-recovery`                                    |
 | Review commands, consent and run an exact-commit check | `local-command-candidate`, `local-command-consent`, `local-checks`, `renderer-checks`           |
 | Commit, publish a draft and archive                    | `local-commit`, `local-publication`, `local-worktree`, `renderer-archive`                       |
-| Names, rename, Archive and Restore                     | `workspace-names`, `local-restore`, `renderer-archive`                                          |
+| Names, rename, Archive and Restore                     | `workspace-names`, `local-restore`, `local-lifecycle-crash`, `renderer-archive`                 |
 | Agent permissions, versions and sign-in                | `claude-permissions`, `codex`                                                                   |
 | Follow the right workspace in the desktop              | `renderer-refresh`, `renderer-attention`, `desktop-summaries` and the desktop smoke (section 5) |
 
