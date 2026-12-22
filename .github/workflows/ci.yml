@@ -22,7 +22,9 @@ jobs:
       - run: npm run check
 
   desktop:
-    runs-on: macos-26
+    # Even attempts use the older image, so a rerun also tries its machines when
+    # GitHub had none for this one (see rerun-unstarted.yml).
+    runs-on: ${{ contains(fromJSON('["2","4","6","8","10","12","14","16","18","20"]'), github.run_attempt) && 'macos-15' || 'macos-26' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7

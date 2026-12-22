@@ -519,6 +519,32 @@ candidate or reads a check's freshness. Fewer Git processes per operation would
 change the trusted-Git rules in [spec 0013](0013-local-mvp.md) and need their
 own acceptance criteria and security review; that is not part of item 18.
 
+## Mac jobs GitHub never starts, 22 December 2026
+
+**Problem.** The required `desktop` job needs a hosted Apple Silicon Mac.
+Between 16 and 22 December 2026, 14 of its 43 attempts on `macos-26` got
+none. GitHub ended each after about 15 minutes with "The job was not acquired
+by Runner of type hosted" and no steps, and a person had to rerun it. The
+earlier `macos-15` image had the same failure, four times in a row on
+16 December, so changing the image alone does not fix it.
+
+**Acceptance.**
+
+- A job that no machine took is rerun without a person, for up to 20 attempts,
+  about five hours. The check stays required and stays red until it has run.
+- A job that started and then failed, timed out or was cancelled is a result.
+  It is never rerun, nor is a run where another job failed.
+- A commit that is no longer an open pull request's head is not rerun, because
+  the rerun would cancel the checks of the current one.
+- The workflow that can rerun jobs runs only main's code.
+- Even attempts use `macos-15` and odd ones `macos-26`, to try both groups of
+  machines. A pass therefore covers one of the two systems, not both.
+
+**Limits.** GitHub does not promise a free Mac, so a long shortage still
+delays a merge. The rerun workflow acts only once it is on main, and GitHub
+stops rerunning a run 30 days after it began. Whether the two images draw on
+separate machines is not documented.
+
 ## Test sensitivity check, 12 December 2026
 
 A passing suite shows only that no test noticed a defect. To learn whether the
