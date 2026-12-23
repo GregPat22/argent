@@ -33,6 +33,7 @@ interface Row {
   glyph: HTMLElement;
   kind: GlyphKind;
   reason: HTMLElement;
+  draft: HTMLElement;
 }
 const rows = new Map<string, Row>();
 
@@ -99,6 +100,11 @@ function updateRow(workspace: Workspace, entry: Row, now: number): void {
   const reason = found && kind !== "archived" ? lineText(found.reason) : "";
   if (entry.reason.textContent !== reason) entry.reason.textContent = reason;
   assign(entry.reason, "hidden", !reason);
+  assign(
+    entry.draft,
+    "hidden",
+    selected || !state.drafts.get(workspace.id)?.trim(),
+  );
   // Rail tooltips identify the workspace even when no symbol is available.
   assign(
     entry.row,
@@ -124,6 +130,13 @@ function workspaceRow(workspace: Workspace): HTMLElement {
   const mark = glyph("ready");
   const reason = h("span", { class: "row-reason" });
   reason.hidden = true;
+  const draft = h(
+    "span",
+    { class: "row-draft", title: "Unsent message" },
+    icon("square-pen"),
+    h("span", { class: "sr-only", text: "Unsent message" }),
+  );
+  draft.hidden = true;
   const row = h(
     "button",
     {
@@ -157,6 +170,7 @@ function workspaceRow(workspace: Workspace): HTMLElement {
           text: rowLabel(workspace),
           title: rowLabel(workspace),
         }),
+        draft,
         !!workspace.local &&
           workspace.state !== "stopped" &&
           h("span", { class: "row-agent", text: agentName(workspace.agent) }),
@@ -171,7 +185,7 @@ function workspaceRow(workspace: Workspace): HTMLElement {
         text: archiveLabel(workspace) || "Stopped",
       }),
     );
-  rows.set(workspace.id, { row, glyph: mark, kind: "ready", reason });
+  rows.set(workspace.id, { row, glyph: mark, kind: "ready", reason, draft });
   return h("li", {}, row);
 }
 

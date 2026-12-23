@@ -481,6 +481,17 @@ identify the 1 MiB limit, explain that both complete versions count and
 suggest a smaller change set. Keep the refusal and show no partial diff.
 Other size limits must not be reported as diff overflow.
 
+### Unsent text survives a restart
+
+A draft survived switching workspaces, but closing the app lost it.
+
+- Text typed in a workspace's composer or on the welcome screen is saved on
+  this Mac as it is typed. The next launch shows it in the same place, unsent. A sent message
+  leaves no draft; a rejected one returns as a draft.
+- Launch still opens the welcome screen, so a workspace that holds unsent text
+  shows a small pen beside its name while another one is in view.
+- Permission is not part of a draft: Full access never survives a restart.
+
 ### Long messages
 
 At `3244a84`, pasting 5,000 characters into the composer kept 4,000 and said

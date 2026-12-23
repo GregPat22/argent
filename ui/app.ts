@@ -53,12 +53,14 @@ import { openPalette, wirePalette } from "./palette.js";
 import { renderSidebar } from "./sidebar.js";
 import {
   currentWorkspace,
+  keepDraft,
   persist,
   persistFolds,
   persistRail,
   restore,
   state,
   turnRecord,
+  WELCOME,
 } from "./state.js";
 import { startTexture } from "./texture.js";
 import {
@@ -558,7 +560,9 @@ function openCreatedWorkspace(workspace: Workspace, draft: string): void {
   selectWorkspace(workspace.id);
   if (draft) {
     byId<HTMLTextAreaElement>("composer-input").value = draft;
+    keepDraft(workspace.id, draft);
     welcomeInput().value = "";
+    keepDraft(WELCOME, "");
     renderComposer();
   }
   focusComposer();
@@ -680,7 +684,11 @@ window.argent?.onAttention?.((id) => {
 wirePalette();
 wireCockpit();
 
-welcomeInput().addEventListener("input", renderWelcomeActions);
+welcomeInput().value = state.drafts.get(WELCOME) ?? "";
+welcomeInput().addEventListener("input", () => {
+  keepDraft(WELCOME, welcomeInput().value);
+  renderWelcomeActions();
+});
 byId("welcome-form").addEventListener("submit", (event) => {
   event.preventDefault();
   void chooseRepository(true);

@@ -63,6 +63,7 @@ export const state = {
   /** Runs that finished while this window watched them: their marks strike in. */
   struck: new Set<string>(),
   showEarlier: new Set<string>(),
+  /** Unsent text by workspace; the welcome screen's is under `WELCOME`. */
   drafts: new Map<string, string>(),
   permission: new Map<string, PermissionMode>(),
   welcomeAgent: "claude-code" as LocalAgent,
@@ -105,6 +106,42 @@ export function turnRecord(runId: string): TurnRecord {
   return record;
 }
 
+export const WELCOME = "welcome";
+const DRAFTS = "argent.drafts";
+
+/** Keeps unsent text for this workspace, here and across restarts. */
+export function keepDraft(key: string, text: string): void {
+  if ((state.drafts.get(key) ?? "") === text) return;
+  if (text) state.drafts.set(key, text);
+  else state.drafts.delete(key);
+  try {
+    if (state.drafts.size)
+      localStorage.setItem(
+        DRAFTS,
+        JSON.stringify(Array.from(state.drafts.entries())),
+      );
+    else localStorage.removeItem(DRAFTS);
+  } catch {
+    /* A draft that cannot be saved stays in this window. */
+  }
+}
+
+function restoreDrafts(): void {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(DRAFTS) ?? "[]");
+    if (Array.isArray(saved))
+      for (const entry of saved)
+        if (
+          Array.isArray(entry) &&
+          typeof entry[0] === "string" &&
+          typeof entry[1] === "string"
+        )
+          state.drafts.set(entry[0], entry[1]);
+  } catch {
+    /* Damaged drafts must not prevent launch. */
+  }
+}
+
 function restoreFolds(): void {
   try {
     const keys: unknown = JSON.parse(
@@ -138,6 +175,7 @@ export function restore(): void {
     localStorage.removeItem("argent.selection");
     state.rail = localStorage.getItem("argent.sidebar") === "rail";
     restoreFolds();
+    restoreDrafts();
     const value: unknown = JSON.parse(
       localStorage.getItem("argent.pending") ?? "null",
     );

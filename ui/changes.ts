@@ -13,7 +13,7 @@ import {
   readableError,
 } from "./model.js";
 export { displayText } from "./model.js";
-import { currentWorkspace, state } from "./state.js";
+import { currentWorkspace, keepDraft, state } from "./state.js";
 
 /*
  * Changes are read only on request (spec 0013): when the docked panel opens
@@ -226,7 +226,7 @@ function addComment(event: Event) {
     return;
   }
   draft.value = text;
-  state.drafts.set(state.selectedWorkspace, text);
+  keepDraft(state.selectedWorkspace, text);
   commentDialog().close();
   closeChanges(false);
   draft.focus();

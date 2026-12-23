@@ -27,7 +27,7 @@ import {
   rejected,
   type ComposerGate,
 } from "./model.js";
-import { currentWorkspace, persist, state } from "./state.js";
+import { currentWorkspace, keepDraft, persist, state } from "./state.js";
 
 import {
   keepWorkspaceChoice,
@@ -85,8 +85,7 @@ export function renderComposer(): void {
       ? state.pending
       : null;
   if (composerWorkspace !== state.selectedWorkspace) {
-    if (composerWorkspace)
-      state.drafts.set(composerWorkspace, composer.value ?? "");
+    if (composerWorkspace) keepDraft(composerWorkspace, composer.value ?? "");
     composer.value = state.drafts.get(state.selectedWorkspace) ?? "";
     composerWorkspace = state.selectedWorkspace;
   }
@@ -372,7 +371,7 @@ export async function sendMessage(): Promise<void> {
     persist();
     if (composerWorkspace === submission.workspaceId) input().value = "";
     if (state.drafts.get(submission.workspaceId)?.trim() === submission.task)
-      state.drafts.delete(submission.workspaceId);
+      keepDraft(submission.workspaceId, "");
     if (state.selectedWorkspace === run.workspaceId) {
       state.runs = mergeHistory(state.runs, [run]);
       state.seen.set(run.id, run.status);
@@ -386,6 +385,7 @@ export async function sendMessage(): Promise<void> {
       keepWorkspaceChoice(submission.workspaceId, submission.options ?? {});
       if (composerWorkspace === submission.workspaceId)
         input().value = submission.task;
+      keepDraft(submission.workspaceId, submission.task);
     }
     actions.showError(error, submission.workspaceId);
   } finally {
@@ -415,6 +415,7 @@ export function wireComposer(): void {
     void sendMessage();
   });
   input().addEventListener("input", () => {
+    if (composerWorkspace) keepDraft(composerWorkspace, input().value);
     const status = gate();
     enable("composer-submit", status.canSend);
     renderHint(status);

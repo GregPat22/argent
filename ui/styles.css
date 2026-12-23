@@ -973,6 +973,15 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   white-space: nowrap;
   font: 550 13px/1.5 var(--display);
 }
+.row-draft {
+  flex-shrink: 0;
+  margin-right: auto;
+  color: var(--sterling);
+}
+.row-draft .icon {
+  width: 12px;
+  height: 12px;
+}
 /* Let the evidence wrap. Losing the end can hide “not tested”. */
 .row-reason {
   overflow-wrap: anywhere;

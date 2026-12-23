@@ -35,6 +35,8 @@ async function launch(
     failRuns?: boolean;
     /** An unconfirmed submission saved before the restart. */
     pending?: Record<string, unknown>;
+    /** What earlier launches saved in this window's storage. */
+    storage?: Map<string, string>;
   } = {},
 ) {
   const local = options.local ?? true;
@@ -133,9 +135,9 @@ async function launch(
       getItem: (key: string) =>
         key === "argent.pending" && options.pending
           ? JSON.stringify(options.pending)
-          : null,
-      setItem: () => {},
-      removeItem: () => {},
+          : (options.storage?.get(key) ?? null),
+      setItem: (key: string, value: string) => options.storage?.set(key, value),
+      removeItem: (key: string) => options.storage?.delete(key),
     },
     setTimeout: (callback: () => void) => {
       timer = callback;
@@ -227,6 +229,41 @@ test("first message keeps the draft on picker cancellation and sends once after 
   assert.deepEqual(ui.created, [
     ["workspace", "Inspect the repository", 1800000, "key-1", "edits"],
   ]);
+});
+
+test("unsent text survives a restart, in the workspace and on the welcome screen", async () => {
+  const storage = new Map<string, string>();
+  const first = await launch({ firstLaunch: true, storage });
+  first.element("welcome-input").value = "Plan the invoices";
+  first.element("welcome-input").fire("input");
+  // The next launch has a workspace now, and the welcome text is still there.
+  const second = await launch({ storage });
+  assert.equal(second.element("welcome-input").value, "Plan the invoices");
+  await second.type("Also handle credit notes");
+  const third = await launch({ storage });
+  assert.equal(third.composer.value, "Also handle credit notes");
+  assert.equal(third.created.length, 0);
+  // A rejected message comes back as a draft; a sent one leaves none.
+  third.failWith(
+    new Error("Request rejected (409): Claude Code is signed out"),
+  );
+  await third.enter();
+  assert.equal(
+    (await launch({ storage })).composer.value,
+    "Also handle credit notes",
+  );
+  third.failWith(null);
+  await third.enter();
+  assert.equal(third.created.length, 2);
+  assert.equal((await launch({ storage })).composer.value, "");
+});
+
+test("damaged saved drafts do not prevent launch", async () => {
+  for (const saved of ["{", "[1, [2, 3]]", '{"workspace":"x"}']) {
+    const ui = await launch({ storage: new Map([["argent.drafts", saved]]) });
+    assert.equal(ui.composer.disabled, false);
+    assert.equal(ui.composer.value, "");
+  }
 });
 
 test("a message over the limit is kept whole, says by how much and is never sent", async () => {
