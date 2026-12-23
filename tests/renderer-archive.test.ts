@@ -31,13 +31,15 @@ async function launch(pending = false) {
   let tick: (() => void) | undefined;
   let connected = true;
   // While set, a workspace list keeps what it read until this settles.
-  const list: { held?: Promise<void> } = {};
+  const list: { held?: Promise<void>; nextCursor: string | null } = {
+    nextCursor: null,
+  };
   const bridge = {
     status: async () => ({ connected }),
     listWorkspaces: async () => {
       const items = workspaces.map((w) => ({ ...w }));
       if (list.held) await list.held;
-      return { items, nextCursor: null };
+      return { items, nextCursor: list.nextCursor };
     },
     getWorkspace: async (id: string) => ({
       ...workspaces.find((w) => w.id === id)!,
@@ -177,56 +179,115 @@ test("archive confirmation identifies its branch, resets discard, and sends once
   ]);
 });
 
-test("Settings keeps archived history distinct from Restore across polls and renames", async () => {
-  const { element, workspaces, poll, sent } = await launch();
+test("an archived workspace stays under its repository, readable, with Restore on its row and in place of the composer", async () => {
+  const { element, workspaces, poll, sent, storage } = await launch();
   const list = element("workspace-list");
-  const archives = element("archived-list");
-  const row = () => archives.find((node) => node.dataset.workspaceId === "one");
-  assert.equal(row(), undefined);
+  const row = (id: string) =>
+    list.find((node) => node.dataset.workspaceId === id);
+  const group = () =>
+    list.find((node) => node.className === "archived-group") as
+      (ReturnType<typeof element> & { open: boolean }) | undefined;
+  const inGroup = () =>
+    group()?.find((node) => node.dataset.workspaceId === "one");
+  assert.equal(group(), undefined);
+  assert.equal(element("archived-notice").hidden, true);
+  element("composer-input").value = "Also handle credit notes";
+  element("workspace-archive").click();
+  element("archive-confirm").click();
+  assert.equal(element("workspace-state").textContent, "Archiving…");
+  await settle();
+  // The conversation offers the way back instead of a box asking for a task.
+  assert.equal(element("workspace-state").textContent, "Archived");
+  assert.equal(element("composer-form").hidden, true);
+  assert.equal(element("archived-notice").hidden, false);
+  assert.match(
+    element("archived-text").textContent,
+    /branch argent\/one and this conversation are kept\. Your unsent message is kept too\./,
+  );
+  assert.equal(group()!.open, true);
+  assert.ok(inGroup());
+  await openWorkspace(element, "two");
+  assert.equal(element("archived-notice").hidden, true);
+  assert.equal(element("composer-form").hidden, false);
+  assert.equal(
+    group()!.find((node) => node.dataset.workspaceId === "two"),
+    undefined,
+  );
+  // The person's fold survives polls and renames, and is remembered.
+  const fold = group()!;
+  fold.open = false;
+  fold.fire("toggle");
+  workspaces[0]!.name = "My saved work";
+  await poll();
+  assert.equal(group()!.open, false);
+  assert.equal(
+    storage.get("argent.folded-archives"),
+    JSON.stringify(["local:/repo"]),
+  );
+  assert.match(row("one")!.text, /My saved work/);
+  // Archiving another workspace opens the group: it shows where that one went.
   element("workspace-archive").click();
   element("archive-confirm").click();
   await settle();
-  await openWorkspace(element, "two");
-  element("settings-open").click();
-  assert.equal(element("settings-dialog").open, true);
-  assert.equal(element("archived-count").textContent, "1");
-  assert.equal(
-    list.find((node) => node.dataset.workspaceId === "one"),
-    undefined,
-  );
-  assert.equal(
-    archives.find((node) => node.dataset.workspaceId === "two"),
-    undefined,
-  );
-  assert.equal(element("settings-archived").open, false);
-  element("settings-archived").open = true;
-  workspaces[0]!.name = "My saved work";
-  await poll();
-  assert.equal(element("settings-archived").open, true);
-  assert.match(row()!.text, /My saved work.*argent\/one/);
-  row()!.click();
-  await settle();
-  assert.equal(element("settings-dialog").open, false);
-  assert.equal(element("workspace-state").textContent, "Archived");
-  assert.deepEqual(sent, [["one", false]]);
-  await openWorkspace(element, "two");
-  element("settings-open").click();
-  const restore = archives.find((node) =>
-    node.className.includes("archive-restore"),
-  )!;
+  assert.equal(group()!.open, true);
+  assert.equal(storage.has("argent.folded-archives"), false);
+  // Restore from the row, for a workspace that is not the one in view.
+  const restore = () =>
+    group()!.find(
+      (node) =>
+        node.attributes.get("aria-label") ===
+        "Restore My saved work on argent/one",
+    )!;
   await poll(false);
-  restore.fire("click");
-  assert.deepEqual(sent, [["one", false]]);
+  restore().fire("click");
+  assert.equal(sent.length, 2);
   await poll(true);
-  restore.click();
+  restore().click();
   await settle();
-  assert.deepEqual(sent, [
-    ["one", false],
-    ["restore", "one"],
-  ]);
-  assert.equal(row(), undefined);
-  assert.equal(element("archived-count").textContent, "0");
-  assert.ok(list.find((node) => node.dataset.workspaceId === "one"));
+  assert.deepEqual(sent.at(-1), ["restore", "one"]);
+  assert.equal(inGroup(), undefined);
+  assert.ok(row("one"));
+  assert.equal(element("archived-notice").hidden, true);
+  assert.equal(element("composer-form").hidden, false);
+  assert.equal(element("composer-input").value, "Also handle credit notes");
+});
+
+test("the archived count says when older workspaces are not loaded", async () => {
+  const { element, poll, list } = await launch();
+  element("workspace-archive").click();
+  element("archive-confirm").click();
+  await settle();
+  const count = () =>
+    element("workspace-list").find(
+      (node) => node.className === "archived-count",
+    )!.textContent;
+  assert.equal(count(), "1");
+  list.nextCursor = "older";
+  await poll();
+  assert.equal(count(), "1+");
+  list.nextCursor = null;
+  await poll();
+  assert.equal(count(), "1");
+});
+
+test("a restore that Argent could not confirm offers no Restore", async () => {
+  const { element, workspaces, poll } = await launch();
+  Object.assign(workspaces[0]!, {
+    archiveStatus: "archived",
+    restoreNeedsAttention: true,
+    state: "stopped",
+  });
+  await poll();
+  assert.equal(element("archived-notice").hidden, true);
+  assert.equal(element("composer-form").hidden, false);
+  assert.equal(element("composer-input").disabled, true);
+  assert.doesNotMatch(element("composer-input").placeholder, /What should/);
+  assert.equal(
+    element("workspace-list").find((node) =>
+      node.className.includes("row-restore"),
+    ),
+    undefined,
+  );
 });
 
 test("right-clicking a row opens that workspace's actions, which forward to the header's", async () => {
@@ -272,11 +333,7 @@ test("right-clicking a row opens that workspace's actions, which forward to the 
   assert.deepEqual(sent, [["two", false]]);
   // An archived workspace offers Restore instead of Archive or Copy path.
   await poll();
-  element("settings-open").click();
-  element("archived-list")
-    .find((node) => node.dataset.workspaceId === "two")!
-    .fire("contextmenu", { clientX: 1, clientY: 1 });
-  assert.equal(element("settings-dialog").open, false);
+  row("two").fire("contextmenu", { clientX: 1, clientY: 1 });
   await settle();
   assert.deepEqual(labels(), [
     "Rename workspace…",

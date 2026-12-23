@@ -5,8 +5,8 @@ Status: acceptance criteria for item 15 in the [work queue](../../ROADMAP.md#wor
 [implementation evidence](#naming-implementation-evidence). The
 [existing archive](0013-local-mvp.md#local-archive-acceptance) removes
 the worktree and keeps the branch, and the
-[folded Archived group](#archived-group-implementation-evidence) is
-implemented, as is [Restore](#restore-implementation-evidence). There is
+[Archived group](#archived-workspaces-stay-in-the-sidebar) under each
+repository is implemented, as is [Restore](#restore-implementation-evidence). There is
 no separate Delete ([12 December decision](../DECISIONS.md#removing-a-workspace-is-archive-then-restore--12-december-2026)).
 
 ## Identify a workspace
@@ -80,7 +80,7 @@ renames a workspace in the app built from `main`.
 ## Archive and restore
 
 Archive keeps the local branch and conversation. After confirmed removal,
-show the entry only in a collapsed Archived group. Restore attaches a new
+show the entry in the Archived group of its repository. Restore attaches a new
 managed worktree to the kept branch and returns the same entry to the active
 list. Require evidence that the branch and repository still match the archive
 record. A missing, moved or already checked-out branch blocks restore; never
@@ -99,7 +99,40 @@ a switch. Returning there must show the warning until dismissed or a
 new action clears it. Switching must never repeat the archive request.
 Renderer fixtures cover both response orders and dismissal.
 
-### Archive navigation revision (in development)
+### Archived workspaces stay in the sidebar
+
+A walkthrough of `3244a84` on 22 December 2026 archived a workspace and then
+looked for it. The row had left the sidebar, the message box still asked "What
+should Claude Code do here?" although it was disabled, and Restore was only in
+the workspace menu or a closed section of Settings. This replaces the
+[navigation revision](#archive-navigation-revision-replaced) below.
+
+- A confirmed archive stays in the sidebar, in an **Archived** group after its
+  repository's active workspaces. The group is open until the person folds it;
+  the fold is remembered across launches. Archiving opens it again, to show
+  where the workspace went.
+- Each archived row opens its conversation and has its own Restore button. The
+  collapsed rail shows an archived workspace only while it is the one in view.
+- Workspaces are read a page at a time. While older ones are not loaded, the
+  group's count ends in `+`, so it never claims to be the total.
+- An open archived workspace shows, where a message would be typed, that the
+  worktree folder was removed, that the branch and conversation are kept, and
+  **Restore workspace**. A typed message is kept. Only an unconfirmed message
+  keeps the composer in view, until it is dismissed.
+- A message box that accepts nothing never asks for a task.
+- While Archive or Restore is running, the header says so.
+- An archive or restore that needs attention stays with the active workspaces
+  and offers no Restore.
+
+Renderer tests cover the group, its fold, the count with a second page,
+Restore from a row that is not in view and the kept draft. The desktop
+workspace walkthrough checks that the row, the notice and Restore are visible
+without scrolling.
+
+### Archive navigation revision (replaced)
+
+Between 18 and 22 December 2026 the group was a section of Settings, as
+described here.
 
 Move the folded Archived group to Settings. Show repository and branch
 alongside the workspace name. Opening history and restoring the kept branch
@@ -112,7 +145,9 @@ row and a right-click restore at the same tip. The usability review in
 
 ### Archived group implementation evidence
 
-What `main` does:
+This records the original fold. The
+[current criteria](#archived-workspaces-stay-in-the-sidebar) replace its
+closed default.
 
 - In the original layout, each repository in the sidebar lists its active workspaces, then a folded
   **Archived** group with a count, shown only when that repository has a

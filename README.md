@@ -79,8 +79,7 @@ to what enforces them. Local execution provides no prevention control. See the [
 
 **In development.** The [desktop interaction revision](docs/specs/0020-cockpit.md#desktop-interaction-revision-in-development)
 puts the latest agent comment above an expandable log. **Roadmap → Explore
-project map** shows the written plan and local worktrees. **Settings → Archived**
-holds saved conversations and the option to restore a worktree.
+project map** shows the written plan and local worktrees.
 
 [Codex and model choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) is
 on `main` to try: choose Claude Code or Codex for each new workspace, and a
@@ -89,7 +88,8 @@ can use. In Edits only, Codex can apply patches but cannot read files. See the
 [supported versions and setup](docs/local-development.md#trying-codex-in-development).
 
 New workspaces are named after chemical elements and can be renamed. An archived
-workspace can be [restored on its kept branch](docs/specs/0021-local-workspace-lifecycle.md).
+workspace stays under its repository in the sidebar, with its conversation, and
+can be [restored on its kept branch](docs/specs/0021-local-workspace-lifecycle.md).
 
 Also in development, [Claude Code command requests](docs/specs/0013-local-mvp.md#claude-code-permission-requests-in-development)
 let you deny a command or grant Full access for the rest of the message in

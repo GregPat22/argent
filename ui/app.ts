@@ -45,6 +45,7 @@ import { renderSidebar } from "./sidebar.js";
 import {
   currentWorkspace,
   persist,
+  persistFolds,
   persistRail,
   restore,
   state,
@@ -122,23 +123,25 @@ function renderHeader(): void {
   const working = state.runs.some((run) => isWorking(run.status));
   const label = !workspace
     ? ""
-    : !state.connected
-      ? "Offline"
-      : workspace.state === "stopped"
-        ? archiveLabel(workspace) || "Stopped"
-        : review
-          ? "Needs review"
-          : state.runs.some((run) => run.permissionRequest)
-            ? "Needs permission"
-            : working
-              ? "Working"
-              : "Ready";
+    : state.moving?.workspaceId === workspace.id
+      ? state.moving.label
+      : !state.connected
+        ? "Offline"
+        : workspace.state === "stopped"
+          ? archiveLabel(workspace) || "Stopped"
+          : review
+            ? "Needs review"
+            : state.runs.some((run) => run.permissionRequest)
+              ? "Needs permission"
+              : working
+                ? "Working"
+                : "Ready";
   setText("workspace-state", label);
   show("workspace-state", !!workspace && label !== "Ready");
   assign(
     byId("workspace-state"),
     "className",
-    `pill pill-${label.toLowerCase().replaceAll(" ", "-")}`,
+    `pill pill-${label.toLowerCase().replaceAll(" ", "-").replace("…", "")}`,
   );
   show("workspace-demo-tag", !!workspace && !local);
   show("workspace-parallel", !!local);
@@ -622,6 +625,7 @@ Object.assign(actions, {
   clearError,
   addRepository,
   newWorkspaceFrom,
+  restoreWorkspace,
   openDemo,
   openSettings,
   openPalette,
@@ -771,6 +775,21 @@ byId<HTMLFormElement>("workspace-form").addEventListener("submit", (event) => {
   })();
 });
 
+/** Names an archive or restore in the header while the service works on it. */
+async function moving<T>(
+  workspaceId: string,
+  label: string,
+  action: () => Promise<T>,
+): Promise<T> {
+  state.moving = { workspaceId, label };
+  render();
+  try {
+    return await action();
+  } finally {
+    state.moving = null;
+  }
+}
+
 function canArchive(workspace: Workspace | undefined): boolean {
   return (
     !!workspace?.local &&
@@ -885,15 +904,20 @@ byId("archive-confirm").addEventListener("click", () => {
   const discard = byId<HTMLInputElement>("archive-discard").checked;
   closeArchive();
   void mutate(async () => {
-    const updated = await api().archiveWorkspace(workspace.id, discard);
+    const updated = await moving(workspace.id, "Archiving…", () =>
+      api().archiveWorkspace(workspace.id, discard),
+    );
     epoch++; // An older in-flight poll may still hold the pre-archive state.
     state.workspaces = merge(state.workspaces, [updated]);
+    // Show where it went, even if this repository's group was folded.
+    if (state.foldedArchives.delete(`local:${updated.local!.repositoryPath}`))
+      persistFolds();
   }, workspace.id);
 });
 // Restore changes nothing the person could lose, so it asks no confirmation.
-byId("workspace-restore").addEventListener("click", () => {
+function restoreWorkspace(id: string): void {
   byId("workspace-menu").hidePopover?.();
-  const workspace = currentWorkspace();
+  const workspace = state.workspaces.find((item) => item.id === id);
   if (
     !workspace?.local ||
     workspace.archiveStatus !== "archived" ||
@@ -902,12 +926,24 @@ byId("workspace-restore").addEventListener("click", () => {
     state.mutationBusy
   )
     return;
+  // Its conversation, progress and any refusal belong in view.
+  selectWorkspace(id);
   void mutate(async () => {
-    const updated = await api().restoreWorkspace(workspace.id);
+    const updated = await moving(id, "Restoring…", () =>
+      api().restoreWorkspace(id),
+    );
     epoch++; // An older in-flight poll may still hold the archived state.
     state.workspaces = merge(state.workspaces, [updated]);
-  }, workspace.id);
-});
+    if (state.selectedWorkspace === id) {
+      render();
+      focusComposer();
+    }
+  }, id);
+}
+for (const id of ["workspace-restore", "archived-restore"])
+  byId(id).addEventListener("click", () =>
+    restoreWorkspace(state.selectedWorkspace),
+  );
 function toggleLifecycle(): void {
   byId("workspace-menu").hidePopover?.();
   const workspace = currentWorkspace();
@@ -983,9 +1019,6 @@ byId("service-stop-confirm").addEventListener("click", () => {
     state.otherBuild = false;
   });
 });
-byId("archived-more").addEventListener("click", () =>
-  byId("more-workspaces").click(),
-);
 byId("more-workspaces").addEventListener("click", () => {
   if (!state.workspaceCursor) return;
   const cursor = state.workspaceCursor;

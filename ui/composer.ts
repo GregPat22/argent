@@ -95,14 +95,21 @@ export function renderComposer(): void {
   if (workspace && local) settleWorkspaceChoice(workspace.id, !!pendingHere);
   const status = gate();
   assign(composer, "disabled", !status.canType);
+  // A box that takes no message must not ask for one.
   assign(
     composer,
     "placeholder",
     !workspace
       ? ""
-      : local
-        ? "What should " + name + " do here?"
-        : "Describe a scripted demo task",
+      : !state.connected
+        ? "Reconnect to write a message"
+        : workspace.archiveStatus || workspace.commitNeedsAttention
+          ? "This workspace takes no messages until it is inspected"
+          : workspace.state === "stopped"
+            ? "Start the workspace to write a message"
+            : local
+              ? "What should " + name + " do here?"
+              : "Describe a scripted demo task",
   );
 
   const kind = local ? "local" : "demo";
@@ -157,6 +164,8 @@ export function renderComposer(): void {
     permissionWorkspace = "";
     byId("full-access-confirm").hidePopover();
   }
+
+  renderArchived(!pendingHere);
 
   setText("agent-label", local ? name : "Scripted demo");
   setText(
@@ -219,6 +228,31 @@ export function renderComposer(): void {
   show("pending-dismiss", closed);
   enable("pending-dismiss", !!pendingHere && closed && !state.sending);
   setClass(byId("composer-form"), "is-full", local && mode === "full");
+}
+
+/**
+ * An archived workspace offers its way back where a message would be typed.
+ * An unconfirmed message keeps the composer, which shows its text.
+ */
+function renderArchived(settled: boolean): void {
+  const workspace = currentWorkspace();
+  const archived =
+    workspace?.archiveStatus === "archived" &&
+    !workspace.restoreNeedsAttention &&
+    settled;
+  show("archived-notice", archived);
+  show("composer-form", !archived);
+  show("composer-foot", !archived);
+  if (!archived) return;
+  setText(
+    "archived-text",
+    `Its worktree folder was removed. The branch ${workspace.local!.branch} and this conversation are kept.${
+      input().value?.trim() ? " Your unsent message is kept too." : ""
+    }`,
+  );
+  const restoring = state.moving?.workspaceId === workspace.id;
+  setText("archived-restore", restoring ? "Restoring…" : "Restore workspace");
+  enable("archived-restore", state.connected && !state.mutationBusy);
 }
 
 // Replace the buttons on a new request. An old click can never answer a

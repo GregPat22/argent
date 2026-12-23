@@ -2368,24 +2368,24 @@ export async function runDesktopSmoke(
       ),
     "clean worktree archived",
   );
-  await js(
-    "document.querySelector('#settings-open').click(); document.querySelector('#settings-archived summary').click()",
-  );
   await until(
     () =>
       js(
-        `document.querySelector('#settings-archived').open && !!document.querySelector('#archived-list [data-workspace-id="${parallel.id}"]') && !document.querySelector('#workspace-list [data-workspace-id="${parallel.id}"]')`,
+        `document.querySelector('.archived-group').open && document.querySelector('.archived-group [data-workspace-id="${parallel.id}"]').checkVisibility() && !document.querySelector('.repo-group > .repo-rows [data-workspace-id="${parallel.id}"]')`,
       ),
-    "archived workspace in Settings",
+    "archived workspace visible under its repository",
   );
-  await capture("archived-settings");
+  await capture("archived-in-sidebar");
   assert.ok(
     await js(`(() => {
-      const status = document.querySelector('#composer-status');
-      return status.textContent.includes("archived") && status.clientWidth > 0 &&
-        status.scrollWidth <= status.clientWidth && status.getBoundingClientRect().bottom <= innerHeight;
+      const notice = document.querySelector('#archived-notice');
+      const restore = document.querySelector('#archived-restore');
+      const box = restore.getBoundingClientRect();
+      return notice.textContent.includes(${JSON.stringify(parallel.local!.branch)}) &&
+        !document.querySelector('#composer-form').checkVisibility() && !restore.disabled &&
+        notice.scrollWidth <= notice.clientWidth && box.width > 0 && box.bottom <= innerHeight;
     })()`),
-    "the archive explanation is visible in full beside the execution warning",
+    "the archive explanation and Restore are visible in full where a message would go",
   );
   assert.equal(existsSync(parallel.local!.worktreePath), false);
   assert.equal(
@@ -2405,7 +2405,7 @@ export async function runDesktopSmoke(
     true,
   );
   // Right-clicking an archived row still opens its workspace menu.
-  await rightClick(`#archived-list [data-workspace-id="${parallel.id}"]`);
+  await rightClick(`.archived-group [data-workspace-id="${parallel.id}"]`);
   await until(
     () =>
       js(
@@ -2420,7 +2420,7 @@ export async function runDesktopSmoke(
   await until(
     () =>
       js(
-        `!document.querySelector('#archived-list [data-workspace-id="${parallel.id}"]') && !!document.querySelector('#workspace-list .repo-rows [data-workspace-id="${parallel.id}"]') && document.querySelector('#workspace-state').textContent !== 'Archived' && !document.querySelector('#composer-input').disabled`,
+        `!document.querySelector('.archived-group') && !!document.querySelector('.repo-group > .repo-rows [data-workspace-id="${parallel.id}"]') && document.querySelector('#workspace-state').textContent !== 'Archived' && !document.querySelector('#composer-input').disabled`,
       ),
     "archived workspace restored to the main list",
   );

@@ -545,6 +545,27 @@
                   </p>
                   <div id="request-actions"></div>
                 </section>
+                <section
+                  id="archived-notice"
+                  class="archived-notice"
+                  aria-labelledby="archived-heading"
+                  hidden
+                >
+                  <span class="icon icon-archive" aria-hidden="true"></span>
+                  <div>
+                    <strong id="archived-heading"
+                      >This workspace is archived</strong
+                    >
+                    <p id="archived-text"></p>
+                  </div>
+                  <button
+                    id="archived-restore"
+                    type="button"
+                    class="button primary"
+                  >
+                    Restore workspace
+                  </button>
+                </section>
                 <form id="composer-form" class="composer">
                   <label class="sr-only" for="composer-input">Message</label>
                   <textarea
@@ -680,7 +701,7 @@
                     </button>
                   </div>
                 </form>
-                <div class="composer-foot">
+                <div id="composer-foot" class="composer-foot">
                   <span id="composer-agent-note"></span>
                   <span
                     id="composer-status"
@@ -1316,14 +1337,6 @@
           <span class="icon icon-x" aria-hidden="true"></span>
         </button>
       </header>
-      <details class="settings-section archive-settings" id="settings-archived">
-        <summary>Archived <span id="archived-count"></span></summary>
-        <p class="settings-note" id="archived-guide"></p>
-        <div id="archived-list"></div>
-        <button id="archived-more" type="button" class="button small" hidden>
-          Load more workspaces
-        </button>
-      </details>
       <section class="settings-section" aria-labelledby="settings-agent">
         <h3 id="settings-agent">Local agents</h3>
         <div class="agent-card">
@@ -1542,9 +1555,10 @@
         <h2 id="archive-title">Archive workspace?</h2>
         <strong class="mono" id="archive-target"></strong>
         <p>
-          Archiving removes this worktree and keeps its branch and session
-          history in Settings → Archived. Uncommitted changes and ignored files
-          block removal by default.
+          Archiving removes this worktree folder and keeps its branch and
+          conversation. The workspace stays in the sidebar under Archived, where
+          Restore brings it back. Uncommitted changes and ignored files block
+          removal by default.
         </p>
         <label class="discard-option"
           ><input type="checkbox" id="archive-discard" />

@@ -139,11 +139,11 @@ records the service and renderer regressions, notification click-through in
 both builds and the time of a single check for item 14.
 
 The [desktop interaction revision](docs/specs/0020-cockpit.md#desktop-interaction-revision-in-development)
-is in development. It folds live activity, removes Next, brings the plan and
-local worktrees into one map and moves the Archived group into Settings.
+is in development. It folds live activity, removes Next and brings the plan and
+local worktrees into one map.
 
 Item 15 follows the [local workspace lifecycle contract](docs/specs/0021-local-workspace-lifecycle.md).
-Readable names, their branches, rename, the folded Archived group, the
+Readable names, their branches, rename, the Archived group, the
 workspace actions on right-click and Restore are implemented, and the
 [security review of Restore](docs/specs/0021-local-workspace-lifecycle.md#security-review-of-restore)
 is recorded. The spec also records

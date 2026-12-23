@@ -52,6 +52,8 @@ export const state = {
   /** A service from a different Argent build is running: stop it to continue. */
   otherBuild: false,
   mutationBusy: false,
+  /** The archive or restore this window asked for and is waiting on. */
+  moving: null as { workspaceId: string; label: string } | null,
   sending: false,
   pending: null as Pending | null,
   turns: new Map<string, TurnRecord>(),
@@ -76,6 +78,8 @@ export const state = {
   commits: new Map<string, Head>(),
   /** The sidebar is collapsed to its rail: a display preference. */
   rail: false,
+  /** Repositories whose Archived group the person folded: a display preference. */
+  foldedArchives: new Set<string>(),
 };
 
 export function currentWorkspace(): Workspace | undefined {
@@ -100,11 +104,39 @@ export function turnRecord(runId: string): TurnRecord {
   return record;
 }
 
+function restoreFolds(): void {
+  try {
+    const keys: unknown = JSON.parse(
+      localStorage.getItem("argent.folded-archives") ?? "[]",
+    );
+    if (Array.isArray(keys))
+      state.foldedArchives = new Set(
+        keys.filter((key): key is string => typeof key === "string"),
+      );
+  } catch {
+    /* Every group opens when the saved folds cannot be read. */
+  }
+}
+
+export function persistFolds(): void {
+  try {
+    if (state.foldedArchives.size)
+      localStorage.setItem(
+        "argent.folded-archives",
+        JSON.stringify(Array.from(state.foldedArchives)),
+      );
+    else localStorage.removeItem("argent.folded-archives");
+  } catch {
+    /* A display preference that cannot be saved lasts for this window. */
+  }
+}
+
 export function restore(): void {
   try {
     // Launch opens on the welcome screen; drop the selection earlier builds kept.
     localStorage.removeItem("argent.selection");
     state.rail = localStorage.getItem("argent.sidebar") === "rail";
+    restoreFolds();
     const value: unknown = JSON.parse(
       localStorage.getItem("argent.pending") ?? "null",
     );
