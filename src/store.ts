@@ -562,7 +562,7 @@ export class Store {
     if (identity === null)
       throw new DomainError(
         409,
-        "No creation identity is recorded for this worktree. Manual cleanup is required.",
+        "This workspace is from an Argent version that did not record its folder, so Argent cannot confirm what it would remove. Nothing was changed, and you can keep using it. No creation identity is recorded.",
       );
     return identity;
   }

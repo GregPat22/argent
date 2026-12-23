@@ -38,6 +38,8 @@ import { Store } from "../src/store.js";
 import { Worker } from "../src/worker.js";
 import { untrackedManifest } from "../src/worktree-evidence.js";
 import { git as trustedGit } from "../src/git.js";
+import { readLocalCommandConfig } from "../src/local-command-config.js";
+import { inspectWorkspaceChanges } from "../src/workspace-changes.js";
 
 const TOKEN = "local-worktree-test-token-0123456789abcdef";
 
@@ -575,6 +577,67 @@ test("archive refuses a locked, replaced, nested or historically unrecorded work
     /No creation identity/,
   );
   assert.equal(existsSync(dir), true);
+});
+
+test("a workspace whose folders moved says which one, and works again once it is back", async (t) => {
+  const f = fixture(t);
+  const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const { worktreePath: dir, branch } = w.local!;
+  const adapter = new LocalWorktreeWorkspace(f.store, f.worktrees);
+  // Every way in, not only Archive: a turn, Changes and the commands.
+  const refused = async (reason: RegExp) => {
+    for (const read of [
+      () => reviewLocalArchive(f.store, f.worktrees, w.id),
+      () => archiveLocalWorkspace(f.store, f.worktrees, w.id, KEEP_EVERYTHING),
+      () => adapter.prepare(f.store.getWorkspace(w.id)),
+      () => inspectWorkspaceChanges(f.store, f.worktrees, w.id),
+      () => readLocalCommandConfig(f.store, f.worktrees, w.id),
+    ])
+      await assert.rejects(read, reason);
+    assert.equal(f.store.getWorkspace(w.id).archiveStatus, undefined);
+  };
+  renameSync(f.repo, f.repo + "-moved");
+  await refused(
+    /repository folder .*\/repo is missing.*put it back at that path/,
+  );
+  mkdirSync(f.repo);
+  await refused(/repo is no longer a Git repository/);
+  rmSync(f.repo, { recursive: true });
+  renameSync(f.repo + "-moved", f.repo);
+  renameSync(dir, dir + "-moved");
+  await refused(new RegExp(`worktree folder is missing.*branch ${branch}`));
+  renameSync(dir + "-moved", dir);
+  assert.equal(
+    (await archiveLocalWorkspace(f.store, f.worktrees, w.id, KEEP_EVERYTHING))
+      .archiveStatus,
+    "archived",
+  );
+});
+
+test("an archive refusal names what is in the way and what to do", async (t) => {
+  const f = fixture(t);
+  const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const dir = w.local!.worktreePath;
+  const refused = (reason: RegExp) =>
+    assert.rejects(reviewLocalArchive(f.store, f.worktrees, w.id), reason);
+  sh(f.repo, "worktree", "lock", dir);
+  await refused(/locked\. Unlock it with "git worktree unlock/);
+  sh(f.repo, "worktree", "unlock", dir);
+  sh(dir, "switch", "-qc", "elsewhere");
+  await refused(
+    new RegExp(`on elsewhere, expected .*git switch ${w.local!.branch}`),
+  );
+  sh(dir, "switch", "-q", "--detach");
+  await refused(/not on a branch\. Finish any rebase/);
+  sh(dir, "switch", "-q", w.local!.branch);
+  mkdirSync(join(dir, "vendor", "lib"), { recursive: true });
+  sh(join(dir, "vendor", "lib"), "init", "-q");
+  await refused(/"vendor\/lib" is another Git repository.*Move it out/);
+  rmSync(join(dir, "vendor"), { recursive: true });
+  execFileSync("mkfifo", [join(dir, "events")]);
+  await refused(/"events" is a socket, pipe or device/);
+  unlinkSync(join(dir, "events"));
+  await reviewLocalArchive(f.store, f.worktrees, w.id);
 });
 
 test("archive fences active work and a writer which finishes during inspection, and never repeats an uncertain removal", async (t) => {

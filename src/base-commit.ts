@@ -12,7 +12,7 @@ import {
   UncertainExecutionError,
 } from "./domain.js";
 import { git } from "./git.js";
-import { headRef } from "./local-worktree-identity.js";
+import { headRef, requireWorktreeFolders } from "./local-worktree-identity.js";
 import { managedBranch } from "./workspace-names.js";
 import type { Store } from "./store.js";
 
@@ -155,6 +155,7 @@ export async function readAtBase<T>(
     const root = await realpath(worktreeRoot);
     const directory = join(root, workspace.id);
     if (local.worktreePath !== directory) throw unsafe();
+    requireWorktreeFolders(local);
     const text = async (cwd: string, args: string[]) => {
       signal.throwIfAborted();
       const value = decode(await git(cwd, args, options.textBytes, signal));

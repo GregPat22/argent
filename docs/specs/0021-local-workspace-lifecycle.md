@@ -164,6 +164,25 @@ Service tests cover each kind, a choice that leaves one out, an edit after the
 list was shown and an edit hidden with `--assume-unchanged`. Renderer tests
 cover the separate choices and a folder that cannot be read.
 
+### Refusals name the cause
+
+With its repository folder moved, a workspace at `3244a84` refused Archive with
+"Worktree ownership or contents could not be confirmed", failed a turn with
+"Git filter or hook configuration cannot be read safely" and gave a third
+message in Commands.
+
+- Archive, a turn, Changes, Commands, commit and publication name the missing
+  repository or worktree folder and say to put it back at its path. Once it is
+  back, the same action works.
+- The archive dialog shows a refusal before anything can be confirmed. It names
+  the other branch, a detached worktree, a Git lock, or the entry in the way
+  (another repository, a socket or pipe, another disk), each with the step that
+  clears it.
+- A repository that is gone for good still cannot be archived: Argent cannot
+  confirm what it would remove. There is no action to forget the entry.
+
+Service tests move each folder away and back through every one of these reads.
+
 ### Archive navigation revision (replaced)
 
 Between 18 and 22 December 2026 the group was a section of Settings, as

@@ -10,6 +10,7 @@ import {
   type WorkspaceChanges,
   type WorkspaceChange,
 } from "./domain.js";
+import { requireWorktreeFolders } from "./local-worktree-identity.js";
 import { git } from "./git.js";
 import { LocalWorktreeWorkspace } from "./local-worktree.js";
 import type { Store } from "./store.js";
@@ -435,6 +436,7 @@ export async function inspectLocalCommandCandidate(
     const root = await realpath(worktreeRoot);
     const directory = join(root, workspaceId);
     if (local.worktreePath !== directory) throw changed();
+    requireWorktreeFolders(local);
     const directories = async () => {
       if ((await realpath(worktreeRoot)) !== root) throw changed();
       return Promise.all(
@@ -717,11 +719,9 @@ export async function inspectWorkspaceChanges(
       throw new DomainError(409, "Workspace is not a valid local worktree");
     const root = await realpath(worktreeRoot);
     const directory = join(root, workspace.id);
-    if (
-      local.worktreePath !== directory ||
-      (await realpath(directory)) !== directory
-    )
-      throw unsafe();
+    if (local.worktreePath !== directory) throw unsafe();
+    requireWorktreeFolders(local);
+    if ((await realpath(directory)) !== directory) throw unsafe();
     const adapter = new LocalWorktreeWorkspace(store, root);
     await adapter.prepare(workspace, signal);
     const text = async (cwd: string, args: string[]) =>

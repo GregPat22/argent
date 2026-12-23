@@ -66,7 +66,15 @@ const changedSinceReview = () =>
 const unsafe = () =>
   new DomainError(
     409,
-    "Worktree ownership or contents could not be confirmed. Archive refused.",
+    "The worktree or repository folder is not the one Argent recorded when it created this workspace. Argent removes only a folder it can recognise, so nothing was removed.",
+  );
+/** Names the entry in the way; `why` completes the sentence. */
+const inTheWay = (path: string, why: string) =>
+  new DomainError(409, `"${path}" ${why} Nothing was removed.`);
+const repositoryInside = (path: string) =>
+  inTheWay(
+    path || ".",
+    "is another Git repository, whose history may exist nowhere else. Move it out of the worktree, then try again.",
   );
 
 interface Found extends ArchiveItem {
@@ -164,7 +172,10 @@ async function inspectContents(directory: string, signal: AbortSignal) {
       (await realpath(path)) !== path ||
       (await lstat(path, { bigint: true })).dev !== device
     )
-      throw unsafe();
+      throw inTheWay(
+        relative || ".",
+        "is on another disk or was replaced while Argent looked. Disconnect it, then try again.",
+      );
     let hasHead = false,
       hasObjects = false,
       hasRefs = false;
@@ -176,15 +187,19 @@ async function inspectContents(directory: string, signal: AbortSignal) {
       if (++entries > 200000)
         throw new DomainError(
           413,
-          "Worktree exceeds archive inspection limits",
+          "This worktree holds more than 200,000 files, too many for Argent to look through. Delete folders you can reinstall, such as node_modules, then try again. Nothing was removed.",
         );
       if (entry.name.toLowerCase() === ".git") {
         if (!relative && entry.name === ".git" && entry.isFile()) continue;
-        throw unsafe();
+        throw repositoryInside(relative);
       }
       const child = relative ? relative + "/" + entry.name : entry.name;
       const folder = entry.isDirectory();
-      if (!folder && !entry.isFile() && !entry.isSymbolicLink()) throw unsafe();
+      if (!folder && !entry.isFile() && !entry.isSymbolicLink())
+        throw inTheWay(
+          child,
+          "is a socket, pipe or device that a running program may use. Stop that program or remove it, then try again.",
+        );
       let holder = owner;
       if (!tracked.has(child) && (!owner || ignored.has(child))) {
         if (owner) owner.nested = true;
@@ -208,7 +223,7 @@ async function inspectContents(directory: string, signal: AbortSignal) {
         if (holder.class !== "rebuildable") states.push(await state(child));
       }
     }
-    if (hasHead && hasObjects && hasRefs) throw unsafe();
+    if (hasHead && hasObjects && hasRefs) throw repositoryInside(relative);
     signal.throwIfAborted();
   }
   const listed = found
