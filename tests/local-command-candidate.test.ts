@@ -548,3 +548,25 @@ test("abort during final approval revalidation cannot return the previously read
   );
   assert.equal(calls, 2);
 });
+
+test("a refused review names what stands in the way and what to do", async (t) => {
+  const f = await fixture(t);
+  await f.inspect();
+  writeFileSync(join(f.directory, "file.txt"), "after\n");
+  git(f.directory, "add", "file.txt");
+  writeFileSync(join(f.directory, "file.txt"), "later\n");
+  writeFileSync(join(f.directory, "new.txt"), "new\n");
+  await assert.rejects(
+    f.inspect(),
+    /has 2 uncommitted files\. Checks run on a commit.*Commit it, or undo it, then review again/,
+  );
+  await assert.rejects(f.inspect("someone-else"), /Approve the commands/);
+  // Git's own status is clean, yet these bytes are not the commit's.
+  git(f.directory, "reset", "--quiet", "--hard");
+  unlinkSync(join(f.directory, "new.txt"));
+  git(f.directory, "update-index", "--assume-unchanged", "file.txt");
+  writeFileSync(join(f.directory, "file.txt"), "hidden edit\n");
+  await assert.rejects(f.inspect(), /could not confirm.*matches one commit/);
+  renameSync(join(f.root, "repo"), join(f.root, "moved"));
+  await assert.rejects(f.inspect(), /repository folder .* is missing/);
+});

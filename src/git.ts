@@ -184,3 +184,30 @@ export async function developerIdentity(
     email: values.get("author.email") || values.get("user.email"),
   };
 }
+
+export const STATUS_ARGS = [
+  "status",
+  "--porcelain=v1",
+  "-z",
+  "--untracked-files=all",
+];
+
+/** Counts `git status --porcelain=v1 -z` records by index and worktree column. */
+export function countChanges(status: string): {
+  files: number;
+  staged: number;
+  unstaged: number;
+} {
+  const count = { files: 0, staged: 0, unstaged: 0 };
+  const records = status.split("\0");
+  for (let index = 0; index < records.length; index++) {
+    const [staged, unstaged] = records[index]!;
+    if (staged === undefined) continue;
+    count.files++;
+    if (staged !== " " && staged !== "?") count.staged++;
+    if (unstaged !== " ") count.unstaged++;
+    // A rename or copy is followed by its earlier path.
+    if (/[RC]/.test(staged + unstaged)) index++;
+  }
+  return count;
+}

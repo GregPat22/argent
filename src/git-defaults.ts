@@ -1,6 +1,6 @@
 import { realpath } from "node:fs/promises";
 import { DomainError, UncertainExecutionError } from "./domain.js";
-import { developerIdentity, git } from "./git.js";
+import { countChanges, developerIdentity, git, STATUS_ARGS } from "./git.js";
 import { checkId } from "./local-checks.js";
 import { commitAuthor, commitEmail } from "./local-commit.js";
 import { worktreeIdentity } from "./local-worktree-identity.js";
@@ -38,24 +38,6 @@ export function repositoryFromRemote(url: string): string | null {
   return githubRepository(name) ? name : null;
 }
 
-/** Counts `git status --porcelain=v1 -z` records by index and worktree column. */
-export function countChanges(status: string): {
-  staged: number;
-  unstaged: number;
-} {
-  const count = { staged: 0, unstaged: 0 };
-  const records = status.split("\0");
-  for (let index = 0; index < records.length; index++) {
-    const [staged, unstaged] = records[index]!;
-    if (staged === undefined) continue;
-    if (staged !== " " && staged !== "?") count.staged++;
-    if (unstaged !== " ") count.unstaged++;
-    // A rename or copy is followed by its earlier path.
-    if (/[RC]/.test(staged + unstaged)) index++;
-  }
-  return count;
-}
-
 export async function readGitDefaults(
   store: Store,
   root: string,
@@ -81,17 +63,18 @@ export async function readGitDefaults(
   };
   const [identity, status, remote, latest] = await Promise.all([
     developerIdentity(cwd, signal),
-    read(["status", "--porcelain=v1", "-z", "--untracked-files=all"], 8 << 20),
+    read(STATUS_ARGS, 8 << 20),
     read(["config", "--get", "remote.origin.url"]),
     read(["log", "-1", "--format=%H%n%s", "HEAD"]),
   ]);
+  const count = status === null ? null : countChanges(status);
   const [head, subject] = latest?.split("\n") ?? [];
   const base = local.baseRef?.replace(/^refs\/heads\//, "");
   return {
     workspaceId: id,
     author: commitAuthor(identity.name) ? identity.name : null,
     email: commitEmail(identity.email) ? identity.email : null,
-    files: status === null ? null : countChanges(status),
+    files: count && { staged: count.staged, unstaged: count.unstaged },
     repository: repositoryFromRemote(remote?.trim() ?? ""),
     baseBranch: publicationBaseRef(base) ? base : null,
     title: head !== local.baseSha && publicationTitle(subject) ? subject : null,

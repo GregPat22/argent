@@ -11,11 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import {
-  countChanges,
-  readGitDefaults,
-  repositoryFromRemote,
-} from "../src/git-defaults.js";
+import { countChanges } from "../src/git.js";
+import { readGitDefaults, repositoryFromRemote } from "../src/git-defaults.js";
 import { createLocalWorkspace } from "../src/local-worktree.js";
 import { Store } from "../src/store.js";
 
@@ -43,12 +40,12 @@ test("a remote names a repository only on github.com, and never carries its pass
 });
 
 test("staged and unstaged files are counted apart, and a rename once", () => {
-  assert.deepEqual(countChanges(""), { staged: 0, unstaged: 0 });
+  assert.deepEqual(countChanges(""), { files: 0, staged: 0, unstaged: 0 });
   assert.deepEqual(
     countChanges(
       "M  staged\0 M edited\0MM both\0R  new name\0 M old name\0?? added\0",
     ),
-    { staged: 3, unstaged: 3 },
+    { files: 5, staged: 3, unstaged: 3 },
   );
 });
 

@@ -189,6 +189,9 @@ message in Commands.
   the other branch, a detached worktree, a Git lock, or the entry in the way
   (another repository, a socket or pipe, another disk), each with the step that
   clears it.
+- The candidate review says how many files are uncommitted, that checks run on
+  a commit, and what to do. Without approved commands it says to approve them.
+  Only a mismatch that Git's own status does not show gets the general refusal.
 - A repository that is gone for good still cannot be archived: Argent cannot
   confirm what it would remove. There is no action to forget the entry.
 

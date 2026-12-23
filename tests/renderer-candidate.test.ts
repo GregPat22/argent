@@ -422,7 +422,7 @@ test("binary and no-test reviews remain readable but cannot be consented to; fai
   assert.match(app.status(), /no test command/);
   assert.equal(app.element("candidate-consent").disabled, true);
   for (const error of [
-    "Request rejected (409): Workspace does not match an approved clean commit",
+    "Request rejected (409): This workspace has 2 uncommitted files.",
     "Request rejected (413): Candidate review exceeds inspection limits",
     "Request rejected (409): Consent requires an idle local workspace",
   ]) {
