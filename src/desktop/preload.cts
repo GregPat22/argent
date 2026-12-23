@@ -54,8 +54,8 @@ const bridge: DesktopBridge = {
     invoke("reviewStagedCommit", [id, details]),
   commitStagedChanges: (id, details, expected) =>
     invoke("commitStagedChanges", [id, details, expected]),
-  archiveWorkspace: (id, discardChanges) =>
-    invoke("archiveWorkspace", [id, discardChanges]),
+  reviewArchive: (id) => invoke("reviewArchive", [id]),
+  archiveWorkspace: (id, choice) => invoke("archiveWorkspace", [id, choice]),
   restoreWorkspace: (id) => invoke("restoreWorkspace", [id]),
   renameWorkspace: (id, name) => invoke("renameWorkspace", [id, name]),
   listRuns: (workspace, before) => invoke("listRuns", [workspace, before]),

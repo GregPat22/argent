@@ -15,6 +15,13 @@ import { renderPublication, wirePublication } from "./publication.js";
 import { renderCandidate, wireCandidate } from "./candidate.js";
 import { renderCommands, wireCommands } from "./commands.js";
 import { actions, api, hasBridge } from "./actions.js";
+import {
+  archiveTarget,
+  closeArchive,
+  openArchive,
+  wireArchive,
+} from "./archive.js";
+import type { ArchiveChoice } from "../src/desktop/contracts.js";
 import type { Workspace } from "../src/domain.js";
 import { renderComposer, sendMessage, wireComposer } from "./composer.js";
 import {
@@ -66,7 +73,6 @@ let stopped = false;
 let epoch = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let resolving = "";
-let archiving = "";
 let renaming = "";
 let notificationWorkspace = "";
 
@@ -158,11 +164,9 @@ function renderHeader(): void {
       !workspace.restoreNeedsAttention,
   );
   enable("workspace-restore", state.connected && !state.mutationBusy);
-  if (
-    dialog("archive-dialog").open &&
-    (archiving !== workspace?.id || !canArchive(workspace))
-  )
-    dialog("archive-dialog").close();
+  const archiving = archiveTarget();
+  if (archiving && (archiving !== workspace?.id || !canArchive(workspace)))
+    closeArchive();
   // A rename applies to the workspace it was opened for, while connected.
   if (
     dialog("rename-dialog").open &&
@@ -805,14 +809,7 @@ byId("workspace-archive").addEventListener("click", () => {
   const workspace = currentWorkspace();
   if (!workspace || !canArchive(workspace)) return;
   byId("workspace-menu").hidePopover?.();
-  archiving = workspace.id;
-  setText(
-    "archive-target",
-    `${workspaceTitle(workspace)} / ${workspace.local!.branch}`,
-  );
-  byId<HTMLInputElement>("archive-discard").checked = false;
-  setText("archive-confirm", "Archive workspace");
-  openDialog("archive-dialog", "archive-cancel");
+  openArchive(workspace, workspaceTitle(workspace));
 });
 byId("workspace-rename").addEventListener("click", () => {
   const workspace = currentWorkspace();
@@ -875,45 +872,22 @@ byId<HTMLFormElement>("rename-form").addEventListener("submit", (event) => {
     }
   })();
 });
-function closeArchive(): void {
-  dialog("archive-dialog").close();
-  byId("workspace-menu-button").focus();
-}
-byId("archive-cancel").addEventListener("click", closeArchive);
-dialog("archive-dialog").addEventListener("cancel", (event) => {
-  event.preventDefault();
-  closeArchive();
-});
-byId("archive-discard").addEventListener("change", () =>
-  setText(
-    "archive-confirm",
-    byId<HTMLInputElement>("archive-discard").checked
-      ? "Discard and archive"
-      : "Archive workspace",
-  ),
-);
-byId("archive-confirm").addEventListener("click", () => {
-  const workspace = currentWorkspace();
-  if (
-    !dialog("archive-dialog").open ||
-    !workspace ||
-    workspace.id !== archiving ||
-    !canArchive(workspace)
-  )
-    return;
-  const discard = byId<HTMLInputElement>("archive-discard").checked;
-  closeArchive();
+/** Archives with the person's choice; a changed folder is listed again. */
+function archiveWorkspace(id: string, choice: ArchiveChoice): void {
+  const workspace = state.workspaces.find((item) => item.id === id);
+  if (!workspace || !canArchive(workspace)) return;
   void mutate(async () => {
-    const updated = await moving(workspace.id, "Archiving…", () =>
-      api().archiveWorkspace(workspace.id, discard),
+    const updated = await moving(id, "Archiving…", () =>
+      api().archiveWorkspace(id, choice),
     );
     epoch++; // An older in-flight poll may still hold the pre-archive state.
     state.workspaces = merge(state.workspaces, [updated]);
     // Show where it went, even if this repository's group was folded.
     if (state.foldedArchives.delete(`local:${updated.local!.repositoryPath}`))
       persistFolds();
-  }, workspace.id);
-});
+  }, id);
+}
+wireArchive(archiveWorkspace);
 // Restore changes nothing the person could lose, so it asks no confirmation.
 function restoreWorkspace(id: string): void {
   byId("workspace-menu").hidePopover?.();

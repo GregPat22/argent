@@ -18,7 +18,10 @@ import { randomUUID } from "node:crypto";
 import { delimiter, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { test, type TestContext } from "node:test";
-import { archiveLocalWorkspace } from "../src/local-archive.js";
+import {
+  archiveLocalWorkspace,
+  KEEP_EVERYTHING,
+} from "../src/local-archive.js";
 import { git as trustedGit } from "../src/git.js";
 import { restoreLocalWorkspace } from "../src/local-restore.js";
 import { createLocalWorkspace } from "../src/local-worktree.js";
@@ -67,7 +70,12 @@ async function archived(f: ReturnType<typeof fixture>) {
   // A finished run is part of the history the entry keeps.
   const run = f.store.createRun(w.id, "Before archive", `before-${w.id}`);
   f.store.cancel(run.id);
-  const result = await archiveLocalWorkspace(f.store, f.worktrees, w.id, false);
+  const result = await archiveLocalWorkspace(
+    f.store,
+    f.worktrees,
+    w.id,
+    KEEP_EVERYTHING,
+  );
   assert.equal(result.local!.archivedTip, tip);
   assert.equal(existsSync(worktreePath), false);
   return { w, worktreePath, branch, tip, run };
@@ -129,7 +137,12 @@ test("restore brings back the worktree on its kept branch, and the entry can be 
   sh(worktreePath, "add", "notes.txt");
   sh(worktreePath, "commit", "-qm", "second round");
   const second = sh(worktreePath, "rev-parse", "HEAD");
-  const again = await archiveLocalWorkspace(f.store, f.worktrees, w.id, false);
+  const again = await archiveLocalWorkspace(
+    f.store,
+    f.worktrees,
+    w.id,
+    KEEP_EVERYTHING,
+  );
   assert.equal(again.archiveStatus, "archived");
   assert.equal(again.local!.archivedTip, second);
   // The state survives a restart, and the second restore uses the new tip.
@@ -488,7 +501,7 @@ test("restore runs no repository hook, filter or fsmonitor while it fills the fi
   sh(worktreePath, "add", ".");
   sh(worktreePath, "commit", "-qm", "filtered files");
   const tip = sh(worktreePath, "rev-parse", "HEAD");
-  await archiveLocalWorkspace(f.store, f.worktrees, w.id, false);
+  await archiveLocalWorkspace(f.store, f.worktrees, w.id, KEEP_EVERYTHING);
   const marker = join(f.root, "executed");
   const command = join(f.root, "hostile-command");
   writeFileSync(
@@ -597,7 +610,12 @@ test("a workspace created before names existed is restored on its original branc
   writeFileSync(join(local.worktreePath, "README.md"), "older work\n");
   sh(local.worktreePath, "commit", "-qam", "older work");
   const tip = sh(local.worktreePath, "rev-parse", "HEAD");
-  const archived = await archiveLocalWorkspace(f.store, f.worktrees, id, false);
+  const archived = await archiveLocalWorkspace(
+    f.store,
+    f.worktrees,
+    id,
+    KEEP_EVERYTHING,
+  );
   assert.equal(archived.local!.archivedTip, tip);
   const restored = await restoreLocalWorkspace(f.store, f.worktrees, id);
   assert.equal(restored.state, "running");
@@ -614,7 +632,7 @@ test("a workspace created before names existed is restored on its original branc
   );
   // The recorded identity is the restored worktree's: archive accepts it.
   assert.equal(
-    (await archiveLocalWorkspace(f.store, f.worktrees, id, false))
+    (await archiveLocalWorkspace(f.store, f.worktrees, id, KEEP_EVERYTHING))
       .archiveStatus,
     "archived",
   );
@@ -711,7 +729,7 @@ test("trusted Git runs no hook named in repository configuration", async (t) => 
   sh(worktreePath, "commit", "-qam", "change");
   hostile(true);
   try {
-    await archiveLocalWorkspace(f.store, f.worktrees, w.id, false);
+    await archiveLocalWorkspace(f.store, f.worktrees, w.id, KEEP_EVERYTHING);
     const restored = await restoreLocalWorkspace(f.store, f.worktrees, w.id);
     assert.equal(restored.state, "running");
   } finally {

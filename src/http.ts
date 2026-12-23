@@ -23,7 +23,11 @@ import { readDraftEvidence } from "./draft-evidence.js";
 import { inspectArtifact } from "./artifacts.js";
 import { createLocalWorkspace } from "./local-worktree.js";
 import { commitStagedChanges, reviewStagedCommit } from "./local-commit.js";
-import { archiveLocalWorkspace } from "./local-archive.js";
+import {
+  archiveChoice,
+  archiveLocalWorkspace,
+  reviewLocalArchive,
+} from "./local-archive.js";
 import { restoreLocalWorkspace } from "./local-restore.js";
 import { checkId } from "./local-checks.js";
 import { SUMMARY_LIMIT, summarizeWorkspace } from "./workspace-summary.js";
@@ -609,6 +613,40 @@ export function makeServer(
       } else if (
         parts[0] === "workspaces" &&
         parts.length === 3 &&
+        parts[2] === "archive-review" &&
+        method === "GET"
+      ) {
+        if (!options.worktreeRoot)
+          throw new DomainError(
+            409,
+            "Local execution is not enabled in this service",
+          );
+        if (url.searchParams.size)
+          throw new DomainError(
+            400,
+            "An archive review accepts no query parameters",
+          );
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        response.once("close", abort);
+        try {
+          if (response.destroyed) controller.abort();
+          send(
+            response,
+            200,
+            await reviewLocalArchive(
+              store,
+              options.worktreeRoot,
+              parts[1]!,
+              controller.signal,
+            ),
+          );
+        } finally {
+          response.off("close", abort);
+        }
+      } else if (
+        parts[0] === "workspaces" &&
+        parts.length === 3 &&
         parts[2] === "archive" &&
         method === "POST"
       ) {
@@ -617,13 +655,9 @@ export function makeServer(
             409,
             "Local execution is not enabled in this service",
           );
-        const body = await readBody(request);
-        if (
-          url.searchParams.size ||
-          Object.keys(body).length !== 1 ||
-          typeof body.discardChanges !== "boolean"
-        )
-          throw new DomainError(400, "Expected only a discardChanges boolean");
+        const choice = archiveChoice(await readBody(request));
+        if (url.searchParams.size)
+          throw new DomainError(400, "Archive accepts no query parameters");
         const controller = new AbortController();
         const abort = () => controller.abort();
         response.once("close", abort);
@@ -636,7 +670,7 @@ export function makeServer(
               store,
               options.worktreeRoot,
               parts[1]!,
-              body.discardChanges,
+              choice,
               controller.signal,
             ),
           );

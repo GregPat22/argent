@@ -2009,9 +2009,11 @@ Argent. The ref update compares the live branch with the reviewed parent.
 
 - The desktop names the workspace branch before requesting removal. The default
   requires the index and tracked files to match HEAD and preserves untracked
-  and ignored files by refusing removal. Discarding those files requires an
-  explicit choice for that workspace.
-- The local service accepts a workspace identifier and the discard choice.
+  and ignored files by refusing removal. Discarding files requires an explicit
+  choice for each kind of file, bound to the
+  [list the person saw](0021-local-workspace-lifecycle.md#review-before-archiving).
+- The local service accepts a workspace identifier, the kinds of files that may
+  be deleted and the identity of the review they were chosen from.
   It checks the original directory and linked Git registration recorded during
   creation. A missing creation record, changed registration, detached or different
   branch, locked worktree or nested repository prevents removal. Older workspaces

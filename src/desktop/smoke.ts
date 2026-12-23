@@ -2351,9 +2351,12 @@ export async function runDesktopSmoke(
     await js(`document.querySelector('#archive-dialog').open`),
     true,
   );
-  assert.equal(
-    await js(`document.querySelector('#archive-discard').checked`),
-    false,
+  await until(
+    () =>
+      js(
+        `document.querySelector('#archive-status').textContent.includes('No file will be lost') && !document.querySelector('#archive-confirm').disabled`,
+      ),
+    "archive review found nothing in the way",
   );
   assert.equal(
     await text("#archive-target"),

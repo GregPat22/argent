@@ -12,7 +12,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { archiveLocalWorkspace } from "../src/local-archive.js";
+import {
+  archiveLocalWorkspace,
+  KEEP_EVERYTHING,
+} from "../src/local-archive.js";
 import { makeServer } from "../src/http.js";
 import {
   createLocalWorkspace,
@@ -291,7 +294,7 @@ test("rename changes only the display name, refuses duplicates and survives a re
     f.store,
     f.worktrees,
     one.id,
-    false,
+    KEEP_EVERYTHING,
   );
   assert.equal(archived.name, "PRICING FIX");
   assert.throws(() => f.store.renameWorkspace(two.id, "Pricing Fix"), {
@@ -351,7 +354,12 @@ test("a workspace created before names existed keeps its branch and still works"
   assert.equal(named.name, "Old work");
   assert.equal(named.symbol, undefined);
   assert.deepEqual(named.local, local);
-  const archived = await archiveLocalWorkspace(f.store, f.worktrees, id, false);
+  const archived = await archiveLocalWorkspace(
+    f.store,
+    f.worktrees,
+    id,
+    KEEP_EVERYTHING,
+  );
   assert.equal(archived.archiveStatus, "archived");
   assert.equal(
     sh(f.repo, "rev-parse", "--verify", local.branch),

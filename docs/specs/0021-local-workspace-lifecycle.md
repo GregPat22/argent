@@ -129,6 +129,41 @@ Restore from a row that is not in view and the kept draft. The desktop
 workspace walkthrough checks that the row, the notice and Restore are visible
 without scrolling.
 
+### Review before archiving
+
+At `3244a84` a worktree with only an ignored `node_modules` folder could not be
+archived, although `git status` was empty. The refusal came after confirming,
+named no file and offered one choice: discard everything, including an ignored
+`.env.local`.
+
+- Opening the archive dialog reads the folder and changes nothing. The dialog
+  names the workspace, says what is removed and kept, and says that Restore
+  brings it back. Nothing can be confirmed before the reading arrives.
+- Files the commit does not hold are listed by what losing them costs, each
+  kind under its own unticked choice:
+  1. **Uncommitted changes**: edited, staged, deleted or new files, and empty
+     folders. Edits hidden from Git's status are reported too.
+  2. **Ignored items that Git has no copy of**, such as `.env.local` or
+     `build/`.
+  3. **Items that can be reinstalled**: ignored entries on a short fixed list,
+     such as `node_modules` and `__pycache__`. Anything else that is ignored
+     counts as the second kind, as does a folder holding both.
+- Every kind present must be ticked before Archive is enabled. Ticking one kind
+  never covers another. With nothing in the way there is nothing to tick.
+- A choice covers only the files it was made for. The service reads the folder
+  again and refuses, removing nothing, when a path, size or time of the first
+  two kinds changed, or a new kind appeared. Files changing inside a
+  reinstallable folder do not ask again.
+- With nothing ticked, the byte-level comparison with the commit still applies.
+  Git is told to force the removal only for ticked uncommitted changes.
+- The dialog shows the first 50 paths of each kind and the full count.
+- The [security rules of Archive](0013-local-mvp.md#local-archive-acceptance)
+  stay as they are.
+
+Service tests cover each kind, a choice that leaves one out, an edit after the
+list was shown and an edit hidden with `--assume-unchanged`. Renderer tests
+cover the separate choices and a folder that cannot be read.
+
 ### Archive navigation revision (replaced)
 
 Between 18 and 22 December 2026 the group was a section of Settings, as

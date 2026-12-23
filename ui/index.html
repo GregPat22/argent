@@ -1550,21 +1550,22 @@
         </div>
       </form>
     </dialog>
-    <dialog id="archive-dialog" aria-labelledby="archive-title">
+    <dialog
+      id="archive-dialog"
+      class="archive-dialog"
+      aria-labelledby="archive-title"
+      aria-describedby="archive-keeps"
+    >
       <div class="dialog-form">
         <h2 id="archive-title">Archive workspace?</h2>
-        <strong class="mono" id="archive-target"></strong>
-        <p>
-          Archiving removes this worktree folder and keeps its branch and
-          conversation. The workspace stays in the sidebar under Archived, where
-          Restore brings it back. Uncommitted changes and ignored files block
-          removal by default.
+        <p id="archive-target" class="mono"></p>
+        <p id="archive-keeps">
+          Archiving removes the worktree folder from this Mac. Its branch,
+          commits and conversation are kept, and Restore brings the workspace
+          back.
         </p>
-        <label class="discard-option"
-          ><input type="checkbox" id="archive-discard" />
-          Permanently discard all uncommitted changes, including untracked and
-          ignored files.
-        </label>
+        <p id="archive-status" class="archive-status" role="status"></p>
+        <div id="archive-contents" class="archive-contents"></div>
         <div class="dialog-actions">
           <button id="archive-cancel" type="button" class="button">
             Keep workspace

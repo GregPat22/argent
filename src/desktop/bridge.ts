@@ -14,6 +14,13 @@ import {
   type CommitReceipt,
   type StagedReview,
 } from "../local-commit.js";
+import {
+  ARCHIVE_CLASSES,
+  ARCHIVE_ITEMS_SHOWN,
+  archiveChoice,
+  type ArchiveList,
+  type ArchiveReview,
+} from "../local-archive.js";
 import { validateCheckView } from "./checks.js";
 import {
   DomainError,
@@ -660,17 +667,51 @@ export class DesktopClient {
         }
         return review;
       }
-      case "archiveWorkspace": {
-        if (args.length !== 2 || !uuid(args[0]) || typeof args[1] !== "boolean")
-          throw new DomainError(
-            400,
-            "Expected a workspace and a discard choice",
+      case "reviewArchive": {
+        if (args.length !== 1 || !uuid(args[0]))
+          throw new DomainError(400, "Expected a workspace");
+        const review = (await send(
+          connection,
+          `/workspaces/${id()}/archive-review`,
+          "GET",
+          undefined,
+          undefined,
+          REVIEW_LIMITS.timeoutMs + 10000,
+        )) as ArchiveReview | null;
+        const listed = (list: ArchiveList | undefined) =>
+          !!list &&
+          Number.isSafeInteger(list.total) &&
+          Array.isArray(list.items) &&
+          list.items.length === Math.min(list.total, ARCHIVE_ITEMS_SHOWN) &&
+          list.items.every(
+            (item) =>
+              !!item &&
+              typeof item.path === "string" &&
+              item.path.length > 0 &&
+              Number.isSafeInteger(item.files) &&
+              item.files >= 0,
           );
+        if (
+          !review ||
+          review.workspaceId !== args[0] ||
+          !isManagedBranch(args[0], review.branch) ||
+          typeof review.unlistedChanges !== "boolean" ||
+          typeof review.identity !== "string" ||
+          !/^[a-f0-9]{64}$/.test(review.identity) ||
+          !ARCHIVE_CLASSES.every((kind) => listed(review[kind]))
+        )
+          throw new DomainError(502, "Invalid archive review response");
+        return review;
+      }
+      case "archiveWorkspace": {
+        if (args.length !== 2 || !uuid(args[0]))
+          throw new DomainError(400, "Expected a workspace and its choice");
+        const choice = archiveChoice(args[1]);
         const workspace = (await send(
           connection,
           `/workspaces/${id()}/archive`,
           "POST",
-          { discardChanges: args[1] },
+          choice,
           undefined,
           REVIEW_LIMITS.timeoutMs + 10000,
         )) as Workspace | null;

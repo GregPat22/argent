@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { inspectArtifact } from "../src/artifacts.js";
 import { LocalWorkspace, ScriptedAgent } from "../src/adapters.js";
+import type { ArchiveReview } from "../src/desktop/contracts.js";
 import type { RunView, Workspace, WorktreeEvidence } from "../src/domain.js";
 import { Store } from "../src/store.js";
 import { Worker } from "../src/worker.js";
@@ -444,15 +445,22 @@ process.stdin.on("end", () => {
     assert.equal(first.provider, "local-worktree");
     for (const args of [
       [first.id],
-      [first.id, "false"],
-      [first.id, false, "/path"],
-      ["../workspace", true],
+      [first.id, false],
+      [first.id, { discard: [], reviewIdentity: null }, "/path"],
+      [first.id, { discard: ["changes"], reviewIdentity: null }],
+      [first.id, { discard: ["everything"], reviewIdentity: "0".repeat(64) }],
+      ["../workspace", { discard: [], reviewIdentity: null }],
     ]) {
       const reply = await client.call("archiveWorkspace", args);
       assert.equal(reply.ok, false);
       if (!reply.ok)
-        assert.match(reply.error, /Expected a workspace and a discard choice/);
+        assert.match(reply.error, /Expected (a workspace|the kinds of files)/);
     }
+    const archiveReview = value<ArchiveReview>(
+      await client.call("reviewArchive", [first.id]),
+    );
+    assert.equal(archiveReview.branch, first.local!.branch);
+    assert.equal(archiveReview.changes.total, 0);
     assert.match(first.local!.branch, /^argent\/[a-z]+$/);
     assert.equal(first.local!.branch, `argent/${first.local!.element}`);
     assert.equal(first.local!.repositoryPath, repository);

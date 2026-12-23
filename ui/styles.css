@@ -3249,13 +3249,61 @@ dialog[open]::backdrop {
   color: var(--attention);
   border-color: rgb(245 194 107 / 0.35);
 }
-.discard-option {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-}
 #archive-target {
   overflow-wrap: anywhere;
+  color: var(--sterling-dim);
+}
+.archive-dialog {
+  width: min(520px, calc(100vw - 48px));
+}
+.dialog-form > .archive-status {
+  margin-top: 4px;
+  color: var(--polished);
+}
+.dialog-form > .archive-status.is-fault {
+  color: var(--fault);
+}
+.archive-contents {
+  display: grid;
+  gap: 8px;
+  max-height: min(100vh - 340px, 420px);
+  overflow: auto;
+}
+.archive-choice {
+  padding: 10px 12px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+}
+.archive-choice-changes {
+  border-color: rgb(240 162 155 / 0.4);
+}
+.dialog-form .archive-choice label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+  margin: 0;
+  color: var(--polished);
+  font: 550 13px var(--display);
+}
+.archive-choice p,
+.archive-choice ul {
+  margin: 0 0 0 23px;
+  color: var(--sterling);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+.archive-choice ul {
+  max-height: 104px;
+  margin-top: 6px;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+.archive-choice code {
+  overflow-wrap: anywhere;
+  color: var(--polished);
+  font: 450 12px/1.6 var(--mono);
 }
 .dialog-form input:not([type="checkbox"]),
 .dialog-form textarea {

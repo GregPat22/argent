@@ -8,6 +8,21 @@ import {
   settle,
 } from "./renderer-loader.js";
 
+const list = (...paths: string[]) => ({
+  total: paths.length,
+  items: paths.map((path) => ({ path, files: 1 })),
+});
+const nothing = {
+  changes: list(),
+  ignored: list(),
+  rebuildable: list(),
+  unlistedChanges: false,
+  identity: "f".repeat(64),
+};
+/** Values made inside the renderer's VM, as this realm's objects. */
+const plain = (value: unknown) => JSON.parse(JSON.stringify(value));
+const KEEP = { discard: [], reviewIdentity: null };
+
 async function launch(pending = false) {
   const workspaces: Workspace[] = ["one", "two"].map((id) => ({
     id,
@@ -27,19 +42,24 @@ async function launch(pending = false) {
   const renames: [string, string][] = [];
   const rename = { refuse: "" };
   const archive: { result?: Promise<never> } = {};
+  const review: {
+    found?: Partial<typeof nothing>;
+    refuse?: string;
+    held?: Promise<void>;
+  } = {};
   const requests: unknown[] = [];
   let tick: (() => void) | undefined;
   let connected = true;
   // While set, a workspace list keeps what it read until this settles.
-  const list: { held?: Promise<void>; nextCursor: string | null } = {
+  const listing: { held?: Promise<void>; nextCursor: string | null } = {
     nextCursor: null,
   };
   const bridge = {
     status: async () => ({ connected }),
     listWorkspaces: async () => {
       const items = workspaces.map((w) => ({ ...w }));
-      if (list.held) await list.held;
-      return { items, nextCursor: list.nextCursor };
+      if (listing.held) await listing.held;
+      return { items, nextCursor: listing.nextCursor };
     },
     getWorkspace: async (id: string) => ({
       ...workspaces.find((w) => w.id === id)!,
@@ -78,8 +98,13 @@ async function launch(pending = false) {
       w.state = "running";
       return { ...w };
     },
-    archiveWorkspace: async (id: string, discard: boolean) => {
-      sent.push([id, discard]);
+    reviewArchive: async (id: string) => {
+      if (review.refuse) throw new Error(review.refuse);
+      if (review.held) await review.held;
+      return { workspaceId: id, ...nothing, ...review.found };
+    },
+    archiveWorkspace: async (id: string, choice: unknown) => {
+      sent.push([id, plain(choice)]);
       if (archive.result) return archive.result;
       const w = workspaces.find((w) => w.id === id)!;
       w.archiveStatus = "archived";
@@ -121,12 +146,19 @@ async function launch(pending = false) {
     element,
     sent,
     archive,
+    review,
+    /** Archives the workspace in view when nothing is in the way. */
+    async archiveClean() {
+      element("workspace-archive").click();
+      await settle();
+      element("archive-confirm").click();
+    },
     renames,
     rename,
     requests,
     workspaces,
     storage,
-    list,
+    list: listing,
     async poll(value = connected) {
       connected = value;
       assert.ok(tick);
@@ -136,22 +168,35 @@ async function launch(pending = false) {
   };
 }
 
-test("archive confirmation identifies its branch, resets discard, and sends once", async () => {
-  const { element, sent, requests } = await launch();
+test("archive names the workspace, waits for its review and sends once", async () => {
+  const { element, sent, requests, workspaces, poll, review } = await launch();
+  workspaces[0]!.name = "Invoice rounding";
+  await poll();
+  let answer!: () => void;
+  review.held = new Promise<void>((resolve) => (answer = resolve));
   const open = () => element("workspace-archive").click();
   open();
+  assert.equal(
+    element("archive-title").textContent,
+    "Archive Invoice rounding?",
+  );
   assert.match(element("archive-target").textContent, /repo \/ argent\/one/);
   assert.equal(element("archive-cancel").focused, true);
-  element("archive-discard").checked = true;
+  // Nothing can be confirmed before the folder has been read.
+  assert.equal(element("archive-confirm").disabled, true);
+  element("archive-confirm").fire("click");
   element("archive-cancel").click();
   assert.equal(element("archive-dialog").open, false);
+  answer();
+  await settle();
   assert.deepEqual(sent, []);
   open();
-  assert.equal(element("archive-discard").checked, false);
+  await settle();
+  assert.match(element("archive-status").textContent, /No file will be lost/);
   element("archive-confirm").click();
   element("archive-confirm").fire("click");
   await settle();
-  assert.deepEqual(sent, [["one", false]]);
+  assert.deepEqual(sent, [["one", KEEP]]);
   assert.equal(element("workspace-state").textContent, "Archived");
   for (const id of [
     "workspace-commands",
@@ -180,7 +225,8 @@ test("archive confirmation identifies its branch, resets discard, and sends once
 });
 
 test("an archived workspace stays under its repository, readable, with Restore on its row and in place of the composer", async () => {
-  const { element, workspaces, poll, sent, storage } = await launch();
+  const { element, workspaces, poll, sent, storage, archiveClean } =
+    await launch();
   const list = element("workspace-list");
   const row = (id: string) =>
     list.find((node) => node.dataset.workspaceId === id);
@@ -192,8 +238,7 @@ test("an archived workspace stays under its repository, readable, with Restore o
   assert.equal(group(), undefined);
   assert.equal(element("archived-notice").hidden, true);
   element("composer-input").value = "Also handle credit notes";
-  element("workspace-archive").click();
-  element("archive-confirm").click();
+  await archiveClean();
   assert.equal(element("workspace-state").textContent, "Archiving…");
   await settle();
   // The conversation offers the way back instead of a box asking for a task.
@@ -226,8 +271,7 @@ test("an archived workspace stays under its repository, readable, with Restore o
   );
   assert.match(row("one")!.text, /My saved work/);
   // Archiving another workspace opens the group: it shows where that one went.
-  element("workspace-archive").click();
-  element("archive-confirm").click();
+  await archiveClean();
   await settle();
   assert.equal(group()!.open, true);
   assert.equal(storage.has("argent.folded-archives"), false);
@@ -253,9 +297,8 @@ test("an archived workspace stays under its repository, readable, with Restore o
 });
 
 test("the archived count says when older workspaces are not loaded", async () => {
-  const { element, poll, list } = await launch();
-  element("workspace-archive").click();
-  element("archive-confirm").click();
+  const { element, poll, list, archiveClean } = await launch();
+  await archiveClean();
   await settle();
   const count = () =>
     element("workspace-list").find(
@@ -328,9 +371,10 @@ test("right-clicking a row opens that workspace's actions, which forward to the 
   assert.equal(menu.popoverOpen, false);
   assert.equal(element("archive-dialog").open, true);
   assert.match(element("archive-target").textContent, /argent\/two/);
+  await settle();
   element("archive-confirm").click();
   await settle();
-  assert.deepEqual(sent, [["two", false]]);
+  assert.deepEqual(sent, [["two", KEEP]]);
   // An archived workspace offers Restore instead of Archive or Copy path.
   await poll();
   row("two").fire("contextmenu", { clientX: 1, clientY: 1 });
@@ -344,7 +388,7 @@ test("right-clicking a row opens that workspace's actions, which forward to the 
   items()[1]!.click();
   await settle();
   assert.deepEqual(sent, [
-    ["two", false],
+    ["two", KEEP],
     ["restore", "two"],
   ]);
   assert.equal(element("workspace-state").textContent === "Archived", false);
@@ -366,26 +410,93 @@ test("right-clicking a row opens that workspace's actions, which forward to the 
   assert.equal(element("rename-dialog").open, false);
 });
 
+test("each kind of file needs its own tick, and only ticked kinds are sent", async () => {
+  const { element, sent, review } = await launch();
+  review.found = {
+    changes: list("src/total.ts"),
+    ignored: list(".env.local"),
+    rebuildable: list("node_modules/"),
+  };
+  element("workspace-archive").click();
+  await settle();
+  const contents = element("archive-contents");
+  const tick = (kind: string, checked = true) => {
+    const box = contents.find(
+      (node) => node.attributes.get("id") === `archive-${kind}`,
+    )!;
+    box.checked = checked;
+    box.fire("change");
+  };
+  // Uncommitted work comes first and each file is named under its own choice.
+  assert.match(
+    contents.text,
+    /Delete 1 uncommitted change .*src\/total\.ts.*Git has no copy.*\.env\.local.*can be reinstalled.*node_modules\//s,
+  );
+  assert.equal(element("archive-confirm").disabled, true);
+  tick("rebuildable");
+  assert.equal(element("archive-confirm").disabled, true);
+  element("archive-confirm").fire("click");
+  assert.deepEqual(sent, []);
+  tick("ignored");
+  assert.equal(element("archive-confirm").disabled, true);
+  assert.equal(
+    element("archive-status").textContent,
+    "Still to decide: uncommitted changes.",
+  );
+  tick("changes");
+  assert.equal(element("archive-confirm").disabled, false);
+  tick("ignored", false);
+  assert.equal(element("archive-confirm").disabled, true);
+  // Closing forgets the ticks.
+  element("archive-cancel").click();
+  review.found = { rebuildable: list("node_modules/") };
+  element("workspace-archive").click();
+  await settle();
+  assert.doesNotMatch(contents.text, /uncommitted|\.env/);
+  assert.equal(element("archive-confirm").disabled, true);
+  tick("rebuildable");
+  element("archive-confirm").click();
+  await settle();
+  assert.deepEqual(sent, [
+    ["one", { discard: ["rebuildable"], reviewIdentity: "f".repeat(64) }],
+  ]);
+});
+
+test("a folder that cannot be read says why and cannot be archived", async () => {
+  const { element, sent, review } = await launch();
+  review.refuse = "Request rejected (409): The repository folder is missing.";
+  element("workspace-archive").click();
+  await settle();
+  assert.equal(
+    element("archive-status").textContent,
+    "The repository folder is missing.",
+  );
+  assert.equal(element("archive-confirm").disabled, true);
+  // Edits hidden from Git's status still need a choice.
+  element("archive-cancel").click();
+  delete review.refuse;
+  review.found = { unlistedChanges: true };
+  element("workspace-archive").click();
+  await settle();
+  assert.match(element("archive-contents").text, /changes to committed files/);
+  assert.equal(element("archive-confirm").disabled, true);
+  assert.deepEqual(sent, []);
+});
+
 test("switching workspace or disconnecting cancels the original archive confirmation", async () => {
   const { element, poll, sent } = await launch();
   element("workspace-archive").click();
-  element("archive-discard").checked = true;
+  await settle();
   await openWorkspace(element, "two");
   element("archive-confirm").fire("click");
   assert.equal(element("archive-dialog").open, false);
   element("workspace-archive").click();
+  await settle();
   await poll(false);
   assert.equal(element("archive-dialog").open, false);
   await poll(true);
   element("archive-confirm").fire("click");
   assert.deepEqual(sent, []);
-  element("workspace-archive").click();
-  element("archive-discard").checked = true;
-  element("archive-discard").fire("change");
-  assert.equal(element("archive-confirm").textContent, "Discard and archive");
-  element("archive-confirm").click();
-  await settle();
-  assert.deepEqual(sent, [["two", true]]);
 });
 
 test("an uncertain message prevents archive and can be dismissed after external archive uncertainty", async () => {
@@ -528,11 +639,10 @@ test("a late workspace list cannot undo a confirmed rename", async () => {
 
 for (const timing of ["before", "after"]) {
   test(`an archive refusal arriving ${timing} switching belongs to the original workspace`, async () => {
-    const { element, archive, sent } = await launch();
+    const { element, archive, sent, archiveClean } = await launch();
     let refuse!: (error: Error) => void;
     archive.result = new Promise<never>((_, reject) => (refuse = reject));
-    element("workspace-archive").click();
-    element("archive-confirm").click();
+    await archiveClean();
     if (timing === "after") await openWorkspace(element, "two");
     refuse(new Error("This worktree contains uncommitted changes."));
     await settle();
@@ -548,6 +658,6 @@ for (const timing of ["before", "after"]) {
     await openWorkspace(element, "two");
     await openWorkspace(element, "one");
     assert.equal(element("error-banner").hidden, true);
-    assert.deepEqual(sent, [["one", false]]);
+    assert.deepEqual(sent, [["one", KEEP]]);
   });
 }
