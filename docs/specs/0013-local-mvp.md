@@ -1998,6 +1998,25 @@ kept.
   reads its receipt, including when overlapping inspections finish out of order.
   Checks and publication remain separate actions.
 
+The form starts from what Git already knows:
+
+- The author name and email come from the developer's own Git configuration,
+  including a value the repository overrides. They stay editable, and a value
+  that arrives late never replaces typed text. Without one, or with one the
+  form would refuse, the field stays empty.
+- Before any review the form says how many files are staged and how many have
+  changes that will be left out. Staging happens in the developer's terminal:
+  the form gives the commands and copies the worktree path.
+- An unfinished message is kept for its workspace, across closing the form and
+  the app, until that commit is created. After a commit the form says that
+  nothing was pushed and offers only Done.
+- The buttons stay visible while a long review scrolls.
+
+This reading is `GET /workspaces/:id/git-defaults`. It changes nothing. It is
+the one place where Argent asks Git for the developer's global configuration,
+and it asks only for the user and author name and email. Every other Argent
+Git command continues to ignore that configuration.
+
 Review uses a temporary, private copy of the index. It can write immutable tree
 objects in the repository. A crash can leave the temporary index and unreachable
 Git objects on disk. A commit interruption before the ref update can also leave

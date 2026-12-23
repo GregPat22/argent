@@ -23,6 +23,7 @@ import {
 import { readDraftEvidence } from "./draft-evidence.js";
 import { inspectArtifact } from "./artifacts.js";
 import { createLocalWorkspace } from "./local-worktree.js";
+import { readGitDefaults } from "./git-defaults.js";
 import { commitStagedChanges, reviewStagedCommit } from "./local-commit.js";
 import {
   archiveChoice,
@@ -623,7 +624,7 @@ export function makeServer(
       } else if (
         parts[0] === "workspaces" &&
         parts.length === 3 &&
-        parts[2] === "archive-review" &&
+        (parts[2] === "archive-review" || parts[2] === "git-defaults") &&
         method === "GET"
       ) {
         if (!options.worktreeRoot)
@@ -634,8 +635,10 @@ export function makeServer(
         if (url.searchParams.size)
           throw new DomainError(
             400,
-            "An archive review accepts no query parameters",
+            "This reading accepts no query parameters",
           );
+        const reading =
+          parts[2] === "git-defaults" ? readGitDefaults : reviewLocalArchive;
         const controller = new AbortController();
         const abort = () => controller.abort();
         response.once("close", abort);
@@ -644,7 +647,7 @@ export function makeServer(
           send(
             response,
             200,
-            await reviewLocalArchive(
+            await reading(
               store,
               options.worktreeRoot,
               parts[1]!,

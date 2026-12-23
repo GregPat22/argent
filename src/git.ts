@@ -147,3 +147,40 @@ export async function git(
     throw new DomainError(409, `Git ${command} failed`);
   }
 }
+
+/**
+ * The name and email the developer's own Git would record in this folder.
+ * Unlike every other command here it reads the developer's Git configuration,
+ * because that is where the identity is. It asks for these keys only, and
+ * `git config` runs no hook, filter, helper or transport.
+ */
+export async function developerIdentity(
+  cwd: string,
+  signal?: AbortSignal,
+): Promise<{ name: string | undefined; email: string | undefined }> {
+  const { PATH, LANG, GIT_TERMINAL_PROMPT } = environment();
+  const output = await captureProcess(
+    "git",
+    ["config", "--null", "--get-regexp", "^(user|author)\\.(name|email)$"],
+    { cwd, env: { PATH, LANG, GIT_TERMINAL_PROMPT, HOME: process.env.HOME } },
+    { signal, allowedExitCodes: [0, 1], timeoutMs: 5000 },
+  ).catch((error: unknown) => {
+    if (error instanceof UncertainExecutionError || signal?.aborted)
+      throw error;
+    return Buffer.alloc(0);
+  });
+  // Git lists every value it finds and uses the last one.
+  const values = new Map(
+    output
+      .toString("utf8")
+      .split("\0")
+      .map((entry): [string, string] => {
+        const [key = "", ...value] = entry.split("\n");
+        return [key, value.join("\n")];
+      }),
+  );
+  return {
+    name: values.get("author.name") || values.get("user.name"),
+    email: values.get("author.email") || values.get("user.email"),
+  };
+}

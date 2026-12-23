@@ -15,6 +15,7 @@ import type {
   StagedReview,
   CommitReceipt,
 } from "../local-commit.js";
+import type { GitDefaults } from "../git-defaults.js";
 import type { ArchiveChoice, ArchiveReview } from "../local-archive.js";
 export type {
   ArchiveChoice,
@@ -184,6 +185,8 @@ export interface DesktopBridge {
     fromWorkspaceId?: string,
     agent?: LocalAgent,
   ): Promise<Workspace | null>;
+  /** What Git knows that can fill in the commit and draft forms. */
+  gitDefaults(id: string): Promise<GitDefaults>;
   reviewStagedCommit(id: string, details: CommitDetails): Promise<StagedReview>;
   commitStagedChanges(
     id: string,

@@ -50,6 +50,7 @@ const bridge: DesktopBridge = {
   createWorkspace: (repository) => invoke("createWorkspace", [repository]),
   createLocalWorkspace: (from, agent) =>
     invoke("createLocalWorkspace", [from, agent]),
+  gitDefaults: (id) => invoke("gitDefaults", [id]),
   reviewStagedCommit: (id, details) =>
     invoke("reviewStagedCommit", [id, details]),
   commitStagedChanges: (id, details, expected) =>

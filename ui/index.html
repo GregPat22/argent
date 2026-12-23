@@ -1500,30 +1500,49 @@
           <span class="icon icon-x" aria-hidden="true"></span>
         </button>
       </header>
-      <p class="changes-notice">
-        Only staged changes enter the commit. To stage a file, run
-        <code>git add -- &lt;file&gt;</code> in this workspace. Unstaged edits
-        and untracked files stay in the worktree.
-      </p>
       <div class="dialog-form">
-        <label
-          >Author and committer name
-          <input id="commit-author" maxlength="150" required
-        /></label>
-        <label
-          >Author and committer email
-          <input id="commit-email" type="email" maxlength="254" required
-        /></label>
-        <label
-          >Commit message
-          <textarea id="commit-message" rows="3" required></textarea>
-        </label>
-        <p id="commit-status" role="status" aria-live="polite"></p>
-        <button id="commit-review" class="button">Review staged changes</button>
+        <div id="commit-staged" hidden>
+          <p id="commit-staged-text" role="status"></p>
+          <div id="commit-stage-help" hidden>
+            <p>
+              Staging tells Git which changes to include. In a terminal, go to
+              this workspace's folder and run
+              <code>git add -- &lt;file&gt;</code> for each file you want, or
+              <code>git add --all</code> for everything. Then review here.
+            </p>
+            <button id="commit-copy-path" type="button" class="button small">
+              Copy worktree path
+            </button>
+          </div>
+        </div>
+        <div id="commit-fields" class="dialog-form">
+          <label
+            >Commit message
+            <textarea id="commit-message" rows="3" required></textarea>
+          </label>
+          <div class="field-pair">
+            <label
+              >Author name <input id="commit-author" maxlength="150" required
+            /></label>
+            <label
+              >Author email
+              <input id="commit-email" type="email" maxlength="254" required
+            /></label>
+          </div>
+          <p id="commit-identity" class="field-note">
+            Git records this name and email in the commit. Anyone who can read
+            the repository can see them.
+          </p>
+        </div>
+        <div id="commit-status" role="status" aria-live="polite"></div>
         <div id="commit-files"></div>
+      </div>
+      <div class="dialog-actions dialog-foot">
+        <button id="commit-review" class="button">Review staged changes</button>
         <button id="commit-confirm" class="button primary" disabled>
           Create local commit
         </button>
+        <button id="commit-done" class="button primary" hidden>Done</button>
       </div>
     </dialog>
     <dialog id="rename-dialog" aria-labelledby="rename-title">

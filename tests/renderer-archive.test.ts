@@ -621,7 +621,10 @@ test("a poll that read the workspace during a commit cannot block Archive after 
   delete list.held;
   element("commit-confirm").click();
   await settle();
-  assert.match(element("commit-status").textContent, /^Created commit c+\.$/);
+  assert.match(
+    element("commit-status").textContent,
+    /^Created commit c+\. It is on this Mac only/,
+  );
   answer();
   await settle();
   await settle();

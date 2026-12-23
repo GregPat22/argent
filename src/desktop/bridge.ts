@@ -9,8 +9,11 @@ import {
   DRAFT_EVIDENCE_BYTES,
   type DraftEvidencePreview,
 } from "../draft-evidence.js";
+import type { GitDefaults } from "../git-defaults.js";
 import {
+  commitAuthor,
   commitDetails,
+  commitEmail,
   type CommitReceipt,
   type StagedReview,
 } from "../local-commit.js";
@@ -86,15 +89,21 @@ function publicationInput(value: unknown): PublicationInput {
   if (
     !input ||
     Object.keys(input).length !== 4 ||
-    !matches(input.reviewIdentity, CANDIDATE_IDENTITY) ||
-    !githubRepository(input.repository) ||
-    !publicationBaseRef(input.baseBranch) ||
-    !publicationTitle(input.title)
+    !matches(input.reviewIdentity, CANDIDATE_IDENTITY)
   )
+    throw new DomainError(400, "Expected a review identity and draft fields");
+  if (!githubRepository(input.repository))
     throw new DomainError(
       400,
-      "Expected a review identity, a GitHub owner/repository, a base branch and a single-line title",
+      "Enter the GitHub repository as owner/repository, not as a web address.",
     );
+  if (!publicationBaseRef(input.baseBranch))
+    throw new DomainError(
+      400,
+      "Enter the base branch by its name on GitHub, without spaces.",
+    );
+  if (!publicationTitle(input.title))
+    throw new DomainError(400, "Enter a draft title on a single line.");
   return {
     reviewIdentity: input.reviewIdentity,
     repository: input.repository,
@@ -584,6 +593,35 @@ export class DesktopClient {
           expected,
           runAction,
         );
+      }
+      case "gitDefaults": {
+        if (args.length !== 1 || !uuid(args[0]))
+          throw new DomainError(400, "Expected a workspace");
+        const value = (await send(
+          connection,
+          `/workspaces/${id()}/git-defaults`,
+          "GET",
+          undefined,
+          undefined,
+          15000,
+        )) as GitDefaults | null;
+        const optional = (field: unknown, valid: (v: unknown) => boolean) =>
+          field === null || valid(field);
+        const count = (field: unknown) =>
+          Number.isSafeInteger(field) && (field as number) >= 0;
+        if (
+          !value ||
+          value.workspaceId !== args[0] ||
+          !optional(value.author, commitAuthor) ||
+          !optional(value.email, commitEmail) ||
+          !optional(value.repository, githubRepository) ||
+          !optional(value.baseBranch, publicationBaseRef) ||
+          !optional(value.title, publicationTitle) ||
+          (value.files !== null &&
+            !(count(value.files?.staged) && count(value.files?.unstaged)))
+        )
+          throw new DomainError(502, "Invalid Git settings response");
+        return value;
       }
       case "reviewStagedCommit":
       case "commitStagedChanges": {

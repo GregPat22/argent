@@ -27,6 +27,7 @@ import {
 import { directoryIdentity } from "../src/local-worktree-identity.js";
 import { createLocalWorkspace } from "../src/local-worktree.js";
 import { Store } from "../src/store.js";
+import type { GitDefaults } from "../src/git-defaults.js";
 import {
   archiveLocalWorkspace,
   KEEP_EVERYTHING,
@@ -125,6 +126,11 @@ test("desktop reviews the copied index, commits its pinned tree and retains a du
     index = readFileSync(indexPath);
   writeFileSync(join(f.cwd, "text"), "future edit\n");
   writeFileSync(join(f.cwd, "local"), "keep me");
+  // The desktop accepts the service's answer about the same workspace.
+  const known = await call<GitDefaults>("gitDefaults", f.id);
+  assert.equal(known.author, "Repository Author");
+  assert.equal(known.email, "other-author@example.invalid");
+  assert.deepEqual(known.files, { staged: 2, unstaged: 2 });
   const review = await call<StagedReview>("reviewStagedCommit", f.id, author);
   assert.equal(review.parentSha, parent);
   assert.equal(review.branch, f.workspace.local!.branch);

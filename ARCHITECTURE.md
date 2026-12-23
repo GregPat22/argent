@@ -674,6 +674,12 @@ Ignored dependencies and build outputs remain excluded; the verification
 worker requires a fresh owned checkout and complete candidate review. No
 receipt, job, endpoint, desktop control or runnable plan is created.
 
+Argent's Git commands ignore the developer's global and system configuration.
+The exception is `developerIdentity` in `src/git.ts`: one `git config` read of
+the user and author name and email, to fill in the
+[commit form](docs/specs/0013-local-mvp.md#commit-staged-changes). It runs no
+hook, filter, helper or transport.
+
 Trusted Git transport denial uses an empty `GIT_ALLOW_PROTOCOL` allowlist, which
 [overrides protocol configuration](https://git-scm.com/docs/git#Documentation/git.txt-GITALLOWPROTOCOL).
 `GIT_NO_LAZY_FETCH=1` adds a guard where supported; older Git still denies

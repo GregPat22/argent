@@ -4103,10 +4103,52 @@ dialog[open]::backdrop {
   flex-shrink: 0;
 }
 
+#commit-dialog {
+  overflow: hidden;
+}
 #commit-dialog .dialog-form {
   overflow: auto;
   min-height: 0;
   padding: 0 4px 4px 0;
+}
+/* The buttons stay in view while a long review scrolls above them. */
+.dialog-foot {
+  flex-shrink: 0;
+  margin-top: 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+#commit-dialog #commit-fields {
+  padding: 0;
+  overflow: visible;
+}
+#commit-fields[hidden] {
+  display: none;
+}
+.field-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.field-note {
+  margin: 0;
+  color: var(--faint);
+  font-size: 11.5px;
+}
+#commit-staged:not([hidden]) {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--wash);
+}
+#commit-staged p {
+  margin: 0;
+}
+#commit-stage-help p {
+  margin-bottom: 10px;
+  color: var(--sterling);
 }
 #commit-status,
 #commit-files pre {
