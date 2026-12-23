@@ -186,7 +186,7 @@ test("check results show literal commands, explicit freshness and the dialog rea
   await settle();
   assert.match(
     app.element("checks-status").textContent,
-    /Checks passed.*stale/,
+    /Checks passed · stale: .*Refresh only reads the result again.*commit your changes/,
   );
   assert.doesNotMatch(app.element("checks-status").className, /verdict-passed/);
   assert.match(app.element("checks-status").className, /verdict-neutral/);

@@ -532,7 +532,8 @@ change the accepted security model, consent policy or milestone order.
 6. **Desktop result.** Checks opens the latest durable job/result, including
    queued, running, failed, cancelled and uncertain work. A result is shown as
    passed or failed and current only when a fresh hash-verified complete review
-   matches; changed, dirty, busy or unreadable state is stale. Freshness is
+   matches; changed, dirty, busy or unreadable state is stale. A stale result
+   says that Refresh only reads it again and how to get a new one. Freshness is
    point-in-time, recomputed on opening or Refresh, never a filesystem watcher.
    Close, workspace change and disconnect invalidate pending responses. Reconnect
    reads nothing until Refresh; only an explicit Run checks queues work.
