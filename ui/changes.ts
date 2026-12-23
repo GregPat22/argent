@@ -8,6 +8,8 @@ import {
   displayText,
   isLocal,
   isWorking,
+  MESSAGE_CHARACTERS,
+  overLimit,
   readableError,
 } from "./model.js";
 export { displayText } from "./model.js";
@@ -218,11 +220,9 @@ function addComment(event: Event) {
   const text = [draft.value, commentTarget.reference + "\n" + note]
     .filter(Boolean)
     .join("\n\n");
-  if (text.length > 4000) {
-    setText(
-      "comment-error",
-      "The combined message exceeds 4,000 characters. Shorten the comment or the existing draft.",
-    );
+  const long = overLimit(text, MESSAGE_CHARACTERS.local);
+  if (long) {
+    setText("comment-error", `With your draft, this message is ${long}`);
     return;
   }
   draft.value = text;

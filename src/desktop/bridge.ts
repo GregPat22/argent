@@ -26,6 +26,7 @@ import {
   DomainError,
   requireInteger,
   requireString,
+  TASK_CHARACTERS,
   type Workspace,
   localAgent,
   type LocalAgent,
@@ -235,7 +236,8 @@ export class DesktopClient {
       typeof method !== "string" ||
       !Array.isArray(args) ||
       args.length > (method === "createRun" ? 6 : 5) ||
-      JSON.stringify(args).length > 20000
+      JSON.stringify(args).length >
+        (method === "createRun" ? 6 * TASK_CHARACTERS.local + 4096 : 20000)
     ) {
       throw new DomainError(400, "Invalid desktop request");
     }
@@ -779,7 +781,7 @@ export class DesktopClient {
           "POST",
           {
             workspaceId: str(0, "workspaceId", 128),
-            task: str(1, "task"),
+            task: str(1, "task", TASK_CHARACTERS.local),
             maxRuntimeMs: requireInteger(args[2], "maxRuntimeMs", 100, 7200000),
             options: args[5],
             permissionMode: args[4] === undefined ? "edits" : args[4],

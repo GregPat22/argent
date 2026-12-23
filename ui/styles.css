@@ -1693,6 +1693,9 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   gap: 6px;
 }
 .message-text {
+  /* A pasted document must not push its own reply out of reach. */
+  max-height: min(60vh, 480px);
+  overflow: auto;
   padding: 10px 14px;
   border: 1px solid var(--line);
   border-radius: 14px 14px 4px 14px;
@@ -3125,6 +3128,9 @@ details[open]::details-content {
   padding: 7px 4px 0;
   color: var(--faint);
   font-size: 11.5px;
+}
+.composer-status.is-fault {
+  color: var(--fault);
 }
 .composer-foot .keys {
   display: inline-flex;

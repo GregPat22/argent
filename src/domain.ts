@@ -216,6 +216,14 @@ export class UncertainExecutionError extends DomainError {
   }
 }
 
+/**
+ * The longest message a run accepts, in UTF-16 units like the composer counts.
+ * A local message goes to the agent's stdin, so nothing but the size of the
+ * history that the window reads every second bounds it. Simulated history
+ * exports keep their own fixed bound (`continuity.ts`).
+ */
+export const TASK_CHARACTERS = Object.freeze({ local: 20000, simulated: 4000 });
+
 export function requireString(
   value: unknown,
   name: string,

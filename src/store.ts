@@ -32,6 +32,7 @@ import {
 import {
   DomainError,
   requireInteger,
+  TASK_CHARACTERS,
   requireString,
   type Evidence,
   type LocalWorktree,
@@ -1012,11 +1013,15 @@ export class Store {
     mode?: unknown,
     options?: unknown,
   ) {
-    const text = requireString(task, "task");
     const requestKey = requireString(key, "Idempotency-Key", 128);
     const permission = permissionMode(mode);
     const workspace = this.getWorkspace(workspaceId);
     const real = workspace.provider === "local-worktree";
+    const text = requireString(
+      task,
+      "task",
+      TASK_CHARACTERS[real ? "local" : "simulated"],
+    );
     const choice = runOptions(options);
     if (!real && (choice.model || choice.effort))
       throw new DomainError(400, "Simulated runs have no model or effort");

@@ -552,6 +552,28 @@ process.stdin.on("end", () => {
     ]);
     assert.equal(conflict.ok, false);
     if (!conflict.ok) assert.match(conflict.error, /different payload/);
+    // The longest message, in characters that JSON writes with six bytes.
+    writeFileSync(cliState, "ready");
+    const long = "\u0001".repeat(20000);
+    const longRun = value<RunView>(
+      await client.call("createRun", [
+        parallel.id,
+        long,
+        60000,
+        "long",
+        "edits",
+      ]),
+    );
+    assert.equal(longRun.task, long);
+    const longer = await client.call("createRun", [
+      parallel.id,
+      long + "x",
+      60000,
+      "longer",
+      "edits",
+    ]);
+    assert.match(longer.ok ? "" : longer.error, /at most 20000 characters/);
+    await client.call("cancelRun", [longRun.id]);
     const simulatedRun = value<RunView>(
       await client.call("createRun", [
         simulated.id,

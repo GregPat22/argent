@@ -409,7 +409,6 @@
               <textarea
                 id="welcome-input"
                 rows="2"
-                maxlength="4000"
                 placeholder="Describe a task or ask a question…"
                 aria-describedby="welcome-hint"
               ></textarea>
@@ -464,6 +463,7 @@
                 </button>
               </div>
             </form>
+            <p id="welcome-limit" class="form-error" role="status" hidden></p>
             <div id="welcome-hint">
               <p class="welcome-hint" id="welcome-codex-note" hidden>
                 In Edits only, Codex can apply patches but cannot read files.
@@ -570,7 +570,6 @@
                   <label class="sr-only" for="composer-input">Message</label>
                   <textarea
                     id="composer-input"
-                    maxlength="4000"
                     rows="1"
                     placeholder="What should Claude Code do here?"
                   ></textarea>
@@ -1459,7 +1458,6 @@
           id="resolution-input"
           aria-describedby="resolve-form-error"
           required
-          maxlength="1000"
           rows="3"
           placeholder="For example: checked the worktree, no partial changes worth keeping."
         ></textarea>
@@ -1512,12 +1510,7 @@
         /></label>
         <label
           >Commit message
-          <textarea
-            id="commit-message"
-            maxlength="2000"
-            rows="3"
-            required
-          ></textarea>
+          <textarea id="commit-message" rows="3" required></textarea>
         </label>
         <p id="commit-status" role="status" aria-live="polite"></p>
         <button id="commit-review" class="button">Review staged changes</button>
@@ -1640,12 +1633,7 @@
         <h2 id="comment-title">Comment on this line</h2>
         <p id="comment-location" class="mono"></p>
         <label for="comment-text">Instruction to add to your draft</label>
-        <textarea
-          id="comment-text"
-          rows="3"
-          maxlength="4000"
-          required
-        ></textarea>
+        <textarea id="comment-text" rows="3" required></textarea>
         <p id="comment-error" class="form-error" role="status"></p>
         <div class="dialog-actions">
           <button type="button" class="button" id="comment-cancel">

@@ -41,6 +41,8 @@ import {
   isLocal,
   isWorking,
   message,
+  MESSAGE_CHARACTERS,
+  overLimit,
   readableError,
   rowLabel,
   terminalStates,
@@ -197,9 +199,12 @@ function renderWelcomeActions(): void {
   const ready = state.connected && !state.mutationBusy;
   enable("welcome-create", ready);
   enable("welcome-demo", ready);
+  const long = overLimit(welcomeInput().value ?? "", MESSAGE_CHARACTERS.local);
+  setText("welcome-limit", long);
+  show("welcome-limit", !!long);
   enable(
     "welcome-send",
-    ready && !state.pending && !!welcomeInput().value?.trim(),
+    ready && !state.pending && !!welcomeInput().value?.trim() && !long,
   );
   assign(welcomeInput(), "readOnly", state.mutationBusy);
 }
@@ -563,7 +568,13 @@ async function chooseRepository(sendDraft: boolean): Promise<void> {
   if (!state.connected || state.mutationBusy) return;
   const fromWelcome = !currentWorkspace();
   const draft = fromWelcome ? (welcomeInput().value ?? "") : "";
-  if (sendDraft && (!draft.trim() || state.pending)) return;
+  if (
+    sendDraft &&
+    (!draft.trim() ||
+      state.pending ||
+      overLimit(draft, MESSAGE_CHARACTERS.local))
+  )
+    return;
 
   let createdId: string | undefined;
   await mutate(async () => {

@@ -229,6 +229,48 @@ test("first message keeps the draft on picker cancellation and sends once after 
   ]);
 });
 
+test("a message over the limit is kept whole, says by how much and is never sent", async () => {
+  const ui = await launch();
+  const field = ui.element("composer-input");
+  const long = "x".repeat(20003);
+  field.value = long;
+  field.fire("input");
+  assert.equal(ui.element("composer-submit").disabled, true);
+  assert.match(
+    ui.element("composer-status").textContent,
+    /^3 characters over the limit of 20,000\. Nothing was cut\./,
+  );
+  field.fire("keydown", { key: "Enter" });
+  await settle();
+  assert.equal(ui.created.length, 0);
+  assert.equal(field.value, long);
+  field.value = long.slice(3);
+  field.fire("input");
+  assert.equal(ui.element("composer-status").textContent, "");
+  ui.element("composer-form").fire("submit");
+  await settle();
+  assert.equal(ui.created[0]![1].length, 20000);
+
+  const first = await launch({ firstLaunch: true });
+  const welcome = first.element("welcome-input");
+  welcome.value = long;
+  welcome.fire("input");
+  assert.equal(first.element("welcome-send").disabled, true);
+  assert.equal(first.element("welcome-limit").hidden, false);
+  welcome.fire("keydown", { key: "Enter" });
+  await settle();
+  assert.equal(first.folderPicks, 0);
+
+  // A scripted demo keeps its smaller limit.
+  const demo = await launch({ local: false });
+  demo.element("composer-input").value = "x".repeat(4001);
+  demo.element("composer-input").fire("input");
+  assert.match(
+    demo.element("composer-status").textContent,
+    /over the limit of 4,000/,
+  );
+});
+
 test("adding a repository explicitly carries the first draft and waits for Send", async () => {
   const ui = await launch({ firstLaunch: true });
   ui.element("welcome-input").value = "Draft for the workspace";

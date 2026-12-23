@@ -11,6 +11,7 @@ import {
 import {
   DomainError,
   requireString,
+  TASK_CHARACTERS,
   type Run,
   type RunView,
 } from "./domain.js";
@@ -47,15 +48,24 @@ function publicRun(run: Run): Omit<Run, "leaseToken"> {
   return result;
 }
 
+const BODY_BYTES = 16384;
+/** A message at its limit, when every character needs six bytes in JSON. */
+const RUN_BODY_BYTES = 6 * TASK_CHARACTERS.local + BODY_BYTES;
+
 async function readBody(
   request: IncomingMessage,
+  limit = BODY_BYTES,
 ): Promise<Record<string, unknown>> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const part of request) {
     const chunk = Buffer.from(part as Uint8Array);
     size += chunk.length;
-    if (size > 16384) throw new DomainError(413, "Request body exceeds 16 KiB");
+    if (size > limit)
+      throw new DomainError(
+        413,
+        `Request body exceeds ${Math.floor(limit / 1024)} KiB`,
+      );
     chunks.push(chunk);
   }
   let body: unknown;
@@ -890,7 +900,7 @@ export function makeServer(
         parts.length === 1 &&
         method === "POST"
       ) {
-        const body = await readBody(request);
+        const body = await readBody(request, RUN_BODY_BYTES);
         if (typeof body.workspaceId !== "string")
           throw new DomainError(400, "workspaceId is required");
         const workspaceId = body.workspaceId;

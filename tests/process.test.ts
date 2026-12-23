@@ -169,16 +169,22 @@ test("HTTP boundary enforces authentication, validation, cancellation and finite
       .status,
     400,
   );
-  assert.equal(
-    (
-      await fetch(api.url + "/runs", {
-        method: "POST",
-        headers,
-        body: "x".repeat(17000),
-      })
-    ).status,
-    413,
-  );
+  // A new message may be long; every other request stays small.
+  for (const [route, bytes] of [
+    ["/workspaces", 17000],
+    ["/runs", 140000],
+  ] as const)
+    assert.equal(
+      (
+        await fetch(api.url + route, {
+          method: "POST",
+          headers,
+          body: "x".repeat(bytes),
+        })
+      ).status,
+      413,
+      route,
+    );
   assert.equal(
     (await request(api.url, `/runs/${runId}/events?after=nope`)).status,
     400,

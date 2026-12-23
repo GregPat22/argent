@@ -25,6 +25,7 @@ import {
   limitLabel,
   permissionAfterSend,
   rejected,
+  type ComposerGate,
 } from "./model.js";
 import { currentWorkspace, persist, state } from "./state.js";
 
@@ -178,12 +179,7 @@ export function renderComposer(): void {
   );
   const active = state.runs.find((run) => isWorking(run.status));
   renderPermissionRequest(local && state.connected ? active : undefined);
-  setText(
-    "composer-status",
-    active?.permissionRequest && state.connected
-      ? "Waiting for your decision. The time limit still applies."
-      : status.hint,
-  );
+  renderHint(status);
   show(
     "composer-start",
     !!workspace &&
@@ -228,6 +224,19 @@ export function renderComposer(): void {
   show("pending-dismiss", closed);
   enable("pending-dismiss", !!pendingHere && closed && !state.sending);
   setClass(byId("composer-form"), "is-full", local && mode === "full");
+}
+
+function renderHint(status: ComposerGate): void {
+  const asking =
+    state.connected &&
+    state.runs.some((run) => isWorking(run.status) && run.permissionRequest);
+  setText(
+    "composer-status",
+    asking && !status.tooLong
+      ? "Waiting for your decision. The time limit still applies."
+      : status.hint,
+  );
+  setClass(byId("composer-status"), "is-fault", status.tooLong);
 }
 
 /**
@@ -406,7 +415,9 @@ export function wireComposer(): void {
     void sendMessage();
   });
   input().addEventListener("input", () => {
-    enable("composer-submit", gate().canSend);
+    const status = gate();
+    enable("composer-submit", status.canSend);
+    renderHint(status);
   });
   input().addEventListener("keydown", (event) => {
     const key = event as KeyboardEvent;

@@ -1064,6 +1064,10 @@ test("run limits and permission modes depend on the workspace kind", async (t) =
       ),
     /no permission modes/,
   );
+  assert.throws(
+    () => f.store.createRun(simulated.id, "x".repeat(4001), "long"),
+    /at most 4000 characters/,
+  );
   assert.equal(f.store.createRun(simulated.id, "Task", "b").simulation, true);
   const local = await createLocalWorkspace(f.store, f.worktrees, f.repo);
   assert.throws(

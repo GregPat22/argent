@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { TASK_CHARACTERS } from "../src/domain.js";
 import type { RunEvent, RunView, Workspace } from "../src/domain.js";
 import {
   composerGate,
+  MESSAGE_CHARACTERS,
+  overLimit,
   diffLines,
   diffStats,
   groupWorkspaces,
@@ -130,6 +133,15 @@ test("events become the agent's words, its steps and an end reason", () => {
   assert.equal(turn.lastAt, 5000);
 });
 
+test("the window counts messages as the service does", () => {
+  assert.deepEqual({ ...MESSAGE_CHARACTERS }, { ...TASK_CHARACTERS });
+  assert.equal(overLimit("x".repeat(20000) + "\n  ", 20000), "");
+  assert.match(
+    overLimit("x".repeat(21204), 20000),
+    /^1,204 characters over the limit of 20,000\. Nothing was cut\./,
+  );
+});
+
 test("the composer explains why it cannot send", () => {
   const base = {
     connected: true,
@@ -145,6 +157,7 @@ test("the composer explains why it cannot send", () => {
     canType: true,
     canSend: true,
     hint: "",
+    tooLong: false,
     working: false,
   });
   assert.equal(

@@ -2,6 +2,7 @@
 // it returned, plus per-window preferences and the one uncertain submission.
 import type { ModelCatalog } from "../src/desktop/model-catalog.js";
 import type { Head } from "./cards.js";
+import { MESSAGE_CHARACTERS } from "./model.js";
 import type {
   ArtifactView,
   WorkspaceSummary,
@@ -145,7 +146,7 @@ export function restore(): void {
       if (
         typeof row.workspaceId === "string" &&
         typeof row.task === "string" &&
-        row.task.length <= 4000 &&
+        row.task.length <= MESSAGE_CHARACTERS.local &&
         typeof row.maxRuntimeMs === "number" &&
         typeof row.key === "string"
       ) {
