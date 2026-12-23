@@ -1119,10 +1119,7 @@ test("Needs you appears last, only for another workspace that needs the person",
   assert.equal(body.hidden, false);
   const row = body.find((node) => node.className === "needs-row");
   assert.ok(row);
-  assert.equal(
-    row.getAttribute("aria-label"),
-    "argent/two: Claude Code failed",
-  );
+  assert.equal(row.getAttribute("aria-label"), "argent/two: Last task failed");
   row.click();
   await settle();
   await settle();

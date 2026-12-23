@@ -138,7 +138,7 @@ test("Needs you: the first matching reason, in the spec's order", () => {
     [
       workspace(),
       summary({ agent: agent("failed"), check: check("completed", "failed") }),
-      "Claude Code failed",
+      "Last task failed",
       2,
     ],
     // The check failed after the newest turn ended (200 < 300).
@@ -321,7 +321,7 @@ test("native notifications follow new attention reasons and stay quiet at launch
   assert.deepEqual(seen, []);
   observe(summary({ agent: agent("failed") }));
   observe(summary({ agent: agent("failed") }));
-  assert.deepEqual(seen, ["one Claude Code failed"]);
+  assert.deepEqual(seen, ["one Last task failed"]);
   observe(summary({ agent: agent("needs_attention") }));
   assert.equal(seen.at(-1), "one Outcome unknown · needs inspection");
 });

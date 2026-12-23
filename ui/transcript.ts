@@ -23,6 +23,7 @@ import {
   statusLabels,
   turnFrom,
   type Step,
+  type Turn,
 } from "./model.js";
 import { recordCard } from "./record.js";
 import {
@@ -171,14 +172,7 @@ function statusText(run: RunView): string {
       lastAt > run.createdAt ? ` in ${duration(lastAt - run.createdAt)}` : "";
     return `${statusLabels[run.status]}${run.status === "completed" ? took : ""}`;
   }
-  return lineText(
-    runLine(
-      run,
-      events,
-      run.status === "failed" ? turnFrom(events).reason : "",
-      Date.now(),
-    ).parts,
-  );
+  return lineText(runLine(run, events, Date.now()).parts);
 }
 
 /** Text with each commit short, in the mono face, its full value titled. */
@@ -208,7 +202,10 @@ function progressElement(line: Line): HTMLElement {
   );
 }
 
-function end(run: RunView, reason: string): HTMLElement | null {
+function end(
+  run: RunView,
+  { reason, reported }: Pick<Turn, "reason" | "reported">,
+): HTMLElement | null {
   const record = turnRecord(run.id);
   if (run.status === "completed") {
     if (record.artifact) {
@@ -233,12 +230,23 @@ function end(run: RunView, reason: string): HTMLElement | null {
   }
   if (run.status === "failed")
     return h(
-      "p",
+      "div",
       { class: "end end-fault" },
       icon("circle-x"),
-      h("span", {
-        text: `Failed. ${reason || "No record was made."}`,
-      }),
+      h(
+        "div",
+        {},
+        h("p", { text: `Failed. ${reason || "No record was made."}` }),
+        ...(reported
+          ? [
+              h("p", {
+                class: "end-reported-label",
+                text: `${agentName(run.agent)} reported:`,
+              }),
+              h("p", { class: "end-reported", text: reported }),
+            ]
+          : []),
+      ),
     );
   if (run.status === "cancelled")
     return h(
@@ -612,7 +620,7 @@ function turnElement(run: RunView): Rendered {
         ),
       );
     }
-    const ending = end(run, summary.reason);
+    const ending = end(run, summary);
     if (ending) reply.append(ending);
   }
   const element = h(

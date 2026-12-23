@@ -135,7 +135,7 @@ test("durations read as seconds, then minutes with two-digit seconds", () => {
 test("each agent run state has its line, timed from run.started", () => {
   const started = event("run.started", 2_000);
   const line = (status: RunView["status"], events: RunEvent[], now = 0) =>
-    runLine(run(status), events, "the CLI exited 1", now);
+    runLine(run(status), events, now);
 
   assert.equal(lineText(line("queued", []).parts), "Queued");
   assert.equal(line("queued", []).tone, "running");
@@ -148,7 +148,7 @@ test("each agent run state has its line, timed from run.started", () => {
   const ended = (type: string, at: number) => [started, event(type, at)];
   assert.equal(
     lineText(line("failed", ended("run.failed", 43_000)).parts),
-    "Failed after 41s · the CLI exited 1",
+    "Failed after 41s",
   );
   assert.equal(line("failed", ended("run.failed", 43_000)).tone, "fault");
   assert.equal(
@@ -170,10 +170,7 @@ test("each agent run state has its line, timed from run.started", () => {
     lineText(line("completed", [started, log("tool", "read")]).parts),
     "Completed",
   );
-  assert.equal(
-    lineText(line("failed", [started]).parts),
-    "Failed · the CLI exited 1",
-  );
+  assert.equal(lineText(line("failed", [started]).parts), "Failed");
   assert.equal(lineText(line("cancelled", []).parts), "Cancelled");
   assert.equal(
     lineText(line("needs_attention", []).parts),
@@ -182,9 +179,7 @@ test("each agent run state has its line, timed from run.started", () => {
 
   // Without a start event the run's creation time counts.
   assert.equal(
-    lineText(
-      runLine(run("failed"), [event("run.failed", 42_000)], "", 0).parts,
-    ),
+    lineText(runLine(run("failed"), [event("run.failed", 42_000)], 0).parts),
     "Failed after 41s",
   );
 });
@@ -203,7 +198,7 @@ test("a completed run counts the tool requests its CLI reported", () => {
     log("assistant"),
     event("run.completed", 136_000),
   ];
-  const line = runLine(run("completed"), events, "", 0);
+  const line = runLine(run("completed"), events, 0);
   assert.equal(
     lineText(line.parts),
     "Worked 2m 14s · 9 tool calls · 2 tool errors · 6 commands",
@@ -218,7 +213,6 @@ test("a completed run counts the tool requests its CLI reported", () => {
           log("tool", "read"),
           event("run.completed", 5_000),
         ],
-        "",
         0,
       ).parts,
     ),
@@ -254,7 +248,7 @@ test("at the log limit, every count reads as a minimum", () => {
     event("run.completed", 60_000),
   ];
   assert.equal(
-    lineText(runLine(run("completed"), events, "", 0).parts),
+    lineText(runLine(run("completed"), events, 0).parts),
     "Worked 1m 00s · at least 1999 tool calls · at least 1 tool error · at least 1999 commands",
   );
 });
@@ -360,7 +354,7 @@ test("no progress line contains the agent's words", () => {
     ...(["completed", "failed", "cancelled", "needs_attention"] as const).map(
       (status) =>
         lineText(
-          runLine(run(status, { task: AGENT_TEXT[1] }), events, "", 0).parts,
+          runLine(run(status, { task: AGENT_TEXT[1] }), events, 0).parts,
         ),
     ),
     lineText(recordLine(A, 2).parts),

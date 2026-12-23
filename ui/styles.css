@@ -2253,6 +2253,19 @@ details[open]::details-content {
 .end-fault .icon {
   color: var(--fault);
 }
+.end-fault p {
+  margin: 0;
+}
+.end-fault .end-reported-label {
+  margin-top: 6px;
+  color: var(--faint);
+}
+.end-reported {
+  color: var(--sterling);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .end-attention {
   padding: 14px;
   border: 1px solid rgb(245 194 107 / 0.3);

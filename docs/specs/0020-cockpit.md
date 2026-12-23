@@ -437,7 +437,7 @@ exists today. Every count and time comes from Argent's records.
 | Agent run running                      | "Working 1m 12s", with the working light; expands into the live step list                                                                                                               |
 | Agent run cancelling                   | "Stopping"                                                                                                                                                                              |
 | Agent run completed                    | "Worked 2m 14s · 9 tool calls"; " · 2 tool errors" when any; expands into the step list                                                                                                 |
-| Agent run failed                       | "Failed after 41s · _recorded reason_", fault tone                                                                                                                                      |
+| Agent run failed                       | "Failed after 41s", fault tone; the turn's end says why                                                                                                                                 |
 | Agent run cancelled                    | "Cancelled after 1m 02s"                                                                                                                                                                |
 | Agent run `needs_attention`            | "Outcome unknown after 3m 10s · needs inspection", fault tone                                                                                                                           |
 | Worktree record after a completed turn | "Argent recorded `abc1234` · 5 files · not tested", silver; expands into the existing hallmark record                                                                                   |
@@ -548,7 +548,8 @@ A workspace is in exactly one state, chosen in this order:
    2. a commit, publication or archive needs attention: "Commit outcome
       unknown", "Draft publication needs inspection", "Archive needs
       inspection";
-   3. the latest agent run failed ("Claude Code failed") or, in development,
+   3. the latest agent run failed ("Last task failed": Argent can refuse a
+      task before the agent starts, so the reason is in the conversation) or, in development,
       the local Claude Code adapter has a pending command request ("Claude Code
       needs permission"). Only the running summary carries the live flag.
       Show the command and decision in the selected conversation only.
@@ -1020,7 +1021,7 @@ On 1 December 2026, after the step 3 review:
     tool error; runs recorded before the kind existed count every tool error
     as before and show no command count.
 19. **An ended run whose terminal event is not read yet** says only its state
-    ("Completed", "Failed · _reason_"), because its events are still loading
+    ("Completed", "Failed"), because its events are still loading
     and a time or count would be partial.
 
 ## What this does not change
@@ -1343,7 +1344,7 @@ duplicate, malformed, unknown or more than 100 ids; bridge tests refuse
 extra fields, agent text, impossible states and unchecked URLs. The native
 smoke, in the workspace suite, reads a new workspace's "No task yet", fails
 a turn in a second workspace with the fake CLI, and checks that Needs you
-lists it with "Claude Code failed" and opens it.
+lists it with "Last task failed" and opens it.
 
 **Measurements.** The packaged app, measured by `npm run desktop:measure` on
 the same machine and window as step 3, with one workspace and the cards

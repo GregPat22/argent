@@ -2226,7 +2226,7 @@ export async function runDesktopSmoke(
     ),
     `Needs you: 1 workspace needs you, ${parallel.name ?? parallel.local!.branch}`,
   );
-  assert.equal(await rowReason(parallel.id), "Claude Code failed");
+  assert.equal(await rowReason(parallel.id), "Last task failed");
   assert.equal(
     await js(
       `document.querySelector('[data-workspace-id="${parallel.id}"] .row-glyph').getAttribute('aria-label')`,

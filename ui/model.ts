@@ -181,19 +181,53 @@ export interface Turn {
   steps: Step[];
   /** A short reason for a failed, cancelled or uncertain end, if one was recorded. */
   reason: string;
+  /** The CLI's own last error before a failed end: its words, not Argent's. */
+  reported: string;
   /** The time of the last recorded event. */
   lastAt: number;
 }
 
+/** Why a run ended, for each code the service records instead of a sentence. */
+const REASONS: Record<string, string> = {
+  runtime_exceeded:
+    "It reached the time limit for this message and was stopped.",
+  adapter_or_verification_failed:
+    "Argent could not finish the turn or record its result.",
+  worker_shutdown: "Argent's service stopped while it was working.",
+  lease_lost: "Argent's service lost track of it while it was working.",
+  worker_lease_expired:
+    "Argent's service lost track of it while it was working.",
+};
+/** A sentence stays as recorded; only a code is turned into words. */
+const reasonText = (reason: string): string =>
+  REASONS[reason] ??
+  (/^[a-z]+(_[a-z]+)+$/.test(reason) ? reason.replaceAll("_", " ") : reason);
+
 /** Maps a run's durable events onto what a person reads in the conversation. */
 export function turnFrom(events: readonly RunEvent[]): Turn {
-  const turn: Turn = { says: [], steps: [], reason: "", lastAt: 0 };
+  const turn: Turn = {
+    says: [],
+    steps: [],
+    reason: "",
+    reported: "",
+    lastAt: 0,
+  };
+  // A tool's error names the kind of request it answers. One without it is the
+  // CLI's own failure, except in runs recorded before the kind existed.
+  const kinded = !events.some(
+    (event) =>
+      event.type === "agent.log" &&
+      event.data.kind === "tool" &&
+      event.data.request === undefined,
+  );
+  let own = false;
   for (const event of events) {
     turn.lastAt = Math.max(turn.lastAt, event.createdAt);
     const text =
       typeof event.data.message === "string" ? event.data.message : "";
     if (event.type === "agent.log") {
       const kind = String(event.data.kind ?? "");
+      own = kinded && kind === "tool_error" && event.data.request === undefined;
       if (kind === "text" && text) {
         turn.says.push(text);
         turn.steps.push({ kind: "say", text, at: event.createdAt });
@@ -228,10 +262,12 @@ export function turnFrom(events: readonly RunEvent[]): Turn {
         text ||
         (typeof event.data.note === "string" ? event.data.note : "") ||
         (typeof event.data.reason === "string"
-          ? event.data.reason.replaceAll("_", " ")
+          ? reasonText(event.data.reason)
           : "");
       if (detail)
         turn.reason = detail.charAt(0).toUpperCase() + detail.slice(1);
+      if (event.type === "run.failed" && own)
+        turn.reported = turn.steps.pop()?.text ?? "";
     }
   }
   return turn;

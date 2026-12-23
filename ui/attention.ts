@@ -73,7 +73,7 @@ export function attention(
   if (workspace.restoreNeedsAttention)
     return needs(1, "Restore needs inspection");
   if (agent?.awaitingPermission) return needs(2, name + " needs permission");
-  if (agent?.status === "failed") return needs(2, name + " failed");
+  if (agent?.status === "failed") return needs(2, "Last task failed");
   if (
     check &&
     checkFailed(check) &&

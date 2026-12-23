@@ -224,7 +224,10 @@ Acceptance criteria, 10 November 2026, based on main `527babe`:
    "Claude Code failed (exit 1)." without repeating the CLI's internal subtype.
 2. The provider explanation and earlier conversation remain bounded, untrusted
    transcript text. Provider markup must not become executable UI content or
-   part of Argent's failure summary.
+   part of Argent's failure summary. When a failed run's last event is the
+   CLI's own error, its text follows that summary under "Claude Code
+   reported:", and is not repeated among the steps. A tool's error is never
+   shown as the CLI's reason.
 3. A nonzero exit, an error result, a non-success subtype or a missing result
    must still fail. A successful run still requires independent worktree evidence.
 4. Reading history or ticking the worker must not retry a failed run. An explicit
