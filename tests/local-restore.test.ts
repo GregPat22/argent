@@ -231,13 +231,23 @@ test("restore refuses, changing nothing, when the branch, repository or folder n
       "deleted branch",
       () => sh(f.repo, "branch", "-D", branch),
       () => sh(f.repo, "branch", branch, tip),
-      /no longer exists/,
+      // The command it gives brings back exactly what was archived.
+      new RegExp(
+        `no longer exists in .*git branch ${branch} ${tip.slice(0, 7)}"`,
+      ),
     ],
     [
       "branch checked out elsewhere",
-      () => sh(f.repo, "worktree", "add", "--quiet", other, branch),
-      () => sh(f.repo, "worktree", "remove", "--force", other),
-      /checked out in another folder/,
+      () => {
+        sh(f.repo, "worktree", "add", "--quiet", other, branch);
+        // Listed after it, so the message must name the right folder.
+        sh(f.repo, "worktree", "add", "-q", "--detach", `${other}-z`, "main");
+      },
+      () => {
+        sh(f.repo, "worktree", "remove", "--force", other);
+        sh(f.repo, "worktree", "remove", "--force", `${other}-z`);
+      },
+      new RegExp(`checked out in another folder: ${other}\\. Switch`),
     ],
     [
       // Git lists the other worktree as detached, but refuses the branch.
@@ -338,7 +348,7 @@ test("restore refuses, changing nothing, when the branch, repository or folder n
         rmSync(worktreePath, { recursive: true });
       },
       () => sh(f.repo, "worktree", "prune"),
-      /still has a worktree registered/,
+      new RegExp(`registered at ${worktreePath}\\. .*git worktree prune`),
     ],
     [
       "registration left at the folder",
@@ -355,13 +365,13 @@ test("restore refuses, changing nothing, when the branch, repository or folder n
         rmSync(worktreePath, { recursive: true });
       },
       () => sh(f.repo, "worktree", "prune"),
-      /still has a worktree registered/,
+      new RegExp(`registered at ${worktreePath}\\. .*git worktree prune`),
     ],
     [
       "occupied folder",
       () => mkdirSync(worktreePath),
       () => rmSync(worktreePath, { recursive: true }),
-      /folder already exists/,
+      new RegExp(`folder already exists at ${worktreePath}, .*Move or rename`),
     ],
     [
       "moved repository",

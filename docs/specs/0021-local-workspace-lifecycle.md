@@ -192,6 +192,9 @@ message in Commands.
 - The candidate review says how many files are uncommitted, that checks run on
   a commit, and what to do. Without approved commands it says to approve them.
   Only a mismatch that Git's own status does not show gets the general refusal.
+- A refused restore names the folder in the way or the folder that has the
+  branch, gives the command that recovers a deleted branch or clears a leftover
+  registration, and says that nothing was changed.
 - A repository that is gone for good still cannot be archived: Argent cannot
   confirm what it would remove. There is no action to forget the entry.
 
