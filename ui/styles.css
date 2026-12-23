@@ -953,12 +953,17 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   gap: 1px;
   min-width: 0;
 }
+/* One line high: an agent label that does not fit beside the whole name wraps
+   out of sight instead of shortening it. */
 .row-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: 6px;
   min-width: 0;
+  height: 20px;
+  overflow: hidden;
 }
 .row-agent,
 .search-agent {
@@ -968,6 +973,7 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
 }
 .row-label {
   min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -977,6 +983,9 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   flex-shrink: 0;
   margin-right: auto;
   color: var(--sterling);
+}
+.row-label:has(+ .row-draft:not([hidden])) {
+  max-width: calc(100% - 20px);
 }
 .row-draft .icon {
   width: 12px;
@@ -1262,9 +1271,19 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   flex: 1;
   min-width: 0;
 }
+/* When room runs out all three shorten, and none disappears. */
+.crumb-project {
+  flex: none;
+  max-width: 25%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--sterling);
+  font: 500 14px var(--display);
+}
 .crumbs h1 {
-  flex-shrink: 0;
-  max-width: 40%;
+  flex: 0 1 auto;
+  min-width: 8ch;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1279,7 +1298,8 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-width: 0;
+  flex-shrink: 2;
+  min-width: 112px;
   height: 32px;
   padding: 0 8px;
   border-radius: 6px;

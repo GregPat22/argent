@@ -22,6 +22,17 @@ no separate Delete ([12 December decision](../DECISIONS.md#removing-a-workspace-
   Show the assigned symbol and actual branch even after rename. Restart must
   preserve both. Existing workspaces keep their IDs, history and branches.
 
+### The name comes first
+
+At `3244a84` the sidebar said "Titanium" while the header said
+`my-app / argent/titanium`, and "Claude Code" on every row cut longer names.
+
+- The header shows the repository, the workspace's name as its title, and the
+  branch. When room runs out each is shortened and none disappears.
+  A workspace from before names shows its repository and branch.
+- A sidebar row hides the agent label when the whole name needs that room. The
+  agent stays visible in the composer.
+
 ### Rename corrections (in development)
 
 At `394fdc1` on 21 December 2026, pasting a 40-character name starting

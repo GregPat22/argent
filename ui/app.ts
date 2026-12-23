@@ -115,7 +115,15 @@ function formError(id: string, error?: unknown): void {
 function renderHeader(): void {
   const workspace = currentWorkspace();
   const local = isLocal(workspace) ? workspace!.local! : undefined;
-  setText("workspace-title", workspace ? workspaceTitle(workspace) : "");
+  // The name the sidebar shows, after its repository. A workspace without a
+  // name has only its repository and branch.
+  const project = workspace ? workspaceTitle(workspace) : "";
+  const title = workspace?.name ?? project;
+  setText("workspace-title", title);
+  assign(byId("workspace-title"), "title", title);
+  setText("workspace-project", project);
+  show("workspace-project", !!workspace?.name);
+  show("workspace-project-separator", !!workspace?.name);
   const branch = byId<HTMLButtonElement>("workspace-repository");
   setText("workspace-branch", workspace ? workspaceDetail(workspace) : "");
   // The branch opens workspace details: the records Argent holds for it.

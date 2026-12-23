@@ -547,6 +547,11 @@ test("rename shows what stays, sends the trimmed name once and keeps the dialog 
   // The name and its symbol in the sidebar; an older workspace shows its branch.
   assert.deepEqual(texts("row-label").sort(), ["Silver", "argent/two"]);
   assert.deepEqual(texts("row-symbol"), ["Ag"]);
+  // The header names the workspace as the sidebar does, after its repository.
+  assert.equal(element("workspace-title").textContent, "Silver");
+  assert.equal(element("workspace-project").textContent, "repo");
+  assert.equal(element("workspace-project").hidden, false);
+  assert.equal(element("workspace-branch").textContent, "argent/silver");
   element("workspace-rename").click();
   assert.equal(element("rename-dialog").open, true);
   assert.equal(element("rename-input").value, "Silver");
@@ -576,7 +581,13 @@ test("rename shows what stays, sends the trimmed name once and keeps the dialog 
   assert.equal(element("rename-dialog").open, false);
   assert.deepEqual(texts("row-label").sort(), ["Pricing fix", "argent/two"]);
   assert.deepEqual(texts("row-symbol"), ["Ag"]);
+  assert.equal(element("workspace-title").textContent, "Pricing fix");
   assert.equal(element("details-name").textContent, "Pricing fix (Ag)");
+  // An older workspace has no name: its repository and branch stand for it.
+  await openWorkspace(element, "two");
+  assert.equal(element("workspace-title").textContent, "repo");
+  assert.equal(element("workspace-project").hidden, true);
+  await openWorkspace(element, "one");
   assert.equal(element("details-branch").textContent, "argent/silver");
 });
 

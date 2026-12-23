@@ -462,7 +462,7 @@ export async function runDesktopSmoke(
     await until(
       () =>
         js(
-          `document.querySelector('#workspace-title').textContent === 'repository' && document.querySelector('#composer-agent-note').textContent === 'Runs as you · not a sandbox'`,
+          `document.querySelector('#workspace-project').textContent === 'repository' && document.querySelector('#workspace-title').textContent === document.querySelector('.workspace-row.selected .row-label').textContent && document.querySelector('#composer-agent-note').textContent === 'Runs as you · not a sandbox'`,
         ),
       "local workspace created from the chosen folder",
     );
