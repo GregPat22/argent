@@ -2090,6 +2090,12 @@ Argent's control.
   file versions and commit metadata, to the displayed destination. The local
   review supports a linear series of 1–64 SHA-1 commits ending at the workspace
   base. The evidence body summarizes the base-to-head diff.
+- The form starts from Git on this computer: the repository when `origin` is on
+  github.com, the branch the workspace was created from, and the latest
+  commit's subject as the title. The remote address itself never leaves the
+  service, because it can carry a password. The form says that nothing was
+  checked on GitHub yet, names each field still needed, and starts no review
+  by itself. If Git cannot be read, the fields stay empty and usable.
 - Review is local. On confirmation, the service verifies the same review and
   checks the repository and refs on GitHub. The destination must be a non-fork
   on github.com with the exact workspace base at the chosen base ref and an

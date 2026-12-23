@@ -97,6 +97,18 @@ export function clearPublication() {
   enable("publication-review", false);
   setText("publication-message", "");
 }
+/** Says what is missing, so a disabled button is never unexplained. */
+function missing() {
+  const names = {
+    repository: "GitHub repository",
+    base: "base branch",
+    title: "draft title",
+  };
+  const empty = Object.entries(names)
+    .filter(([name]) => !field(name).value?.trim())
+    .map(([, label]) => label);
+  return empty.length ? `Still needed: ${empty.join(", ")}.` : "";
+}
 function renderForm() {
   const editable =
     ready && eligible() && !dispatched.has(candidate!.workspaceId);
@@ -123,11 +135,30 @@ export async function preparePublication(
   setText("publication-message", "Reading saved publication status…");
   try {
     const saved = await api().publicationStatus(shown.workspaceId);
+    // The form works without these, so failing to read them is not an error.
+    const known = saved
+      ? null
+      : await api()
+          .gitDefaults(shown.workspaceId)
+          .catch(() => null);
     if (version !== generation || !eligible()) return;
     ready = saved === null;
+    field("repository").value = known?.repository ?? "";
+    field("base").value = known?.baseBranch ?? "";
+    field("title").value = known?.title ?? "";
+    const filled = known?.repository || known?.baseBranch || known?.title;
     setText(
       "publication-message",
-      saved ? receiptText(saved) : requestStatus(shown.workspaceId),
+      saved
+        ? receiptText(saved)
+        : requestStatus(shown.workspaceId) ||
+            [
+              filled &&
+                "Filled in from Git on this Mac. Argent has not checked them on GitHub, so read them before you continue.",
+              missing(),
+            ]
+              .filter(Boolean)
+              .join(" "),
     );
     renderForm();
   } catch (error) {
@@ -335,7 +366,7 @@ export function wirePublication() {
     field(name).addEventListener("input", () => {
       if (!ready || !eligible()) return;
       clearPlan();
-      setText("publication-message", "");
+      setText("publication-message", missing());
       renderForm();
     });
   byId("publication-review").addEventListener("click", () => void review());

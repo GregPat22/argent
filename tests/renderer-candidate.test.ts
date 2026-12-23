@@ -120,6 +120,7 @@ async function launch() {
   const statusReads: string[] = [];
   const cardStatusReads: string[] = [];
   let savedPublication: unknown = null;
+  let gitDefaults: unknown = null;
   const checkRequests: Deferred<unknown>[] = [];
   const runReads: Deferred<CandidateReviewView>[] = [],
     runWrites: Deferred<CandidateConsentReceiptView>[] = [],
@@ -179,6 +180,10 @@ async function launch() {
           ).push(id);
           return savedPublication;
         },
+        gitDefaults: async () => {
+          if (!gitDefaults) throw new Error("Git settings unavailable");
+          return gitDefaults;
+        },
         reviewPublication: (...args: unknown[]) =>
           new Promise((resolve, reject) =>
             publicationReviews.push({ resolve, reject, args }),
@@ -230,6 +235,9 @@ async function launch() {
     publications,
     statusReads,
     cardStatusReads,
+    knowGit: (value: unknown) => {
+      gitDefaults = value;
+    },
     savePublication: (saved: unknown) => {
       savedPublication = saved;
     },
@@ -833,6 +841,54 @@ async function prepareDraft() {
   app.element("publication-review").click();
   return app;
 }
+
+test("the draft form starts from Git, says it is unchecked and names what is missing", async () => {
+  const app = await launch();
+  app.knowGit({
+    repository: "example/project",
+    baseBranch: "main",
+    title: "Round invoices",
+  });
+  await app.show();
+  await openPublication(app);
+  const message = () => app.element("publication-message").textContent;
+  assert.equal(app.element("publication-repository").value, "example/project");
+  assert.equal(app.element("publication-base").value, "main");
+  assert.equal(app.element("publication-title").value, "Round invoices");
+  assert.match(message(), /has not checked them on GitHub/);
+  assert.equal(app.element("publication-review").disabled, false);
+  assert.equal(app.publicationReviews.length, 0, "nothing starts by itself");
+
+  setDraftField(app, "repository", " ");
+  assert.equal(message(), "Still needed: GitHub repository.");
+  assert.equal(app.element("publication-review").disabled, true);
+  setDraftField(app, "repository", "example/other");
+  assert.equal(message(), "");
+  app.element("publication-review").click();
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(app.publicationReviews[0]!.args)),
+    [
+      "one",
+      {
+        reviewIdentity: identity,
+        repository: "example/other",
+        baseBranch: "main",
+        title: "Round invoices",
+      },
+    ],
+  );
+});
+
+test("the draft form stays usable when Git's settings cannot be read", async () => {
+  const app = await launch();
+  await app.show();
+  await openPublication(app);
+  assert.equal(app.element("publication-form").hidden, false);
+  assert.equal(
+    app.element("publication-message").textContent,
+    "Still needed: GitHub repository, base branch, draft title.",
+  );
+});
 
 test("publication requires separate confirmation of the exact destination, commit history, title and full description; reopening only reads the receipt", async () => {
   const app = await prepareDraft();
