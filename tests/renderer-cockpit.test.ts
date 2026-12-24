@@ -179,6 +179,8 @@ async function launch(
     events?: Record<string, RunEvent[]>;
     /** Whether the base commands are approved, when a turn end reads it. */
     approved?: boolean;
+    /** Holds the commit until it settles. */
+    commitHeld?: Promise<void>;
     gitDefaults?: (id: string) => Promise<unknown>;
     nothingStaged?: boolean;
   } = {},
@@ -301,7 +303,10 @@ async function launch(
             identity: "fixture",
           };
         },
-        commitStagedChanges: async () => ({ commitSha: D }),
+        commitStagedChanges: async () => {
+          await options.commitHeld;
+          return { commitSha: D };
+        },
         latestCheck: (id: string) => pending(checkReads, id),
         publicationStatus: (id: string) => pending(receiptReads, id),
         workspaceChanges: (id: string) => pending(changeReads, id),
@@ -530,6 +535,62 @@ test("a slow Git reading never replaces what was typed, or fills another workspa
   reads.at(-2)!.resolve({ ...known, author: "First Workspace" });
   await settle();
   assert.equal(app.element("commit-author").value, "");
+});
+
+for (const reopened of [false, true])
+  test(`a commit that lands late keeps the next message typed meanwhile (${reopened ? "form reopened" : "same form"})`, async () => {
+    let land!: () => void;
+    const app = await launch({
+      turnHead: BASE,
+      gitDefaults: async () => known,
+      commitHeld: new Promise<void>((resolve) => (land = resolve)),
+    });
+    const field = (id: string) => app.element("commit-" + id);
+    const type = (text: string) => {
+      field("message").value = text;
+      field("message").fire("input");
+    };
+    const reopen = async () => {
+      field("close").click();
+      field("dialog").fire("close");
+      app.element("workspace-commit").click();
+      await settle();
+    };
+    app.element("workspace-commit").click();
+    await settle();
+    type("  first commit ");
+    field("review").click();
+    await settle();
+    field("confirm").click();
+    await settle();
+    if (reopened) await reopen();
+    type("next commit draft");
+    land();
+    await settle();
+    await settle();
+    assert.equal(field("message").value, "next commit draft");
+    await reopen();
+    assert.equal(field("message").value, "next commit draft");
+  });
+
+test("a commit clears its own message, however it was spaced", async () => {
+  const app = await launch({ turnHead: BASE, gitDefaults: async () => known });
+  const field = (id: string) => app.element("commit-" + id);
+  app.element("workspace-commit").click();
+  await settle();
+  field("message").value = "  first commit ";
+  field("message").fire("input");
+  field("review").click();
+  await settle();
+  field("confirm").click();
+  await settle();
+  await settle();
+  assert.match(field("status").textContent, /^Created commit /);
+  field("close").click();
+  field("dialog").fire("close");
+  app.element("workspace-commit").click();
+  await settle();
+  assert.equal(field("message").value, "");
 });
 
 for (const previous of [null, check("c1")] as const)

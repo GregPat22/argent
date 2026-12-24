@@ -131,14 +131,20 @@ the workspace menu or a closed section of Settings. This replaces the
   **Restore workspace**. A typed message is kept. Only an unconfirmed message
   keeps the composer in view, until it is dismissed.
 - A message box that accepts nothing never asks for a task.
+- Archiving the workspace in view brings its row into view when the sidebar is
+  longer than the window.
+- Folding or opening the group from the keyboard keeps focus on its heading,
+  also when a refresh rebuilds the list, so Tab continues from there.
 - While Archive or Restore is running, the header says so.
 - An archive or restore that needs attention stays with the active workspaces
   and offers no Restore.
 
 Renderer tests cover the group, its fold, the count with a second page,
-Restore from a row that is not in view and the kept draft. The desktop
-workspace walkthrough checks that the row, the notice and Restore are visible
-without scrolling.
+Restore from a row that is not in view, the kept draft, the scroll and the
+focused heading. The desktop workspace walkthrough checks that the notice and
+Restore are visible without scrolling. With eleven active workspaces in a
+900 by 620 window it measures that the archived row is inside the visible part
+of the sidebar, then folds the group and reaches the row with the keyboard.
 
 ### Review before archiving
 
@@ -153,27 +159,47 @@ named no file and offered one choice: discard everything, including an ignored
 - Files the commit does not hold are listed by what losing them costs, each
   kind under its own unticked choice:
   1. **Uncommitted changes**: edited, staged, deleted or new files, and empty
-     folders. Edits hidden from Git's status are reported too.
+     folders. A tracked file that differs from the commit while Git's status
+     stays silent is listed by name with that note. An index flag such as
+     `--assume-unchanged` or `--skip-worktree`, or a setting such as
+     `core.fileMode`, causes this. So do line endings converted on checkout,
+     because the comparison is by bytes.
   2. **Ignored items that Git has no copy of**, such as `.env.local` or
      `build/`.
-  3. **Items that can be reinstalled**: ignored entries on a short fixed list,
+  3. **Installed or cached items**: ignored entries on a short fixed list,
      such as `node_modules` and `__pycache__`. Anything else that is ignored
-     counts as the second kind, as does a folder holding both.
+     counts as the second kind, as does a folder holding both. So does a
+     regular file with one of those folder names, and an `.env` or `.envrc`
+     file anywhere inside such a folder, except a template such as
+     `.env.example`.
 - Every kind present must be ticked before Archive is enabled. Ticking one kind
   never covers another. With nothing in the way there is nothing to tick.
 - A choice covers only the files it was made for. The service reads the folder
   again and refuses, removing nothing, when a path, size or time of the first
-  two kinds changed, or a new kind appeared. Files changing inside a
-  reinstallable folder do not ask again.
+  two kinds changed, or a new kind appeared. Other files changing inside an
+  installed or cached folder do not ask again.
+- Argent cannot tell a package's file from one a person changed or added inside
+  such a folder. The dialog says that those changes are lost, and does not
+  promise that every file comes back.
+- Every tracked file is compared with the commit, whatever else is listed. Above
+  the limits of that comparison, 50,000 files or 2 GiB, Archive refuses and
+  removes nothing.
 - With nothing ticked, the byte-level comparison with the commit still applies.
   Git is told to force the removal only for ticked uncommitted changes.
 - The dialog shows the first 50 paths of each kind and the full count.
 - The [security rules of Archive](0013-local-mvp.md#local-archive-acceptance)
   stay as they are.
 
-Service tests cover each kind, a choice that leaves one out, an edit after the
-list was shown and an edit hidden with `--assume-unchanged`. Renderer tests
-cover the separate choices and a folder that cannot be read.
+At `1074adf` on 24 December 2026, a hidden edit was reported only when nothing
+else had changed. Beside one ordinary change it was missing from the list, and
+confirming that list deleted it.
+
+Service tests cover each kind, a choice that leaves one out and an edit after
+the list was shown. For both index flags they cover a hidden edit alone, beside
+another change, edited again after the review and first made after it. They also
+cover a settings file inside `node_modules`, before and after the review.
+Renderer tests cover the separate choices and a folder that cannot be read. The
+desktop workspace walkthrough reads one dialog holding all three kinds.
 
 ### Refusals name the cause
 
@@ -188,7 +214,8 @@ message in Commands.
 - The archive dialog shows a refusal before anything can be confirmed. It names
   the other branch, a detached worktree, a Git lock, or the entry in the way
   (another repository, a socket or pipe, another disk), each with the step that
-  clears it.
+  clears it. The command that unlocks a worktree is quoted for the shell and
+  names the folder to run it in.
 - The candidate review says how many files are uncommitted, that checks run on
   a commit, and what to do. Without approved commands it says to approve them.
   Only a mismatch that Git's own status does not show gets the general refusal.

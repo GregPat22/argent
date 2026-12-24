@@ -24,6 +24,7 @@ import { Store } from "../src/store.js";
 import {
   CHANGES_LIMITS,
   inspectWorkspaceChanges,
+  readTrackedDifferences,
 } from "../src/workspace-changes.js";
 
 const TOKEN = "changes-test-operator-token-0123456789abcdef";
@@ -515,4 +516,38 @@ test("total inspected content is bounded independently of the diff response", as
     f.inspect(),
     (error: unknown) => error instanceof DomainError && error.status === 413,
   );
+});
+
+test("tracked differences notice an edit made while later files are read, and refuse what is too large", async (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "argent-tracked-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const run = (...args: string[]) =>
+    execFileSync(
+      "git",
+      ["-c", "user.name=T", "-c", "user.email=t@example.invalid", ...args],
+      { cwd: root, stdio: "ignore" },
+    );
+  run("init", "--quiet");
+  for (const name of ["a", "b", "c"]) writeFileSync(join(root, name), name);
+  run("add", ".");
+  run("commit", "--quiet", "-m", "base");
+  const tooLarge = () => new DomainError(413, "too large for this test");
+  const read = (
+    known: string[] = [],
+    limits?: Parameters<typeof readTrackedDifferences>[4],
+    signal = new AbortController().signal,
+  ) => readTrackedDifferences(root, new Set(known), signal, tooLarge, limits);
+  const bounds = { files: 3, totalBytes: 3, listingBytes: 1 << 20 };
+  assert.deepEqual(await read([], bounds), []);
+  await assert.rejects(read([], { ...bounds, files: 2 }), /too large/);
+  await assert.rejects(read([], { ...bounds, totalBytes: 2 }), /too large/);
+
+  // The first file is edited once it has been read and the second is open.
+  const { signal } = new AbortController();
+  let checks = 0;
+  signal.throwIfAborted = () => {
+    if (++checks === 6) writeFileSync(join(root, "a"), "edited meanwhile");
+  };
+  assert.deepEqual(await read([], undefined, signal), ["a"]);
+  assert.deepEqual(await read(["a"]), []);
 });

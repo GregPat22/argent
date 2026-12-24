@@ -20,6 +20,7 @@ import type { ArchiveChoice, ArchiveReview } from "../local-archive.js";
 export type {
   ArchiveChoice,
   ArchiveClass,
+  ArchiveItem,
   ArchiveList,
   ArchiveReview,
 } from "../local-archive.js";

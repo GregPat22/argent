@@ -7,12 +7,16 @@ import { checkId } from "./local-checks.js";
 import { LocalWorktreeWorkspace } from "./local-worktree.js";
 import { worktreeIdentity } from "./local-worktree-identity.js";
 import type { Store } from "./store.js";
-import { CLEAN_COMMIT_LIMITS, readCleanCommit } from "./workspace-changes.js";
+import {
+  CLEAN_COMMIT_LIMITS,
+  readCleanCommit,
+  readTrackedDifferences,
+} from "./workspace-changes.js";
 
 /**
  * What removing a worktree folder would delete, by what it costs the person:
  * `changes` are not in any commit, `ignored` files have no copy in Git, and
- * `rebuildable` folders come back when the project is installed or run again.
+ * `rebuildable` folders are made by tools, which usually make them again.
  */
 export const ARCHIVE_CLASSES = ["changes", "ignored", "rebuildable"] as const;
 export type ArchiveClass = (typeof ARCHIVE_CLASSES)[number];
@@ -21,6 +25,8 @@ export interface ArchiveItem {
   path: string;
   /** Files at or below the path. Zero is an empty folder or a deleted file. */
   files: number;
+  /** A tracked file that differs from the commit though Git's status omits it. */
+  hidden?: true;
 }
 export interface ArchiveList {
   total: number;
@@ -30,8 +36,6 @@ export interface ArchiveList {
 export interface ArchiveReview extends Record<ArchiveClass, ArchiveList> {
   workspaceId: string;
   branch: string;
-  /** Tracked files differ from the commit, but Git's status lists none. */
-  unlistedChanges: boolean;
   /** Binds a discard choice to exactly what was listed. */
   identity: string;
 }
@@ -52,6 +56,12 @@ const REBUILDABLE = new Set([
   ".parcel-cache",
   ".DS_Store",
 ]);
+/**
+ * Settings a person writes, which no install brings back, wherever they are.
+ * Templates that packages ship are left out.
+ */
+const SETTINGS =
+  /^\.env(rc|\.(?!(.*\.)?(example|sample|template|dist|defaults?)$).+)?$/i;
 
 const dirty = () =>
   new DomainError(
@@ -67,6 +77,11 @@ const unsafe = () =>
   new DomainError(
     409,
     "The worktree or repository folder is not the one Argent recorded when it created this workspace. Argent removes only a folder it can recognise, so nothing was removed.",
+  );
+const tooLarge = () =>
+  new DomainError(
+    413,
+    "This worktree has more than 50,000 committed files, or more than 2 GiB of them. Argent cannot compare that many with the commit, so it cannot say which work would be lost. Nothing was removed.",
   );
 /** Names the entry in the way; `why` completes the sentence. */
 const inTheWay = (path: string, why: string) =>
@@ -94,7 +109,12 @@ const names = (bytes: Buffer) =>
  * entries, such as empty folders, so the removal boundary itself is walked,
  * without following directory symlinks.
  */
-async function inspectContents(directory: string, signal: AbortSignal) {
+async function inspectContents(
+  directory: string,
+  /** Every tracked byte was already compared with the commit. */
+  compared: boolean,
+  signal: AbortSignal,
+) {
   const read = (args: string[]) =>
     git(directory, args, CLEAN_COMMIT_LIMITS.listingBytes, signal);
   const stages = await read(["ls-files", "--stage", "-z"]);
@@ -142,6 +162,12 @@ async function inspectContents(directory: string, signal: AbortSignal) {
     ]);
   };
   const states: string[] = [];
+  const exists = (path: string) =>
+    lstat(join(directory, path)).then(
+      () => true,
+      () => false,
+    );
+  const listedByGit = new Set<string>();
   for (const record of names(
     await read([
       "status",
@@ -153,11 +179,11 @@ async function inspectContents(directory: string, signal: AbortSignal) {
     ]),
   )) {
     const path = record.slice(3);
-    const deleted = !(await lstat(join(directory, path)).catch(() => null));
+    listedByGit.add(path);
     found.push({
       class: "changes",
       path,
-      files: deleted ? 0 : 1,
+      files: (await exists(path)) ? 1 : 0,
       nested: false,
     });
     states.push(record.slice(0, 2) + (await state(path)));
@@ -201,14 +227,22 @@ async function inspectContents(directory: string, signal: AbortSignal) {
           "is a socket, pipe or device that a running program may use. Stop that program or remove it, then try again.",
         );
       let holder = owner;
-      if (!tracked.has(child) && (!owner || ignored.has(child))) {
+      const settings =
+        owner?.class === "rebuildable" && !folder && SETTINGS.test(entry.name);
+      if (!tracked.has(child) && (!owner || ignored.has(child) || settings)) {
         if (owner) owner.nested = true;
+        // A regular file that only shares a folder's name is a person's file.
+        const rebuildable =
+          REBUILDABLE.has(entry.name) &&
+          (entry.name === ".DS_Store" || !entry.isFile());
         holder = {
-          class: !ignored.has(child)
-            ? "changes"
-            : REBUILDABLE.has(entry.name)
-              ? "rebuildable"
-              : "ignored",
+          class: settings
+            ? "ignored"
+            : !ignored.has(child)
+              ? "changes"
+              : rebuildable
+                ? "rebuildable"
+                : "ignored",
           path: folder ? child + "/" : child,
           files: 0,
           nested: false,
@@ -225,6 +259,22 @@ async function inspectContents(directory: string, signal: AbortSignal) {
     }
     if (hasHead && hasObjects && hasRefs) throw repositoryInside(relative);
     signal.throwIfAborted();
+  }
+  // Read last, so an edit made since Git's status is not missed either.
+  const hidden = compared
+    ? []
+    : await readTrackedDifferences(directory, listedByGit, signal, tooLarge);
+  for (const path of hidden) {
+    const stat = await lstat(join(directory, path)).catch(() => null);
+    const folder = stat?.isDirectory();
+    found.push({
+      class: "changes",
+      path: folder ? path + "/" : path,
+      files: stat && !folder ? 1 : 0,
+      hidden: true,
+      nested: false,
+    });
+    states.push(await state(path));
   }
   const listed = found
     .filter((item) => item.files || !item.nested)
@@ -265,18 +315,9 @@ async function inspectArchive(
         : await readCleanCommit(local.worktreePath, signal, dirty);
     const { listed, digest } = await inspectContents(
       local.worktreePath,
+      !!clean,
       signal,
     );
-    let unlistedChanges = false;
-    if (reviewing && !listed.some((item) => item.class === "changes")) {
-      const differs = dirty();
-      try {
-        await readCleanCommit(local.worktreePath, signal, () => differs);
-      } catch (error) {
-        if (error !== differs) throw error;
-        unlistedChanges = true;
-      }
-    }
     if (clean) await clean.recheck();
     const head = await git(
       local.worktreePath,
@@ -306,7 +347,7 @@ async function inspectArchive(
     const identity = createHash("sha256")
       .update(JSON.stringify([id, original, head.toString().trim(), digest]))
       .digest("hex");
-    return { local, original, head, listed, unlistedChanges, identity };
+    return { local, original, head, listed, identity };
   } catch (error) {
     if (error instanceof DomainError) throw error;
     if (signal.aborted)
@@ -332,7 +373,7 @@ export async function reviewLocalArchive(
 ): Promise<ArchiveReview> {
   checkId(id);
   const { signal } = inspectionSignals(disconnected);
-  const { local, listed, unlistedChanges, identity } = await inspectArchive(
+  const { local, listed, identity } = await inspectArchive(
     store,
     rootPath,
     id,
@@ -345,7 +386,11 @@ export async function reviewLocalArchive(
       total: items.length,
       items: items
         .slice(0, ARCHIVE_ITEMS_SHOWN)
-        .map(({ path, files }) => ({ path, files })),
+        .map(({ path, files, hidden }) => ({
+          path,
+          files,
+          ...(hidden && { hidden }),
+        })),
     };
   };
   return {
@@ -354,7 +399,6 @@ export async function reviewLocalArchive(
     changes: list("changes"),
     ignored: list("ignored"),
     rebuildable: list("rebuildable"),
-    unlistedChanges,
     identity,
   };
 }

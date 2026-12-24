@@ -236,6 +236,91 @@ export interface CleanCommitLimits {
   listingBytes: number;
 }
 
+/** A tracked file's Git blob identity, computed while reading: nothing is kept. */
+const scanBlob = (
+  directory: string,
+  name: string,
+  signal: AbortSignal,
+  maxBytes: number,
+  oidLength: number,
+) =>
+  scanFile(directory, name, signal, maxBytes, (size) => {
+    const hash = createHash(oidLength === 64 ? "sha256" : "sha1").update(
+      `blob ${size}\0`,
+    );
+    return {
+      add(chunk) {
+        hash.update(chunk);
+      },
+      done: () => hash.digest("hex"),
+    };
+  });
+
+/**
+ * Tracked paths that differ from HEAD, read from the files themselves. Git's
+ * status can stay silent about one: an index flag such as assume-unchanged or
+ * a setting such as core.fileMode hides it. `known` paths are not read again.
+ * A path that cannot be read safely counts as different, as does a submodule.
+ */
+export async function readTrackedDifferences(
+  directory: string,
+  known: ReadonlySet<string>,
+  signal: AbortSignal,
+  tooLarge: () => DomainError,
+  limits: CleanCommitLimits = CLEAN_COMMIT_LIMITS,
+): Promise<string[]> {
+  const listing = decode(
+    await git(
+      directory,
+      ["ls-tree", "-r", "-z", "--full-tree", "HEAD"],
+      limits.listingBytes,
+      signal,
+    ),
+  );
+  const records = listing.split("\0").filter(Boolean);
+  if (records.length > limits.files) throw tooLarge();
+  const different = new Set<string>();
+  const identities = new Map<string, FileIdentity>();
+  let total = 0;
+  for (const record of records) {
+    signal.throwIfAborted();
+    const match = /^(\d{6}) \w+ ([a-f0-9]+)\t([\s\S]+)$/.exec(record);
+    if (!match) throw unsafe();
+    const [, mode, oid, name] = match as unknown as string[];
+    if (known.has(name!)) continue;
+    if (mode === "160000") {
+      different.add(name!);
+      continue;
+    }
+    try {
+      const file = await scanBlob(
+        directory,
+        name!,
+        signal,
+        limits.totalBytes - total,
+        oid!.length,
+      );
+      if (file && file.mode === mode && file.value === oid) {
+        total += file.size;
+        identities.set(name!, file.identity);
+        continue;
+      }
+    } catch (error) {
+      if (!(error instanceof DomainError)) throw error;
+      if (error.status === 413) throw tooLarge();
+    }
+    different.add(name!);
+  }
+  // An early file may have changed while later ones were read.
+  for (const [name, before] of identities) {
+    signal.throwIfAborted();
+    const now = await lstat(join(directory, name)).catch(() => null);
+    if (!now || JSON.stringify(fileIdentity(now)) !== JSON.stringify(before))
+      different.add(name);
+  }
+  return [...different];
+}
+
 export interface CleanCommit {
   manifestSha256: string;
   headSha: string;
@@ -321,25 +406,15 @@ export async function readCleanCommit(
     );
   if ((await untracked()).length) throw changed();
   const identities = new Map<string, FileIdentity>();
-  const algorithm = headSha.length === 64 ? "sha256" : "sha1";
   let total = 0;
   for (const [name, entry] of tree) {
     signal.throwIfAborted();
-    // Git's blob identity, computed while reading: nothing is kept in memory.
-    const file = await scanFile(
+    const file = await scanBlob(
       directory,
       name,
       signal,
       limits.totalBytes - total,
-      (size) => {
-        const hash = createHash(algorithm).update(`blob ${size}\0`);
-        return {
-          add(chunk) {
-            hash.update(chunk);
-          },
-          done: () => hash.digest("hex"),
-        };
-      },
+      headSha.length,
     );
     if (!file || file.mode !== entry.mode || file.value !== entry.oid)
       throw changed();

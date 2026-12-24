@@ -2,13 +2,19 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Workspace } from "../src/domain.js";
 import {
+  FakeElement,
   fakeDocument,
   loadRenderer,
   openWorkspace,
   settle,
 } from "./renderer-loader.js";
 
-const list = (...paths: string[]) => ({
+const list = (
+  ...paths: string[]
+): {
+  total: number;
+  items: { path: string; files: number; hidden?: true }[];
+} => ({
   total: paths.length,
   items: paths.map((path) => ({ path, files: 1 })),
 });
@@ -16,7 +22,6 @@ const nothing = {
   changes: list(),
   ignored: list(),
   rebuildable: list(),
-  unlistedChanges: false,
   identity: "f".repeat(64),
 };
 /** Values made inside the renderer's VM, as this realm's objects. */
@@ -41,7 +46,7 @@ async function launch(pending = false) {
   const sent: unknown[] = [];
   const renames: [string, string][] = [];
   const rename = { refuse: "" };
-  const archive: { result?: Promise<never> } = {};
+  const archive: { result?: Promise<Workspace> } = {};
   const review: {
     found?: Partial<typeof nothing>;
     refuse?: string;
@@ -144,6 +149,7 @@ async function launch(pending = false) {
   await openWorkspace(element, "one");
   return {
     element,
+    document: document as { activeElement?: FakeElement },
     sent,
     archive,
     review,
@@ -296,6 +302,69 @@ test("an archived workspace stays under its repository, readable, with Restore o
   assert.equal(element("composer-input").value, "Also handle credit notes");
 });
 
+test("archiving the workspace in view brings its row into view, and folding keeps the focused heading", async () => {
+  const revealed: (string | undefined)[] = [];
+  const scrolling = FakeElement.prototype as unknown as {
+    scrollIntoView?(this: FakeElement): void;
+  };
+  scrolling.scrollIntoView = function () {
+    revealed.push(this.dataset.workspaceId);
+  };
+  try {
+    const { element, document, archiveClean, poll, workspaces } =
+      await launch();
+    await poll();
+    assert.deepEqual(revealed, []);
+    await archiveClean();
+    await settle();
+    assert.deepEqual(revealed, ["one"]);
+    await poll();
+    assert.deepEqual(revealed, ["one"], "a later refresh does not scroll");
+
+    const summary = () =>
+      element("workspace-list").find((node) => node.tagName === "SUMMARY")!;
+    const heading = summary();
+    heading.parent!.open = false;
+    heading.parent!.fire("toggle");
+    await poll();
+    assert.equal(summary(), heading, "folding does not rebuild the list");
+    // A list that did change is rebuilt, and focus follows to the new heading.
+    document.activeElement = heading;
+    workspaces[1]!.name = "Renamed elsewhere";
+    await poll();
+    assert.notEqual(summary(), heading);
+    assert.equal(summary().focused, true);
+    assert.equal(summary().parent!.open, false);
+  } finally {
+    delete scrolling.scrollIntoView;
+  }
+});
+
+test("archiving opens a folded group even when a refresh reported the archive first", async () => {
+  const { element, archive, archiveClean, poll, workspaces } = await launch();
+  Object.assign(workspaces[1]!, {
+    archiveStatus: "archived",
+    state: "stopped",
+  });
+  await poll();
+  const fold = () =>
+    element("workspace-list").find((node) => node.tagName === "DETAILS")!;
+  fold().open = false;
+  fold().fire("toggle");
+  let answer!: (value: Workspace) => void;
+  archive.result = new Promise((resolve) => (answer = resolve));
+  await archiveClean();
+  Object.assign(workspaces[0]!, {
+    archiveStatus: "archived",
+    state: "stopped",
+  });
+  await poll();
+  assert.equal(fold().open, false);
+  answer({ ...workspaces[0]! });
+  await settle();
+  assert.equal(fold().open, true);
+});
+
 test("the archived count says when older workspaces are not loaded", async () => {
   const { element, poll, list, archiveClean } = await launch();
   await archiveClean();
@@ -430,7 +499,7 @@ test("each kind of file needs its own tick, and only ticked kinds are sent", asy
   // Uncommitted work comes first and each file is named under its own choice.
   assert.match(
     contents.text,
-    /Delete 1 uncommitted change .*src\/total\.ts.*Git has no copy.*\.env\.local.*can be reinstalled.*node_modules\//s,
+    /Delete 1 uncommitted change .*src\/total\.ts.*Git has no copy.*\.env\.local.*installed or cached item.*by hand is lost.*node_modules\//s,
   );
   assert.equal(element("archive-confirm").disabled, true);
   tick("rebuildable");
@@ -472,13 +541,21 @@ test("a folder that cannot be read says why and cannot be archived", async () =>
     "The repository folder is missing.",
   );
   assert.equal(element("archive-confirm").disabled, true);
-  // Edits hidden from Git's status still need a choice.
+  // An edit hidden from Git's status is named, with why Git shows nothing.
   element("archive-cancel").click();
   delete review.refuse;
-  review.found = { unlistedChanges: true };
+  review.found = {
+    changes: {
+      total: 1,
+      items: [{ path: "src/total.ts", files: 1, hidden: true }],
+    },
+  };
   element("workspace-archive").click();
   await settle();
-  assert.match(element("archive-contents").text, /changes to committed files/);
+  assert.match(
+    element("archive-contents").text,
+    /Delete 1 uncommitted change .*src\/total\.ts.*not shown by git status/s,
+  );
   assert.equal(element("archive-confirm").disabled, true);
   assert.deepEqual(sent, []);
 });

@@ -36,6 +36,20 @@ interface Row {
   draft: HTMLElement;
 }
 const rows = new Map<string, Row>();
+/** Each repository's Archived group in the current build. */
+const folds = new Map<string, HTMLDetailsElement>();
+/** An archived workspace whose row must be in view after the next build. */
+let revealing = "";
+export function revealWorkspace(id: string): void {
+  revealing = id;
+}
+/** Opens a repository's Archived group, if the person had folded it. */
+export function unfoldArchived(key: string): void {
+  if (!state.foldedArchives.delete(key)) return;
+  persistFolds();
+  const fold = folds.get(key);
+  if (fold) fold.open = true;
+}
 
 type GlyphKind = "attention" | "working" | "stopped" | "archived" | "ready";
 const GLYPH_LABELS: Record<GlyphKind, string> = {
@@ -217,6 +231,17 @@ function archivedRow(workspace: Workspace): HTMLElement {
  */
 function archivedGroup(group: WorkspaceGroup): HTMLElement {
   const count = `${group.archived.length}${state.workspaceCursor ? "+" : ""}`;
+  const heading = h(
+    "summary",
+    {
+      title: state.workspaceCursor
+        ? "Older workspaces are not loaded yet. Show them below."
+        : "",
+      attrs: { "aria-label": `Archived in ${group.label}, ${count}` },
+    },
+    h("span", { text: "Archived" }),
+    h("span", { class: "archived-count", text: count }),
+  );
   const fold = h(
     "details",
     {
@@ -230,20 +255,11 @@ function archivedGroup(group: WorkspaceGroup): HTMLElement {
         },
       },
     },
-    h(
-      "summary",
-      {
-        title: state.workspaceCursor
-          ? "Older workspaces are not loaded yet. Show them below."
-          : "",
-        attrs: { "aria-label": `Archived in ${group.label}, ${count}` },
-      },
-      h("span", { text: "Archived" }),
-      h("span", { class: "archived-count", text: count }),
-    ),
+    heading,
     h("ul", { class: "repo-rows" }, ...group.archived.map(archivedRow)),
   );
   fold.open = !state.foldedArchives.has(group.key);
+  folds.set(group.key, fold);
   return fold;
 }
 
@@ -251,19 +267,22 @@ export function renderSidebar(): void {
   const list = byId("workspace-list");
   // Selection, glyphs and reasons are kept out of the structure: they change
   // on the existing rows, so the highlight can transition and a poll that
-  // finds nothing new writes nothing.
+  // finds nothing new writes nothing. Folding is not in it either: the browser
+  // already did it, and a rebuild would take the heading away under the keys.
   const next = JSON.stringify([
     state.workspaces,
     state.rail,
     !!state.workspaceCursor,
-    Array.from(state.foldedArchives),
   ]);
   if (next !== signature) {
     signature = next;
     rows.clear();
-    const focused = (
-      document as Document | undefined
-    )?.activeElement?.getAttribute?.("data-workspace-id");
+    const active = (document as Document | undefined)?.activeElement;
+    const focused = active?.getAttribute?.("data-workspace-id");
+    const focusedFold = Array.from(folds).find(
+      ([, fold]) => !!active && fold.firstElementChild === active,
+    )?.[0];
+    folds.clear();
     list.replaceChildren();
     for (const group of groupWorkspaces(state.workspaces)) {
       const items = h("ul", {
@@ -321,11 +340,20 @@ export function renderSidebar(): void {
           group as HTMLElement
         ).querySelectorAll?.<HTMLElement>("[data-workspace-id]") ?? [])
           if (row.dataset.workspaceId === focused) row.focus();
+    if (focusedFold !== undefined)
+      (
+        folds.get(focusedFold)?.firstElementChild as HTMLElement | null
+      )?.focus();
   }
   const now = Date.now();
   for (const workspace of state.workspaces) {
     const entry = rows.get(workspace.id);
     if (entry) updateRow(workspace, entry, now);
+  }
+  if (revealing) {
+    // Moves the list only when the row is outside it.
+    rows.get(revealing)?.row.scrollIntoView?.({ block: "nearest" });
+    revealing = "";
   }
   // The mutation lock can change while the repository rows stay identical.
   for (const add of list.querySelectorAll<HTMLButtonElement>(".repo-add"))

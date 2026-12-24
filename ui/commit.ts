@@ -204,7 +204,9 @@ async function execute(confirm: boolean) {
       actions.noteCommit(id, receipt.commitSha);
       // A poll in flight may still hold the pending commit intent.
       await actions.rereadWorkspace(id);
-      keepDraft(messageDraft(id), "");
+      // Only the message that was committed: a newer one may be typed by now.
+      if (state.drafts.get(messageDraft(id))?.trim() === input.message)
+        keepDraft(messageDraft(id), "");
       if (valid()) {
         created = true;
         field("commit-message").value = "";

@@ -729,13 +729,13 @@ export class DesktopClient {
               typeof item.path === "string" &&
               item.path.length > 0 &&
               Number.isSafeInteger(item.files) &&
-              item.files >= 0,
+              item.files >= 0 &&
+              (item.hidden === undefined || item.hidden === true),
           );
         if (
           !review ||
           review.workspaceId !== args[0] ||
           !isManagedBranch(args[0], review.branch) ||
-          typeof review.unlistedChanges !== "boolean" ||
           typeof review.identity !== "string" ||
           !/^[a-f0-9]{64}$/.test(review.identity) ||
           !ARCHIVE_CLASSES.every((kind) => listed(review[kind]))
