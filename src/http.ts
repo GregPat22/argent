@@ -11,6 +11,7 @@ import {
 import {
   DomainError,
   requireString,
+  TASK_CHARACTERS,
   type Run,
   type RunView,
 } from "./domain.js";
@@ -22,8 +23,13 @@ import {
 import { readDraftEvidence } from "./draft-evidence.js";
 import { inspectArtifact } from "./artifacts.js";
 import { createLocalWorkspace } from "./local-worktree.js";
+import { readGitDefaults } from "./git-defaults.js";
 import { commitStagedChanges, reviewStagedCommit } from "./local-commit.js";
-import { archiveLocalWorkspace } from "./local-archive.js";
+import {
+  archiveChoice,
+  archiveLocalWorkspace,
+  reviewLocalArchive,
+} from "./local-archive.js";
 import { restoreLocalWorkspace } from "./local-restore.js";
 import { checkId } from "./local-checks.js";
 import { SUMMARY_LIMIT, summarizeWorkspace } from "./workspace-summary.js";
@@ -43,15 +49,24 @@ function publicRun(run: Run): Omit<Run, "leaseToken"> {
   return result;
 }
 
+const BODY_BYTES = 16384;
+/** A message at its limit, when every character needs six bytes in JSON. */
+const RUN_BODY_BYTES = 6 * TASK_CHARACTERS.local + BODY_BYTES;
+
 async function readBody(
   request: IncomingMessage,
+  limit = BODY_BYTES,
 ): Promise<Record<string, unknown>> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const part of request) {
     const chunk = Buffer.from(part as Uint8Array);
     size += chunk.length;
-    if (size > 16384) throw new DomainError(413, "Request body exceeds 16 KiB");
+    if (size > limit)
+      throw new DomainError(
+        413,
+        `Request body exceeds ${Math.floor(limit / 1024)} KiB`,
+      );
     chunks.push(chunk);
   }
   let body: unknown;
@@ -609,6 +624,42 @@ export function makeServer(
       } else if (
         parts[0] === "workspaces" &&
         parts.length === 3 &&
+        (parts[2] === "archive-review" || parts[2] === "git-defaults") &&
+        method === "GET"
+      ) {
+        if (!options.worktreeRoot)
+          throw new DomainError(
+            409,
+            "Local execution is not enabled in this service",
+          );
+        if (url.searchParams.size)
+          throw new DomainError(
+            400,
+            "This reading accepts no query parameters",
+          );
+        const reading =
+          parts[2] === "git-defaults" ? readGitDefaults : reviewLocalArchive;
+        const controller = new AbortController();
+        const abort = () => controller.abort();
+        response.once("close", abort);
+        try {
+          if (response.destroyed) controller.abort();
+          send(
+            response,
+            200,
+            await reading(
+              store,
+              options.worktreeRoot,
+              parts[1]!,
+              controller.signal,
+            ),
+          );
+        } finally {
+          response.off("close", abort);
+        }
+      } else if (
+        parts[0] === "workspaces" &&
+        parts.length === 3 &&
         parts[2] === "archive" &&
         method === "POST"
       ) {
@@ -617,13 +668,9 @@ export function makeServer(
             409,
             "Local execution is not enabled in this service",
           );
-        const body = await readBody(request);
-        if (
-          url.searchParams.size ||
-          Object.keys(body).length !== 1 ||
-          typeof body.discardChanges !== "boolean"
-        )
-          throw new DomainError(400, "Expected only a discardChanges boolean");
+        const choice = archiveChoice(await readBody(request));
+        if (url.searchParams.size)
+          throw new DomainError(400, "Archive accepts no query parameters");
         const controller = new AbortController();
         const abort = () => controller.abort();
         response.once("close", abort);
@@ -636,7 +683,7 @@ export function makeServer(
               store,
               options.worktreeRoot,
               parts[1]!,
-              body.discardChanges,
+              choice,
               controller.signal,
             ),
           );
@@ -856,7 +903,7 @@ export function makeServer(
         parts.length === 1 &&
         method === "POST"
       ) {
-        const body = await readBody(request);
+        const body = await readBody(request, RUN_BODY_BYTES);
         if (typeof body.workspaceId !== "string")
           throw new DomainError(400, "workspaceId is required");
         const workspaceId = body.workspaceId;

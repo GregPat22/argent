@@ -9,16 +9,27 @@ import {
   DRAFT_EVIDENCE_BYTES,
   type DraftEvidencePreview,
 } from "../draft-evidence.js";
+import type { GitDefaults } from "../git-defaults.js";
 import {
+  commitAuthor,
   commitDetails,
+  commitEmail,
   type CommitReceipt,
   type StagedReview,
 } from "../local-commit.js";
+import {
+  ARCHIVE_CLASSES,
+  ARCHIVE_ITEMS_SHOWN,
+  archiveChoice,
+  type ArchiveList,
+  type ArchiveReview,
+} from "../local-archive.js";
 import { validateCheckView } from "./checks.js";
 import {
   DomainError,
   requireInteger,
   requireString,
+  TASK_CHARACTERS,
   type Workspace,
   localAgent,
   type LocalAgent,
@@ -78,15 +89,21 @@ function publicationInput(value: unknown): PublicationInput {
   if (
     !input ||
     Object.keys(input).length !== 4 ||
-    !matches(input.reviewIdentity, CANDIDATE_IDENTITY) ||
-    !githubRepository(input.repository) ||
-    !publicationBaseRef(input.baseBranch) ||
-    !publicationTitle(input.title)
+    !matches(input.reviewIdentity, CANDIDATE_IDENTITY)
   )
+    throw new DomainError(400, "Expected a review identity and draft fields");
+  if (!githubRepository(input.repository))
     throw new DomainError(
       400,
-      "Expected a review identity, a GitHub owner/repository, a base branch and a single-line title",
+      "Enter the GitHub repository as owner/repository, not as a web address.",
     );
+  if (!publicationBaseRef(input.baseBranch))
+    throw new DomainError(
+      400,
+      "Enter the base branch by its name on GitHub, without spaces.",
+    );
+  if (!publicationTitle(input.title))
+    throw new DomainError(400, "Enter a draft title on a single line.");
   return {
     reviewIdentity: input.reviewIdentity,
     repository: input.repository,
@@ -228,7 +245,8 @@ export class DesktopClient {
       typeof method !== "string" ||
       !Array.isArray(args) ||
       args.length > (method === "createRun" ? 6 : 5) ||
-      JSON.stringify(args).length > 20000
+      JSON.stringify(args).length >
+        (method === "createRun" ? 6 * TASK_CHARACTERS.local + 4096 : 20000)
     ) {
       throw new DomainError(400, "Invalid desktop request");
     }
@@ -576,6 +594,35 @@ export class DesktopClient {
           runAction,
         );
       }
+      case "gitDefaults": {
+        if (args.length !== 1 || !uuid(args[0]))
+          throw new DomainError(400, "Expected a workspace");
+        const value = (await send(
+          connection,
+          `/workspaces/${id()}/git-defaults`,
+          "GET",
+          undefined,
+          undefined,
+          15000,
+        )) as GitDefaults | null;
+        const optional = (field: unknown, valid: (v: unknown) => boolean) =>
+          field === null || valid(field);
+        const count = (field: unknown) =>
+          Number.isSafeInteger(field) && (field as number) >= 0;
+        if (
+          !value ||
+          value.workspaceId !== args[0] ||
+          !optional(value.author, commitAuthor) ||
+          !optional(value.email, commitEmail) ||
+          !optional(value.repository, githubRepository) ||
+          !optional(value.baseBranch, publicationBaseRef) ||
+          !optional(value.title, publicationTitle) ||
+          (value.files !== null &&
+            !(count(value.files?.staged) && count(value.files?.unstaged)))
+        )
+          throw new DomainError(502, "Invalid Git settings response");
+        return value;
+      }
       case "reviewStagedCommit":
       case "commitStagedChanges": {
         const reading = method === "reviewStagedCommit";
@@ -660,17 +707,51 @@ export class DesktopClient {
         }
         return review;
       }
-      case "archiveWorkspace": {
-        if (args.length !== 2 || !uuid(args[0]) || typeof args[1] !== "boolean")
-          throw new DomainError(
-            400,
-            "Expected a workspace and a discard choice",
+      case "reviewArchive": {
+        if (args.length !== 1 || !uuid(args[0]))
+          throw new DomainError(400, "Expected a workspace");
+        const review = (await send(
+          connection,
+          `/workspaces/${id()}/archive-review`,
+          "GET",
+          undefined,
+          undefined,
+          REVIEW_LIMITS.timeoutMs + 10000,
+        )) as ArchiveReview | null;
+        const listed = (list: ArchiveList | undefined) =>
+          !!list &&
+          Number.isSafeInteger(list.total) &&
+          Array.isArray(list.items) &&
+          list.items.length === Math.min(list.total, ARCHIVE_ITEMS_SHOWN) &&
+          list.items.every(
+            (item) =>
+              !!item &&
+              typeof item.path === "string" &&
+              item.path.length > 0 &&
+              Number.isSafeInteger(item.files) &&
+              item.files >= 0,
           );
+        if (
+          !review ||
+          review.workspaceId !== args[0] ||
+          !isManagedBranch(args[0], review.branch) ||
+          typeof review.unlistedChanges !== "boolean" ||
+          typeof review.identity !== "string" ||
+          !/^[a-f0-9]{64}$/.test(review.identity) ||
+          !ARCHIVE_CLASSES.every((kind) => listed(review[kind]))
+        )
+          throw new DomainError(502, "Invalid archive review response");
+        return review;
+      }
+      case "archiveWorkspace": {
+        if (args.length !== 2 || !uuid(args[0]))
+          throw new DomainError(400, "Expected a workspace and its choice");
+        const choice = archiveChoice(args[1]);
         const workspace = (await send(
           connection,
           `/workspaces/${id()}/archive`,
           "POST",
-          { discardChanges: args[1] },
+          choice,
           undefined,
           REVIEW_LIMITS.timeoutMs + 10000,
         )) as Workspace | null;
@@ -738,7 +819,7 @@ export class DesktopClient {
           "POST",
           {
             workspaceId: str(0, "workspaceId", 128),
-            task: str(1, "task"),
+            task: str(1, "task", TASK_CHARACTERS.local),
             maxRuntimeMs: requireInteger(args[2], "maxRuntimeMs", 100, 7200000),
             options: args[5],
             permissionMode: args[4] === undefined ? "edits" : args[4],

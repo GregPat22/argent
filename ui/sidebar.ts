@@ -18,12 +18,13 @@ import {
   isWorking,
   rowLabel,
   workspaceDetail,
+  type WorkspaceGroup,
 } from "./model.js";
 import type { Workspace } from "../src/domain.js";
 import { attention, type Attention } from "./attention.js";
 import { lineText } from "./cards.js";
 import { openRowMenu } from "./row-menu.js";
-import { state } from "./state.js";
+import { persistFolds, state } from "./state.js";
 
 let signature = "";
 /** Rows of the current build, updated in place between rebuilds. */
@@ -32,14 +33,16 @@ interface Row {
   glyph: HTMLElement;
   kind: GlyphKind;
   reason: HTMLElement;
+  draft: HTMLElement;
 }
 const rows = new Map<string, Row>();
 
-type GlyphKind = "attention" | "working" | "stopped" | "ready";
+type GlyphKind = "attention" | "working" | "stopped" | "archived" | "ready";
 const GLYPH_LABELS: Record<GlyphKind, string> = {
   attention: "Needs you",
   working: "Working",
   stopped: "Stopped",
+  archived: "Archived",
   ready: "Ready",
 };
 
@@ -59,6 +62,7 @@ function glyphKind(workspace: Workspace, found: Attention | null): GlyphKind {
       return "working";
   }
   if (found?.state === "needs") return "attention";
+  if (workspace.archiveStatus === "archived") return "archived";
   if (state.connected && found?.state === "working") return "working";
   return workspace.state === "stopped" ? "stopped" : "ready";
 }
@@ -92,9 +96,15 @@ function updateRow(workspace: Workspace, entry: Row, now: number): void {
     entry.glyph = fresh;
     entry.kind = kind;
   }
-  const reason = found ? lineText(found.reason) : "";
+  // Its group already says Archived, so the row does not repeat it.
+  const reason = found && kind !== "archived" ? lineText(found.reason) : "";
   if (entry.reason.textContent !== reason) entry.reason.textContent = reason;
   assign(entry.reason, "hidden", !reason);
+  assign(
+    entry.draft,
+    "hidden",
+    selected || !state.drafts.get(workspace.id)?.trim(),
+  );
   // Rail tooltips identify the workspace even when no symbol is available.
   assign(
     entry.row,
@@ -120,6 +130,13 @@ function workspaceRow(workspace: Workspace): HTMLElement {
   const mark = glyph("ready");
   const reason = h("span", { class: "row-reason" });
   reason.hidden = true;
+  const draft = h(
+    "span",
+    { class: "row-draft", title: "Unsent message" },
+    icon("square-pen"),
+    h("span", { class: "sr-only", text: "Unsent message" }),
+  );
+  draft.hidden = true;
   const row = h(
     "button",
     {
@@ -153,6 +170,7 @@ function workspaceRow(workspace: Workspace): HTMLElement {
           text: rowLabel(workspace),
           title: rowLabel(workspace),
         }),
+        draft,
         !!workspace.local &&
           workspace.state !== "stopped" &&
           h("span", { class: "row-agent", text: agentName(workspace.agent) }),
@@ -160,69 +178,73 @@ function workspaceRow(workspace: Workspace): HTMLElement {
       reason,
     ),
   );
-  if (workspace.state === "stopped")
+  if (workspace.state === "stopped" && workspace.archiveStatus !== "archived")
     row.append(
       h("span", {
         class: "row-meta",
         text: archiveLabel(workspace) || "Stopped",
       }),
     );
-  rows.set(workspace.id, { row, glyph: mark, kind: "ready", reason });
+  rows.set(workspace.id, { row, glyph: mark, kind: "ready", reason, draft });
   return h("li", {}, row);
 }
 
+/** An archived workspace: its history opens as before, Restore is beside it. */
 function archivedRow(workspace: Workspace): HTMLElement {
-  const close = () => byId<HTMLDialogElement>("settings-dialog").close();
-  const open = () => {
-    close();
-    actions.selectWorkspace(workspace.id);
-    byId("workspace-menu-button").focus();
-  };
-  const branch = workspace.local!.branch;
-  return h(
-    "div",
-    { class: "archive-row" },
+  const item = workspaceRow(workspace);
+  item.className = "archived-row";
+  item.append(
     h(
       "button",
       {
-        class: "archive-history",
-        data: { workspaceId: workspace.id },
+        class: "icon-button row-restore",
+        title: `Restore ${rowLabel(workspace)} on its kept branch`,
         attrs: {
           type: "button",
-          "aria-label": `Open history for ${rowLabel(workspace)} on ${branch}`,
+          "aria-label": `Restore ${rowLabel(workspace)} on ${workspace.local!.branch}`,
         },
-        on: {
-          click: open,
-          contextmenu: (event) => {
-            close();
-            void openRowMenu(workspace.id, event as MouseEvent);
-          },
-        },
+        on: { click: () => actions.restoreWorkspace(workspace.id) },
       },
-      icon("message-square"),
-      h(
-        "span",
-        {},
-        workspace.name && h("strong", { text: workspace.name }),
-        h("code", { text: branch }),
-      ),
+      icon("archive-restore"),
     ),
-    h("button", {
-      class: "button small archive-restore",
-      text: "Restore",
-      attrs: {
-        type: "button",
-        "aria-label": `Restore ${rowLabel(workspace)} on ${branch}`,
-      },
+  );
+  return item;
+}
+
+/**
+ * The repository's archived workspaces, open until the person folds them.
+ * The count covers what is loaded, so it says when older pages are not.
+ */
+function archivedGroup(group: WorkspaceGroup): HTMLElement {
+  const count = `${group.archived.length}${state.workspaceCursor ? "+" : ""}`;
+  const fold = h(
+    "details",
+    {
+      class: "archived-group",
       on: {
-        click: () => {
-          if (!state.connected || state.mutationBusy) return;
-          open();
-          byId("workspace-restore").click();
+        toggle: () => {
+          if (fold.open === !state.foldedArchives.has(group.key)) return;
+          if (fold.open) state.foldedArchives.delete(group.key);
+          else state.foldedArchives.add(group.key);
+          persistFolds();
         },
       },
-    }),
+    },
+    h(
+      "summary",
+      {
+        title: state.workspaceCursor
+          ? "Older workspaces are not loaded yet. Show them below."
+          : "",
+        attrs: { "aria-label": `Archived in ${group.label}, ${count}` },
+      },
+      h("span", { text: "Archived" }),
+      h("span", { class: "archived-count", text: count }),
+    ),
+    h("ul", { class: "repo-rows" }, ...group.archived.map(archivedRow)),
   );
+  fold.open = !state.foldedArchives.has(group.key);
+  return fold;
 }
 
 export function renderSidebar(): void {
@@ -230,7 +252,12 @@ export function renderSidebar(): void {
   // Selection, glyphs and reasons are kept out of the structure: they change
   // on the existing rows, so the highlight can transition and a poll that
   // finds nothing new writes nothing.
-  const next = JSON.stringify([state.workspaces, state.rail]);
+  const next = JSON.stringify([
+    state.workspaces,
+    state.rail,
+    !!state.workspaceCursor,
+    Array.from(state.foldedArchives),
+  ]);
   if (next !== signature) {
     signature = next;
     rows.clear();
@@ -238,31 +265,13 @@ export function renderSidebar(): void {
       document as Document | undefined
     )?.activeElement?.getAttribute?.("data-workspace-id");
     list.replaceChildren();
-    const archived = byId("archived-list");
-    archived.replaceChildren();
-    let count = 0;
     for (const group of groupWorkspaces(state.workspaces)) {
-      if (group.archived.length) {
-        count += group.archived.length;
-        archived.append(
-          h(
-            "section",
-            { class: "archive-group" },
-            h("h3", {
-              text: group.label,
-              title: group.archived[0]!.local!.repositoryPath,
-            }),
-            ...group.archived.map(archivedRow),
-          ),
-        );
-      }
-      if (!group.items.length) continue;
       const items = h("ul", {
         class: "repo-rows",
       });
       for (const workspace of group.items)
         items.append(workspaceRow(workspace));
-      const first = group.items[0]!;
+      const first = (group.items[0] ?? group.archived[0])!;
       const head = h(
         "div",
         { class: "repo-head" },
@@ -301,32 +310,13 @@ export function renderSidebar(): void {
             attrs: { "aria-label": group.label },
           },
           head,
-          items,
+          group.items.length > 0 && items,
+          group.archived.length > 0 && archivedGroup(group),
         ),
       );
     }
-    setText(
-      "sidebar-empty-title",
-      count ? "No active workspaces" : "No repositories yet",
-    );
-    setText(
-      "sidebar-empty-note",
-      count
-        ? "Find previous work in Settings → Archived."
-        : "Add a local Git repository to create your first workspace.",
-    );
-    setText("archived-count", String(count));
-    setText(
-      "archived-guide",
-      count
-        ? "Open a conversation to review it, or restore its worktree on the kept branch."
-        : "No archived workspaces in the loaded list.",
-    );
     if (focused)
-      for (const group of [
-        ...Array.from(list.children),
-        ...Array.from(archived.children),
-      ])
+      for (const group of Array.from(list.children))
         for (const row of (
           group as HTMLElement
         ).querySelectorAll?.<HTMLElement>("[data-workspace-id]") ?? [])
@@ -340,12 +330,10 @@ export function renderSidebar(): void {
   // The mutation lock can change while the repository rows stay identical.
   for (const add of list.querySelectorAll<HTMLButtonElement>(".repo-add"))
     assign(add, "disabled", !state.connected || state.mutationBusy);
-  for (const restore of byId(
-    "archived-list",
-  ).querySelectorAll<HTMLButtonElement>(".archive-restore"))
+  for (const restore of list.querySelectorAll<HTMLButtonElement>(
+    ".row-restore",
+  ))
     assign(restore, "disabled", !state.connected || state.mutationBusy);
-  show("archived-more", !!state.workspaceCursor);
-  enable("archived-more", state.connected && !state.mutationBusy);
   show("sidebar-empty", list.children.length === 0);
   show("more-workspaces", !!state.workspaceCursor);
   enable("more-workspaces", state.connected && !state.mutationBusy);

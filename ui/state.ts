@@ -2,6 +2,7 @@
 // it returned, plus per-window preferences and the one uncertain submission.
 import type { ModelCatalog } from "../src/desktop/model-catalog.js";
 import type { Head } from "./cards.js";
+import { MESSAGE_CHARACTERS } from "./model.js";
 import type {
   ArtifactView,
   WorkspaceSummary,
@@ -52,6 +53,8 @@ export const state = {
   /** A service from a different Argent build is running: stop it to continue. */
   otherBuild: false,
   mutationBusy: false,
+  /** The archive or restore this window asked for and is waiting on. */
+  moving: null as { workspaceId: string; label: string } | null,
   sending: false,
   pending: null as Pending | null,
   turns: new Map<string, TurnRecord>(),
@@ -60,6 +63,7 @@ export const state = {
   /** Runs that finished while this window watched them: their marks strike in. */
   struck: new Set<string>(),
   showEarlier: new Set<string>(),
+  /** Unsent text by workspace; the welcome screen's is under `WELCOME`. */
   drafts: new Map<string, string>(),
   permission: new Map<string, PermissionMode>(),
   welcomeAgent: "claude-code" as LocalAgent,
@@ -76,6 +80,8 @@ export const state = {
   commits: new Map<string, Head>(),
   /** The sidebar is collapsed to its rail: a display preference. */
   rail: false,
+  /** Repositories whose Archived group the person folded: a display preference. */
+  foldedArchives: new Set<string>(),
 };
 
 export function currentWorkspace(): Workspace | undefined {
@@ -100,11 +106,76 @@ export function turnRecord(runId: string): TurnRecord {
   return record;
 }
 
+export const WELCOME = "welcome";
+const DRAFTS = "argent.drafts";
+
+/** Keeps unsent text for this workspace, here and across restarts. */
+export function keepDraft(key: string, text: string): void {
+  if ((state.drafts.get(key) ?? "") === text) return;
+  if (text) state.drafts.set(key, text);
+  else state.drafts.delete(key);
+  try {
+    if (state.drafts.size)
+      localStorage.setItem(
+        DRAFTS,
+        JSON.stringify(Array.from(state.drafts.entries())),
+      );
+    else localStorage.removeItem(DRAFTS);
+  } catch {
+    /* A draft that cannot be saved stays in this window. */
+  }
+}
+
+function restoreDrafts(): void {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(DRAFTS) ?? "[]");
+    if (Array.isArray(saved))
+      for (const entry of saved)
+        if (
+          Array.isArray(entry) &&
+          typeof entry[0] === "string" &&
+          typeof entry[1] === "string"
+        )
+          state.drafts.set(entry[0], entry[1]);
+  } catch {
+    /* Damaged drafts must not prevent launch. */
+  }
+}
+
+function restoreFolds(): void {
+  try {
+    const keys: unknown = JSON.parse(
+      localStorage.getItem("argent.folded-archives") ?? "[]",
+    );
+    if (Array.isArray(keys))
+      state.foldedArchives = new Set(
+        keys.filter((key): key is string => typeof key === "string"),
+      );
+  } catch {
+    /* Every group opens when the saved folds cannot be read. */
+  }
+}
+
+export function persistFolds(): void {
+  try {
+    if (state.foldedArchives.size)
+      localStorage.setItem(
+        "argent.folded-archives",
+        JSON.stringify(Array.from(state.foldedArchives)),
+      );
+    else localStorage.removeItem("argent.folded-archives");
+  } catch {
+    /* A display preference that cannot be saved lasts for this window. */
+  }
+}
+
 export function restore(): void {
   try {
     // Launch opens on the welcome screen; drop the selection earlier builds kept.
     localStorage.removeItem("argent.selection");
     state.rail = localStorage.getItem("argent.sidebar") === "rail";
+    restoreFolds();
+    restoreDrafts();
     const value: unknown = JSON.parse(
       localStorage.getItem("argent.pending") ?? "null",
     );
@@ -113,7 +184,7 @@ export function restore(): void {
       if (
         typeof row.workspaceId === "string" &&
         typeof row.task === "string" &&
-        row.task.length <= 4000 &&
+        row.task.length <= MESSAGE_CHARACTERS.local &&
         typeof row.maxRuntimeMs === "number" &&
         typeof row.key === "string"
       ) {

@@ -35,6 +35,8 @@ async function launch(
     failRuns?: boolean;
     /** An unconfirmed submission saved before the restart. */
     pending?: Record<string, unknown>;
+    /** What earlier launches saved in this window's storage. */
+    storage?: Map<string, string>;
   } = {},
 ) {
   const local = options.local ?? true;
@@ -133,9 +135,9 @@ async function launch(
       getItem: (key: string) =>
         key === "argent.pending" && options.pending
           ? JSON.stringify(options.pending)
-          : null,
-      setItem: () => {},
-      removeItem: () => {},
+          : (options.storage?.get(key) ?? null),
+      setItem: (key: string, value: string) => options.storage?.set(key, value),
+      removeItem: (key: string) => options.storage?.delete(key),
     },
     setTimeout: (callback: () => void) => {
       timer = callback;
@@ -227,6 +229,83 @@ test("first message keeps the draft on picker cancellation and sends once after 
   assert.deepEqual(ui.created, [
     ["workspace", "Inspect the repository", 1800000, "key-1", "edits"],
   ]);
+});
+
+test("unsent text survives a restart, in the workspace and on the welcome screen", async () => {
+  const storage = new Map<string, string>();
+  const first = await launch({ firstLaunch: true, storage });
+  first.element("welcome-input").value = "Plan the invoices";
+  first.element("welcome-input").fire("input");
+  // The next launch has a workspace now, and the welcome text is still there.
+  const second = await launch({ storage });
+  assert.equal(second.element("welcome-input").value, "Plan the invoices");
+  await second.type("Also handle credit notes");
+  const third = await launch({ storage });
+  assert.equal(third.composer.value, "Also handle credit notes");
+  assert.equal(third.created.length, 0);
+  // A rejected message comes back as a draft; a sent one leaves none.
+  third.failWith(
+    new Error("Request rejected (409): Claude Code is signed out"),
+  );
+  await third.enter();
+  assert.equal(
+    (await launch({ storage })).composer.value,
+    "Also handle credit notes",
+  );
+  third.failWith(null);
+  await third.enter();
+  assert.equal(third.created.length, 2);
+  assert.equal((await launch({ storage })).composer.value, "");
+});
+
+test("damaged saved drafts do not prevent launch", async () => {
+  for (const saved of ["{", "[1, [2, 3]]", '{"workspace":"x"}']) {
+    const ui = await launch({ storage: new Map([["argent.drafts", saved]]) });
+    assert.equal(ui.composer.disabled, false);
+    assert.equal(ui.composer.value, "");
+  }
+});
+
+test("a message over the limit is kept whole, says by how much and is never sent", async () => {
+  const ui = await launch();
+  const field = ui.element("composer-input");
+  const long = "x".repeat(20003);
+  field.value = long;
+  field.fire("input");
+  assert.equal(ui.element("composer-submit").disabled, true);
+  assert.match(
+    ui.element("composer-status").textContent,
+    /^3 characters over the limit of 20,000\. Nothing was cut\./,
+  );
+  field.fire("keydown", { key: "Enter" });
+  await settle();
+  assert.equal(ui.created.length, 0);
+  assert.equal(field.value, long);
+  field.value = long.slice(3);
+  field.fire("input");
+  assert.equal(ui.element("composer-status").textContent, "");
+  ui.element("composer-form").fire("submit");
+  await settle();
+  assert.equal(ui.created[0]![1].length, 20000);
+
+  const first = await launch({ firstLaunch: true });
+  const welcome = first.element("welcome-input");
+  welcome.value = long;
+  welcome.fire("input");
+  assert.equal(first.element("welcome-send").disabled, true);
+  assert.equal(first.element("welcome-limit").hidden, false);
+  welcome.fire("keydown", { key: "Enter" });
+  await settle();
+  assert.equal(first.folderPicks, 0);
+
+  // A scripted demo keeps its smaller limit.
+  const demo = await launch({ local: false });
+  demo.element("composer-input").value = "x".repeat(4001);
+  demo.element("composer-input").fire("input");
+  assert.match(
+    demo.element("composer-status").textContent,
+    /over the limit of 4,000/,
+  );
 });
 
 test("adding a repository explicitly carries the first draft and waits for Send", async () => {

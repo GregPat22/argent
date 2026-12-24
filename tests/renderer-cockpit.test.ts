@@ -179,6 +179,8 @@ async function launch(
     events?: Record<string, RunEvent[]>;
     /** Whether the base commands are approved, when a turn end reads it. */
     approved?: boolean;
+    gitDefaults?: (id: string) => Promise<unknown>;
+    nothingStaged?: boolean;
   } = {},
 ) {
   const { element, document } = fakeDocument();
@@ -197,6 +199,7 @@ async function launch(
   const roadmapReads: Deferred<RoadmapReading>[] = [];
   const candidateReads: Deferred<RoadmapCandidates>[] = [];
   const choices: string[] = [];
+  const commitReviews: unknown[] = [];
   const pending = <T>(list: Deferred<T>[], id: string) =>
     new Promise<T>((resolve, reject) => list.push({ id, resolve, reject }));
   const media = (query: string) => ({
@@ -285,10 +288,19 @@ async function launch(
             diffSha256: "a".repeat(64),
           },
         }),
-        reviewStagedCommit: async () => ({
-          files: [{ path: "reviewed.txt", status: "added", binary: true }],
-          identity: "fixture",
-        }),
+        gitDefaults: (id: string) => {
+          if (options.gitDefaults) return options.gitDefaults(id);
+          return Promise.reject(new Error("Not read in this test"));
+        },
+        reviewStagedCommit: async (_id: string, details: unknown) => {
+          commitReviews.push(details);
+          return {
+            files: options.nothingStaged
+              ? []
+              : [{ path: "reviewed.txt", status: "added", binary: true }],
+            identity: "fixture",
+          };
+        },
         commitStagedChanges: async () => ({ commitSha: D }),
         latestCheck: (id: string) => pending(checkReads, id),
         publicationStatus: (id: string) => pending(receiptReads, id),
@@ -323,6 +335,7 @@ async function launch(
     roadmapReads,
     candidateReads,
     choices,
+    commitReviews,
     glance,
     summaryReads,
     reconciles,
@@ -406,6 +419,117 @@ test("the workspace menu offers staged review without a recommendation or automa
   button.click();
   assert.equal(app.element("commit-dialog").open, true);
   assert.equal(app.element("commit-confirm").disabled, true);
+});
+
+const known = {
+  workspaceId: "one",
+  author: "Sample Person",
+  email: "person@example.invalid",
+  files: { staged: 1, unstaged: 2 },
+  repository: null,
+  baseBranch: "main",
+  title: null,
+};
+
+test("the commit form starts from Git's identity, says what is left out and keeps the message", async () => {
+  const app = await launch({
+    runs: [run("r1", "completed")],
+    turnHead: BASE,
+    gitDefaults: async () => known,
+  });
+  const field = (id: string) => app.element("commit-" + id);
+  const type = (id: string, value: string) => {
+    field(id).value = value;
+    field(id).fire("input");
+  };
+  app.element("workspace-commit").click();
+  await settle();
+  assert.equal(field("author").value, "Sample Person");
+  assert.equal(field("email").value, "person@example.invalid");
+  assert.equal(
+    field("staged-text").textContent,
+    "1 file staged for this commit. 2 files have changes that are not staged and will not be in this commit.",
+  );
+  assert.equal(field("stage-help").hidden, false);
+
+  field("review").click();
+  await settle();
+  assert.equal(app.commitReviews.length, 0);
+  assert.equal(
+    field("status").textContent,
+    "Enter a commit message, then review.",
+  );
+
+  type("message", "Round invoices");
+  type("email", "other@example.invalid");
+  field("close").click();
+  field("dialog").fire("close");
+  app.element("workspace-commit").click();
+  await settle();
+  assert.equal(field("message").value, "Round invoices");
+
+  field("review").click();
+  await settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(app.commitReviews)), [
+    {
+      author: "Sample Person",
+      email: "person@example.invalid",
+      message: "Round invoices",
+    },
+  ]);
+  assert.equal(field("done").hidden, true);
+  field("confirm").click();
+  await settle();
+  assert.match(field("status").textContent, /nothing was pushed/);
+  assert.equal(field("review").hidden, true);
+  assert.equal(field("confirm").hidden, true);
+  field("done").click();
+  assert.equal(field("dialog").open, false);
+  field("dialog").fire("close");
+  app.element("workspace-commit").click();
+  await settle();
+  assert.equal(field("message").value, "", "a committed message is not kept");
+});
+
+test("a slow Git reading never replaces what was typed, or fills another workspace's form", async () => {
+  const reads: { id: string; resolve: (value: unknown) => void }[] = [];
+  const app = await launch({
+    turnHead: BASE,
+    nothingStaged: true,
+    gitDefaults: (id) => new Promise((resolve) => reads.push({ id, resolve })),
+  });
+  app.element("workspace-commit").click();
+  app.element("commit-author").value = "Typed Name";
+  app.element("commit-author").fire("input");
+  reads[0]!.resolve(known);
+  await settle();
+  assert.equal(app.element("commit-author").value, "Typed Name");
+  assert.equal(app.element("commit-email").value, "person@example.invalid");
+
+  app.element("commit-message").value = "First workspace's message";
+  app.element("commit-message").fire("input");
+  app.element("commit-review").click();
+  await settle();
+  reads[1]!.resolve({ ...known, files: { staged: 0, unstaged: 1 } });
+  await settle();
+  assert.equal(
+    app.element("commit-staged-text").textContent,
+    "Nothing is staged yet. 1 changed file is waiting to be staged.",
+  );
+  assert.equal(app.element("commit-confirm").disabled, true);
+
+  app.element("commit-close").click();
+  app.element("commit-dialog").fire("close");
+  app.element("workspace-commit").click();
+  app.element("commit-close").click();
+  app.element("commit-dialog").fire("close");
+  await app.select("two");
+  app.element("workspace-commit").click();
+  assert.equal(app.element("commit-message").value, "");
+  assert.equal(reads.at(-1)!.id, "two");
+  reads.at(-2)!.resolve({ ...known, author: "First Workspace" });
+  await settle();
+  assert.equal(app.element("commit-author").value, "");
 });
 
 for (const previous of [null, check("c1")] as const)
@@ -995,10 +1119,7 @@ test("Needs you appears last, only for another workspace that needs the person",
   assert.equal(body.hidden, false);
   const row = body.find((node) => node.className === "needs-row");
   assert.ok(row);
-  assert.equal(
-    row.getAttribute("aria-label"),
-    "argent/two: Claude Code failed",
-  );
+  assert.equal(row.getAttribute("aria-label"), "argent/two: Last task failed");
   row.click();
   await settle();
   await settle();

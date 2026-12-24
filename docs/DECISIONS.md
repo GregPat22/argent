@@ -99,6 +99,15 @@ truncated text. File identity, lossless editing and concurrent writes need
 review before a write operation can be accepted. The existing read contract
 and release sequence stand.
 
+### Archived workspaces stay in the sidebar — 22 December 2026
+
+Accepted by the maintainers. Archived work that leaves the sidebar looks lost,
+so a confirmed archive stays under its repository, in an
+[Archived group](specs/0021-local-workspace-lifecycle.md#archived-workspaces-stay-in-the-sidebar)
+that is open by default. Its conversation stays readable and Restore is on the
+row and in the conversation. This replaces the move to Settings of 18 December.
+Archive is still the only removal, and Argent never deletes a branch.
+
 ### Desktop navigation and activity (in development) — 18 December 2026
 
 The [cockpit revision](specs/0020-cockpit.md#desktop-interaction-revision-in-development)
@@ -109,8 +118,9 @@ affected record. Show the latest agent comment beside a folded activity log.
 The plan and worktrees share a map with distinct sources. Expanding Changed
 files there requests the same reading as expanding Changes in the column.
 
-[Settings → Archived](specs/0021-local-workspace-lifecycle.md#archive-navigation-revision-in-development)
-replaces the sidebar fold. The archive, restore, consent and local execution
+This entry also moved archived workspaces into Settings, which the
+[22 December entry](#archived-workspaces-stay-in-the-sidebar--22-december-2026)
+reverses. The archive, restore, consent and local execution
 contracts remain unchanged.
 
 ### Message permissions in the composer — 18 December 2026

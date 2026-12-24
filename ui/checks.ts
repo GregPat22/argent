@@ -155,7 +155,11 @@ async function read(auto = false) {
           ? `${noun} failed before a result could be recorded`
           : `${noun} ${result.status}`;
     status(
-      active(result) ? activeLine(result) : `${label}. Refresh to read again.`,
+      active(result)
+        ? activeLine(result)
+        : result.result && result.freshness === "stale"
+          ? `${label}: it cannot vouch for the workspace as it is now. Refresh only reads the result again. For a new one, commit your changes and review the commit in Commands.`
+          : `${label}. Refresh to read again.`,
     );
     verdict(
       !result.result

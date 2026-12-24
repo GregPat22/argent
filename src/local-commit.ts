@@ -68,6 +68,20 @@ const oid = (bytes: Buffer) => {
   return text.slice(0, -1);
 };
 
+const wellFormed = (value: string) => !/[\uD800-\uDFFF]/u.test(value);
+/** A name Git can record as an author: no angle bracket or control character. */
+export const commitAuthor = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.trim().length > 0 &&
+  value.length <= 150 &&
+  !/[<>\x00-\x1f\x7f]/.test(value) &&
+  wellFormed(value);
+export const commitEmail = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.length <= 254 &&
+  /^[^@\s<>\x00-\x1f\x7f]+@[^@\s<>\x00-\x1f\x7f]+$/.test(value) &&
+  wellFormed(value);
+
 export function commitDetails(value: unknown): CommitDetails {
   if (
     !value ||
@@ -81,10 +95,10 @@ export function commitDetails(value: unknown): CommitDetails {
     email = requireString(data.email, "email", 254).trim(),
     message = requireString(data.message, "message", 2000).trim();
   if (
-    /[<>\x00-\x1f\x7f]/.test(author) ||
-    !/^[^@\s<>\x00-\x1f\x7f]+@[^@\s<>\x00-\x1f\x7f]+$/.test(email) ||
+    !commitAuthor(author) ||
+    !commitEmail(email) ||
     /[\x00-\x08\x0b-\x1f\x7f]/.test(message) ||
-    [author, email, message].some((v) => /[\uD800-\uDFFF]/u.test(v))
+    !wellFormed(message)
   )
     throw new DomainError(
       400,

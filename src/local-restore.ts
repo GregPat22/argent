@@ -157,6 +157,8 @@ export async function restoreLocalWorkspace(
     );
   }
   const ref = `refs/heads/${local.branch}`;
+  const short = tip.slice(0, 7);
+  const noBranch = `The branch ${local.branch} no longer exists in ${local.repositoryPath}. To bring it back, run "git branch ${local.branch} ${short}" there, then restore again. Nothing was changed.`;
   // One listing that succeeds whether or not the ref is symbolic, so a Git
   // failure refuses instead of reading as "not symbolic".
   let listed: string[];
@@ -177,10 +179,7 @@ export async function restoreLocalWorkspace(
       `The branch ${local.branch} could not be read. Restore refused; nothing was changed.`,
     );
   }
-  if (!listed.length)
-    throw refuse(
-      `The branch ${local.branch} no longer exists. Restore refused; nothing was changed.`,
-    );
+  if (!listed.length) throw refuse(noBranch);
   if (listed.length !== 1 || listed[0] !== `${ref}\0`)
     throw refuse(
       `The branch ${local.branch} is now a symbolic reference. Restore refused; nothing was changed.`,
@@ -195,13 +194,11 @@ export async function restoreLocalWorkspace(
   } catch (error) {
     if (error instanceof UncertainExecutionError) throw error;
     signal.throwIfAborted();
-    throw refuse(
-      `The branch ${local.branch} no longer exists. Restore refused; nothing was changed.`,
-    );
+    throw refuse(noBranch);
   }
   if (current !== tip)
     throw refuse(
-      `The branch ${local.branch} moved since it was archived (it was ${tip.slice(0, 7)}, now ${current.slice(0, 7)}). Restore refused; nothing was changed.`,
+      `The branch ${local.branch} moved since it was archived (it was ${short}, now ${current.slice(0, 7)}). Restore brings back only what was archived. Keep the new commits on another branch, put this one back at ${short}, then restore again. Nothing was changed.`,
     );
   const listing = (
     await text(
@@ -214,14 +211,22 @@ export async function restoreLocalWorkspace(
   // Checked first: such a record can still name the branch.
   if (listing.includes(`worktree ${local.worktreePath}`))
     throw refuse(
-      "Git still has a worktree registered where this workspace would be restored. Restore refused; nothing was changed.",
+      `Git still has a worktree registered at ${local.worktreePath}. If that folder is gone, run "git worktree prune" in ${local.repositoryPath}, then restore again. Nothing was changed.`,
     );
-  if (
-    listing.includes(`branch ${ref}`) ||
-    (await inProgressElsewhere(local.repositoryPath, ref, signal))
-  )
+  const held = listing.indexOf(`branch ${ref}`);
+  if (held >= 0) {
+    // Each record starts with its folder, before the branch it is on.
+    const folder = listing
+      .slice(0, held)
+      .findLast((line) => line.startsWith("worktree "))
+      ?.slice("worktree ".length);
     throw refuse(
-      `The branch ${local.branch} is checked out in another folder. Restore refused; nothing was changed.`,
+      `The branch ${local.branch} is checked out in another folder${folder ? `: ${folder}` : ""}. Switch that folder to another branch, then restore again. Nothing was changed.`,
+    );
+  }
+  if (await inProgressElsewhere(local.repositoryPath, ref, signal))
+    throw refuse(
+      `The branch ${local.branch} is checked out in another folder, in a rebase or bisect. Finish or abort it there, then restore again. Nothing was changed.`,
     );
   const occupied = await lstat(local.worktreePath).then(
     () => true,
@@ -232,7 +237,7 @@ export async function restoreLocalWorkspace(
   );
   if (occupied)
     throw refuse(
-      "A folder already exists where this workspace would be restored. Restore refused; nothing was changed.",
+      `A folder already exists at ${local.worktreePath}, where this workspace would be restored. Move or rename that folder, then restore again. Nothing was changed.`,
     );
   signal.throwIfAborted();
   // From here the response socket is not the owner. An uncertain outcome is

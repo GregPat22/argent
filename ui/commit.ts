@@ -3,12 +3,14 @@ import { actions, api } from "./actions.js";
 import { argumentText } from "./commands.js";
 import { renderDiff } from "./diff-view.js";
 import { byId, enable, h, setClass, setText, show } from "./dom.js";
-import { isActive, isLocal, readableError } from "./model.js";
-import { currentWorkspace, state } from "./state.js";
+import { isActive, isLocal, plural, readableError } from "./model.js";
+import { currentWorkspace, keepDraft, state } from "./state.js";
 
 let workspaceId = "",
   generation = 0,
-  pending = false;
+  pending = false,
+  created = false,
+  opening = 0;
 let review: StagedReview | null = null;
 const dialog = () => byId<HTMLDialogElement>("commit-dialog");
 const field = (id: string) => byId<HTMLInputElement>(id);
@@ -17,10 +19,13 @@ const details = () => ({
   email: field("commit-email").value.trim(),
   message: field("commit-message").value.trim(),
 });
+/** An unfinished message is kept like an unsent task, under its own key. */
+const messageDraft = (id: string) => "commit:" + id;
 function clear() {
   generation++;
   review = null;
   pending = false;
+  created = false;
   byId("commit-files").replaceChildren();
   setText("commit-status", "");
   enable("commit-confirm", false);
@@ -56,7 +61,11 @@ export function renderCommit() {
     "commit-confirm",
     commitEligible() && !pending && !!review?.files.length,
   );
-  // The main button is the next step: review, then create the commit.
+  // The main button is the next step: review, create the commit, then leave.
+  show("commit-review", !created);
+  show("commit-confirm", !created);
+  show("commit-done", created);
+  show("commit-fields", !created);
   setClass(byId("commit-review"), "primary", !review?.files.length);
   setClass(byId("commit-confirm"), "primary", !!review?.files.length);
 }
@@ -66,22 +75,84 @@ function openCommit() {
   if (!commitEligible() || dialog().open) return;
   clear();
   workspaceId = state.selectedWorkspace;
-  for (const id of ["commit-author", "commit-email", "commit-message"])
-    field(id).value = "";
+  field("commit-author").value = "";
+  field("commit-email").value = "";
+  field("commit-message").value =
+    state.drafts.get(messageDraft(workspaceId)) ?? "";
+  show("commit-staged", false);
+  setText("commit-copy-path", "Copy worktree path");
   byId("workspace-menu").hidePopover?.();
   dialog().showModal();
-  field("commit-author").focus();
+  field("commit-message").focus();
   renderCommit();
+  void readDefaults(workspaceId, ++opening);
+}
+/** Fills in what Git knows, without replacing anything already typed. */
+async function readDefaults(id: string, opened: number) {
+  const current = () =>
+    opened === opening &&
+    dialog().open &&
+    workspaceId === id &&
+    state.selectedWorkspace === id;
+  try {
+    const known = await api().gitDefaults(id);
+    if (!current()) return;
+    if (!field("commit-author").value)
+      field("commit-author").value = known.author ?? "";
+    if (!field("commit-email").value)
+      field("commit-email").value = known.email ?? "";
+    // A review that finished first has the newer answer.
+    if (known.files && !review?.files.length && !created)
+      showStaged(known.files);
+  } catch (error) {
+    if (current() && !byId("commit-status").textContent)
+      setText("commit-status", readableError(error));
+  }
+}
+function showStaged({
+  staged,
+  unstaged,
+}: {
+  staged: number;
+  unstaged: number;
+}) {
+  const left = !unstaged
+    ? ""
+    : staged
+      ? ` ${plural(unstaged, "file")} ${unstaged === 1 ? "has" : "have"} changes that are not staged and will not be in this commit.`
+      : ` ${plural(unstaged, "changed file")} ${unstaged === 1 ? "is" : "are"} waiting to be staged.`;
+  setText(
+    "commit-staged-text",
+    staged
+      ? `${plural(staged, "file")} staged for this commit.${left}`
+      : unstaged
+        ? `Nothing is staged yet.${left}`
+        : "There is nothing to commit: no file has changed since the last commit.",
+  );
+  show("commit-stage-help", unstaged > 0);
+  show("commit-staged", true);
+}
+function copyPath() {
+  const path = currentWorkspace()?.local?.worktreePath;
+  if (!path) return;
+  void navigator.clipboard.writeText(path).then(
+    () => setText("commit-copy-path", "Path copied"),
+    () => setText("commit-copy-path", "The path could not be copied"),
+  );
 }
 export function wireCommit() {
   byId("workspace-commit").addEventListener("click", () => openCommit());
   byId("commit-close").addEventListener("click", () => dialog().close());
+  byId("commit-done").addEventListener("click", () => dialog().close());
+  byId("commit-copy-path").addEventListener("click", () => copyPath());
   dialog().addEventListener("close", () => {
     clear();
     byId("workspace-menu-button").focus();
   });
   for (const id of ["commit-author", "commit-email", "commit-message"])
     field(id).addEventListener("input", () => {
+      if (id === "commit-message")
+        keepDraft(messageDraft(workspaceId), field(id).value);
       clear();
       renderCommit();
     });
@@ -97,8 +168,22 @@ async function execute(confirm: boolean) {
     (confirm && !review?.files.length)
   )
     return;
-  const input = details(),
-    expected = review?.identity,
+  const input = details();
+  const empty = (
+    [
+      ["commit-message", input.message, "a commit message"],
+      ["commit-author", input.author, "an author name"],
+      ["commit-email", input.email, "an author email"],
+    ] as const
+  ).find(([, value]) => !value);
+  if (empty) {
+    clear();
+    setText("commit-status", `Enter ${empty[2]}, then review.`);
+    renderCommit();
+    field(empty[0]).focus();
+    return;
+  }
+  const expected = review?.identity,
     id = workspaceId;
   clear();
   const version = generation;
@@ -119,8 +204,16 @@ async function execute(confirm: boolean) {
       actions.noteCommit(id, receipt.commitSha);
       // A poll in flight may still hold the pending commit intent.
       await actions.rereadWorkspace(id);
-      if (valid())
-        setText("commit-status", `Created commit ${receipt.commitSha}.`);
+      keepDraft(messageDraft(id), "");
+      if (valid()) {
+        created = true;
+        field("commit-message").value = "";
+        show("commit-staged", false);
+        setText(
+          "commit-status",
+          `Created commit ${receipt.commitSha}. It is on this Mac only; nothing was pushed.`,
+        );
+      }
       void actions.refresh();
       return;
     }
@@ -131,6 +224,7 @@ async function execute(confirm: boolean) {
       h("dt", { text: term }),
       h("dd", { class: mono ? "mono" : "", text: value }),
     ];
+    show("commit-staged", false);
     if (result.files.length)
       byId("commit-status").replaceChildren(
         h(
@@ -143,11 +237,16 @@ async function execute(confirm: boolean) {
           ...fact("Message", result.message),
         ),
       );
-    else
-      setText(
-        "commit-status",
-        "Nothing staged. Stage your changes in this workspace, then review again.",
-      );
+    else {
+      setText("commit-status", "");
+      await readDefaults(id, opening);
+      if (!valid()) return;
+      if (byId("commit-staged").hidden)
+        setText(
+          "commit-status",
+          "Nothing is staged yet. Stage your changes, then review again.",
+        );
+    }
     for (const file of result.files) {
       // Every line stays visible: this is the content about to be committed.
       const pre = h("pre", { class: "review-diff" });
@@ -176,6 +275,10 @@ async function execute(confirm: boolean) {
     if (valid()) {
       pending = false;
       renderCommit();
+      if (created) byId("commit-done").focus();
+      // The form fills a small window, so bring what was reviewed into view.
+      else if (review?.files.length)
+        byId("commit-status").scrollIntoView?.({ block: "start" });
     }
   }
 }

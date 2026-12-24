@@ -5,8 +5,8 @@ Status: acceptance criteria for item 15 in the [work queue](../../ROADMAP.md#wor
 [implementation evidence](#naming-implementation-evidence). The
 [existing archive](0013-local-mvp.md#local-archive-acceptance) removes
 the worktree and keeps the branch, and the
-[folded Archived group](#archived-group-implementation-evidence) is
-implemented, as is [Restore](#restore-implementation-evidence). There is
+[Archived group](#archived-workspaces-stay-in-the-sidebar) under each
+repository is implemented, as is [Restore](#restore-implementation-evidence). There is
 no separate Delete ([12 December decision](../DECISIONS.md#removing-a-workspace-is-archive-then-restore--12-december-2026)).
 
 ## Identify a workspace
@@ -21,6 +21,17 @@ no separate Delete ([12 December decision](../DECISIONS.md#removing-a-workspace-
   names, comparing trimmed names without case distinctions in that repository.
   Show the assigned symbol and actual branch even after rename. Restart must
   preserve both. Existing workspaces keep their IDs, history and branches.
+
+### The name comes first
+
+At `3244a84` the sidebar said "Titanium" while the header said
+`my-app / argent/titanium`, and "Claude Code" on every row cut longer names.
+
+- The header shows the repository, the workspace's name as its title, and the
+  branch. When room runs out each is shortened and none disappears.
+  A workspace from before names shows its repository and branch.
+- A sidebar row hides the agent label when the whole name needs that room. The
+  agent stays visible in the composer.
 
 ### Rename corrections (in development)
 
@@ -80,7 +91,7 @@ renames a workspace in the app built from `main`.
 ## Archive and restore
 
 Archive keeps the local branch and conversation. After confirmed removal,
-show the entry only in a collapsed Archived group. Restore attaches a new
+show the entry in the Archived group of its repository. Restore attaches a new
 managed worktree to the kept branch and returns the same entry to the active
 list. Require evidence that the branch and repository still match the archive
 record. A missing, moved or already checked-out branch blocks restore; never
@@ -99,7 +110,100 @@ a switch. Returning there must show the warning until dismissed or a
 new action clears it. Switching must never repeat the archive request.
 Renderer fixtures cover both response orders and dismissal.
 
-### Archive navigation revision (in development)
+### Archived workspaces stay in the sidebar
+
+A walkthrough of `3244a84` on 22 December 2026 archived a workspace and then
+looked for it. The row had left the sidebar, the message box still asked "What
+should Claude Code do here?" although it was disabled, and Restore was only in
+the workspace menu or a closed section of Settings. This replaces the
+[navigation revision](#archive-navigation-revision-replaced) below.
+
+- A confirmed archive stays in the sidebar, in an **Archived** group after its
+  repository's active workspaces. The group is open until the person folds it;
+  the fold is remembered across launches. Archiving opens it again, to show
+  where the workspace went.
+- Each archived row opens its conversation and has its own Restore button. The
+  collapsed rail shows an archived workspace only while it is the one in view.
+- Workspaces are read a page at a time. While older ones are not loaded, the
+  group's count ends in `+`, so it never claims to be the total.
+- An open archived workspace shows, where a message would be typed, that the
+  worktree folder was removed, that the branch and conversation are kept, and
+  **Restore workspace**. A typed message is kept. Only an unconfirmed message
+  keeps the composer in view, until it is dismissed.
+- A message box that accepts nothing never asks for a task.
+- While Archive or Restore is running, the header says so.
+- An archive or restore that needs attention stays with the active workspaces
+  and offers no Restore.
+
+Renderer tests cover the group, its fold, the count with a second page,
+Restore from a row that is not in view and the kept draft. The desktop
+workspace walkthrough checks that the row, the notice and Restore are visible
+without scrolling.
+
+### Review before archiving
+
+At `3244a84` a worktree with only an ignored `node_modules` folder could not be
+archived, although `git status` was empty. The refusal came after confirming,
+named no file and offered one choice: discard everything, including an ignored
+`.env.local`.
+
+- Opening the archive dialog reads the folder and changes nothing. The dialog
+  names the workspace, says what is removed and kept, and says that Restore
+  brings it back. Nothing can be confirmed before the reading arrives.
+- Files the commit does not hold are listed by what losing them costs, each
+  kind under its own unticked choice:
+  1. **Uncommitted changes**: edited, staged, deleted or new files, and empty
+     folders. Edits hidden from Git's status are reported too.
+  2. **Ignored items that Git has no copy of**, such as `.env.local` or
+     `build/`.
+  3. **Items that can be reinstalled**: ignored entries on a short fixed list,
+     such as `node_modules` and `__pycache__`. Anything else that is ignored
+     counts as the second kind, as does a folder holding both.
+- Every kind present must be ticked before Archive is enabled. Ticking one kind
+  never covers another. With nothing in the way there is nothing to tick.
+- A choice covers only the files it was made for. The service reads the folder
+  again and refuses, removing nothing, when a path, size or time of the first
+  two kinds changed, or a new kind appeared. Files changing inside a
+  reinstallable folder do not ask again.
+- With nothing ticked, the byte-level comparison with the commit still applies.
+  Git is told to force the removal only for ticked uncommitted changes.
+- The dialog shows the first 50 paths of each kind and the full count.
+- The [security rules of Archive](0013-local-mvp.md#local-archive-acceptance)
+  stay as they are.
+
+Service tests cover each kind, a choice that leaves one out, an edit after the
+list was shown and an edit hidden with `--assume-unchanged`. Renderer tests
+cover the separate choices and a folder that cannot be read.
+
+### Refusals name the cause
+
+With its repository folder moved, a workspace at `3244a84` refused Archive with
+"Worktree ownership or contents could not be confirmed", failed a turn with
+"Git filter or hook configuration cannot be read safely" and gave a third
+message in Commands.
+
+- Archive, a turn, Changes, Commands, commit and publication name the missing
+  repository or worktree folder and say to put it back at its path. Once it is
+  back, the same action works.
+- The archive dialog shows a refusal before anything can be confirmed. It names
+  the other branch, a detached worktree, a Git lock, or the entry in the way
+  (another repository, a socket or pipe, another disk), each with the step that
+  clears it.
+- The candidate review says how many files are uncommitted, that checks run on
+  a commit, and what to do. Without approved commands it says to approve them.
+  Only a mismatch that Git's own status does not show gets the general refusal.
+- A refused restore names the folder in the way or the folder that has the
+  branch, gives the command that recovers a deleted branch or clears a leftover
+  registration, and says that nothing was changed.
+- A repository that is gone for good still cannot be archived: Argent cannot
+  confirm what it would remove. There is no action to forget the entry.
+
+Service tests move each folder away and back through every one of these reads.
+
+### Archive navigation revision (replaced)
+
+Between 18 and 22 December 2026 the group was a section of Settings, as
+described here.
 
 Move the folded Archived group to Settings. Show repository and branch
 alongside the workspace name. Opening history and restoring the kept branch
@@ -112,7 +216,9 @@ row and a right-click restore at the same tip. The usability review in
 
 ### Archived group implementation evidence
 
-What `main` does:
+This records the original fold. The
+[current criteria](#archived-workspaces-stay-in-the-sidebar) replace its
+closed default.
 
 - In the original layout, each repository in the sidebar lists its active workspaces, then a folded
   **Archived** group with a count, shown only when that repository has a

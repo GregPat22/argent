@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync, statSync } from "node:fs";
 import { lstat, realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { DomainError, type LocalWorktree } from "./domain.js";
@@ -7,6 +8,37 @@ import { managedBranch } from "./workspace-names.js";
 
 const refused = () =>
   new DomainError(409, "Cannot confirm the original linked worktree");
+
+/**
+ * Says which folder is gone before Git is asked. Git's own failure in a
+ * worktree whose repository moved names neither the folder nor the cause.
+ */
+export function requireWorktreeFolders(local: LocalWorktree): void {
+  const { repositoryPath, worktreePath, branch } = local;
+  if (!statSync(repositoryPath, { throwIfNoEntry: false })?.isDirectory())
+    throw new DomainError(
+      409,
+      `The repository folder ${repositoryPath} is missing. If you moved or renamed it, put it back at that path. If it is on another disk, connect the disk. Then try again. Nothing was changed.`,
+    );
+  if (!existsSync(join(repositoryPath, ".git")))
+    throw new DomainError(
+      409,
+      `${repositoryPath} is no longer a Git repository. Put the original repository back at that path, then try again. Nothing was changed.`,
+    );
+  if (!statSync(worktreePath, { throwIfNoEntry: false })?.isDirectory())
+    throw new DomainError(
+      409,
+      `This workspace's worktree folder is missing: ${worktreePath}. If you deleted it, put it back from the Trash, then try again. Its commits are on the branch ${branch} in ${repositoryPath}.`,
+    );
+}
+
+/** The branch a person sees when the worktree is not on the workspace's own. */
+export function wrongBranch(actual: string, branch: string): DomainError {
+  return new DomainError(
+    409,
+    `Worktree is on ${actual.replaceAll("refs/heads/", "")}, expected ${branch}. Switch it back with "git switch ${branch}", then try again.`,
+  );
+}
 
 export async function directoryIdentity(path: string): Promise<string> {
   if ((await realpath(path)) !== path) throw refused();
@@ -53,6 +85,7 @@ export async function worktreeIdentity(
     local.branch !== managedBranch(id, local.element)
   )
     throw refused();
+  requireWorktreeFolders(local);
   const worktree = await directoryIdentity(directory);
   const repository = await directoryIdentity(local.repositoryPath);
   if (!(await lstat(join(directory, ".git"))).isFile()) throw refused();
@@ -98,6 +131,20 @@ export async function worktreeIdentity(
     .map((record) => record.split("\0"))
     .filter((fields) => fields[0] === `worktree ${directory}`);
   const expected = `branch refs/heads/${local.branch}`;
+  const fields = records.length === 1 ? records[0]! : [];
+  const branch = fields.find((field) => field.startsWith("branch "));
+  if (branch && branch !== expected)
+    throw wrongBranch(branch.slice("branch ".length), local.branch);
+  if (fields.includes("detached"))
+    throw new DomainError(
+      409,
+      `The worktree is not on a branch. Finish any rebase or bisect there, or return with "git switch ${local.branch}", then try again.`,
+    );
+  if (fields.some((field) => /^locked( |$)/.test(field)))
+    throw new DomainError(
+      409,
+      `Git has this worktree locked. Unlock it with "git worktree unlock ${directory}", then try again.`,
+    );
   if (
     records.length !== 1 ||
     records[0]!.length !== 3 ||

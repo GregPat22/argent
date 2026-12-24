@@ -15,6 +15,13 @@ import { renderPublication, wirePublication } from "./publication.js";
 import { renderCandidate, wireCandidate } from "./candidate.js";
 import { renderCommands, wireCommands } from "./commands.js";
 import { actions, api, hasBridge } from "./actions.js";
+import {
+  archiveTarget,
+  closeArchive,
+  openArchive,
+  wireArchive,
+} from "./archive.js";
+import type { ArchiveChoice } from "../src/desktop/contracts.js";
 import type { Workspace } from "../src/domain.js";
 import { renderComposer, sendMessage, wireComposer } from "./composer.js";
 import {
@@ -34,6 +41,8 @@ import {
   isLocal,
   isWorking,
   message,
+  MESSAGE_CHARACTERS,
+  overLimit,
   readableError,
   rowLabel,
   terminalStates,
@@ -44,11 +53,14 @@ import { openPalette, wirePalette } from "./palette.js";
 import { renderSidebar } from "./sidebar.js";
 import {
   currentWorkspace,
+  keepDraft,
   persist,
+  persistFolds,
   persistRail,
   restore,
   state,
   turnRecord,
+  WELCOME,
 } from "./state.js";
 import { startTexture } from "./texture.js";
 import {
@@ -65,7 +77,6 @@ let stopped = false;
 let epoch = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 let resolving = "";
-let archiving = "";
 let renaming = "";
 let notificationWorkspace = "";
 
@@ -104,7 +115,15 @@ function formError(id: string, error?: unknown): void {
 function renderHeader(): void {
   const workspace = currentWorkspace();
   const local = isLocal(workspace) ? workspace!.local! : undefined;
-  setText("workspace-title", workspace ? workspaceTitle(workspace) : "");
+  // The name the sidebar shows, after its repository. A workspace without a
+  // name has only its repository and branch.
+  const project = workspace ? workspaceTitle(workspace) : "";
+  const title = workspace?.name ?? project;
+  setText("workspace-title", title);
+  assign(byId("workspace-title"), "title", title);
+  setText("workspace-project", project);
+  show("workspace-project", !!workspace?.name);
+  show("workspace-project-separator", !!workspace?.name);
   const branch = byId<HTMLButtonElement>("workspace-repository");
   setText("workspace-branch", workspace ? workspaceDetail(workspace) : "");
   // The branch opens workspace details: the records Argent holds for it.
@@ -122,23 +141,25 @@ function renderHeader(): void {
   const working = state.runs.some((run) => isWorking(run.status));
   const label = !workspace
     ? ""
-    : !state.connected
-      ? "Offline"
-      : workspace.state === "stopped"
-        ? archiveLabel(workspace) || "Stopped"
-        : review
-          ? "Needs review"
-          : state.runs.some((run) => run.permissionRequest)
-            ? "Needs permission"
-            : working
-              ? "Working"
-              : "Ready";
+    : state.moving?.workspaceId === workspace.id
+      ? state.moving.label
+      : !state.connected
+        ? "Offline"
+        : workspace.state === "stopped"
+          ? archiveLabel(workspace) || "Stopped"
+          : review
+            ? "Needs review"
+            : state.runs.some((run) => run.permissionRequest)
+              ? "Needs permission"
+              : working
+                ? "Working"
+                : "Ready";
   setText("workspace-state", label);
   show("workspace-state", !!workspace && label !== "Ready");
   assign(
     byId("workspace-state"),
     "className",
-    `pill pill-${label.toLowerCase().replaceAll(" ", "-")}`,
+    `pill pill-${label.toLowerCase().replaceAll(" ", "-").replace("…", "")}`,
   );
   show("workspace-demo-tag", !!workspace && !local);
   show("workspace-parallel", !!local);
@@ -155,11 +176,9 @@ function renderHeader(): void {
       !workspace.restoreNeedsAttention,
   );
   enable("workspace-restore", state.connected && !state.mutationBusy);
-  if (
-    dialog("archive-dialog").open &&
-    (archiving !== workspace?.id || !canArchive(workspace))
-  )
-    dialog("archive-dialog").close();
+  const archiving = archiveTarget();
+  if (archiving && (archiving !== workspace?.id || !canArchive(workspace)))
+    closeArchive();
   // A rename applies to the workspace it was opened for, while connected.
   if (
     dialog("rename-dialog").open &&
@@ -190,9 +209,12 @@ function renderWelcomeActions(): void {
   const ready = state.connected && !state.mutationBusy;
   enable("welcome-create", ready);
   enable("welcome-demo", ready);
+  const long = overLimit(welcomeInput().value ?? "", MESSAGE_CHARACTERS.local);
+  setText("welcome-limit", long);
+  show("welcome-limit", !!long);
   enable(
     "welcome-send",
-    ready && !state.pending && !!welcomeInput().value?.trim(),
+    ready && !state.pending && !!welcomeInput().value?.trim() && !long,
   );
   assign(welcomeInput(), "readOnly", state.mutationBusy);
 }
@@ -546,7 +568,9 @@ function openCreatedWorkspace(workspace: Workspace, draft: string): void {
   selectWorkspace(workspace.id);
   if (draft) {
     byId<HTMLTextAreaElement>("composer-input").value = draft;
+    keepDraft(workspace.id, draft);
     welcomeInput().value = "";
+    keepDraft(WELCOME, "");
     renderComposer();
   }
   focusComposer();
@@ -556,7 +580,13 @@ async function chooseRepository(sendDraft: boolean): Promise<void> {
   if (!state.connected || state.mutationBusy) return;
   const fromWelcome = !currentWorkspace();
   const draft = fromWelcome ? (welcomeInput().value ?? "") : "";
-  if (sendDraft && (!draft.trim() || state.pending)) return;
+  if (
+    sendDraft &&
+    (!draft.trim() ||
+      state.pending ||
+      overLimit(draft, MESSAGE_CHARACTERS.local))
+  )
+    return;
 
   let createdId: string | undefined;
   await mutate(async () => {
@@ -622,6 +652,7 @@ Object.assign(actions, {
   clearError,
   addRepository,
   newWorkspaceFrom,
+  restoreWorkspace,
   openDemo,
   openSettings,
   openPalette,
@@ -661,7 +692,11 @@ window.argent?.onAttention?.((id) => {
 wirePalette();
 wireCockpit();
 
-welcomeInput().addEventListener("input", renderWelcomeActions);
+welcomeInput().value = state.drafts.get(WELCOME) ?? "";
+welcomeInput().addEventListener("input", () => {
+  keepDraft(WELCOME, welcomeInput().value);
+  renderWelcomeActions();
+});
 byId("welcome-form").addEventListener("submit", (event) => {
   event.preventDefault();
   void chooseRepository(true);
@@ -771,6 +806,21 @@ byId<HTMLFormElement>("workspace-form").addEventListener("submit", (event) => {
   })();
 });
 
+/** Names an archive or restore in the header while the service works on it. */
+async function moving<T>(
+  workspaceId: string,
+  label: string,
+  action: () => Promise<T>,
+): Promise<T> {
+  state.moving = { workspaceId, label };
+  render();
+  try {
+    return await action();
+  } finally {
+    state.moving = null;
+  }
+}
+
 function canArchive(workspace: Workspace | undefined): boolean {
   return (
     !!workspace?.local &&
@@ -786,14 +836,7 @@ byId("workspace-archive").addEventListener("click", () => {
   const workspace = currentWorkspace();
   if (!workspace || !canArchive(workspace)) return;
   byId("workspace-menu").hidePopover?.();
-  archiving = workspace.id;
-  setText(
-    "archive-target",
-    `${workspaceTitle(workspace)} / ${workspace.local!.branch}`,
-  );
-  byId<HTMLInputElement>("archive-discard").checked = false;
-  setText("archive-confirm", "Archive workspace");
-  openDialog("archive-dialog", "archive-cancel");
+  openArchive(workspace, workspaceTitle(workspace));
 });
 byId("workspace-rename").addEventListener("click", () => {
   const workspace = currentWorkspace();
@@ -856,44 +899,26 @@ byId<HTMLFormElement>("rename-form").addEventListener("submit", (event) => {
     }
   })();
 });
-function closeArchive(): void {
-  dialog("archive-dialog").close();
-  byId("workspace-menu-button").focus();
-}
-byId("archive-cancel").addEventListener("click", closeArchive);
-dialog("archive-dialog").addEventListener("cancel", (event) => {
-  event.preventDefault();
-  closeArchive();
-});
-byId("archive-discard").addEventListener("change", () =>
-  setText(
-    "archive-confirm",
-    byId<HTMLInputElement>("archive-discard").checked
-      ? "Discard and archive"
-      : "Archive workspace",
-  ),
-);
-byId("archive-confirm").addEventListener("click", () => {
-  const workspace = currentWorkspace();
-  if (
-    !dialog("archive-dialog").open ||
-    !workspace ||
-    workspace.id !== archiving ||
-    !canArchive(workspace)
-  )
-    return;
-  const discard = byId<HTMLInputElement>("archive-discard").checked;
-  closeArchive();
+/** Archives with the person's choice; a changed folder is listed again. */
+function archiveWorkspace(id: string, choice: ArchiveChoice): void {
+  const workspace = state.workspaces.find((item) => item.id === id);
+  if (!workspace || !canArchive(workspace)) return;
   void mutate(async () => {
-    const updated = await api().archiveWorkspace(workspace.id, discard);
+    const updated = await moving(id, "Archiving…", () =>
+      api().archiveWorkspace(id, choice),
+    );
     epoch++; // An older in-flight poll may still hold the pre-archive state.
     state.workspaces = merge(state.workspaces, [updated]);
-  }, workspace.id);
-});
+    // Show where it went, even if this repository's group was folded.
+    if (state.foldedArchives.delete(`local:${updated.local!.repositoryPath}`))
+      persistFolds();
+  }, id);
+}
+wireArchive(archiveWorkspace);
 // Restore changes nothing the person could lose, so it asks no confirmation.
-byId("workspace-restore").addEventListener("click", () => {
+function restoreWorkspace(id: string): void {
   byId("workspace-menu").hidePopover?.();
-  const workspace = currentWorkspace();
+  const workspace = state.workspaces.find((item) => item.id === id);
   if (
     !workspace?.local ||
     workspace.archiveStatus !== "archived" ||
@@ -902,12 +927,24 @@ byId("workspace-restore").addEventListener("click", () => {
     state.mutationBusy
   )
     return;
+  // Its conversation, progress and any refusal belong in view.
+  selectWorkspace(id);
   void mutate(async () => {
-    const updated = await api().restoreWorkspace(workspace.id);
+    const updated = await moving(id, "Restoring…", () =>
+      api().restoreWorkspace(id),
+    );
     epoch++; // An older in-flight poll may still hold the archived state.
     state.workspaces = merge(state.workspaces, [updated]);
-  }, workspace.id);
-});
+    if (state.selectedWorkspace === id) {
+      render();
+      focusComposer();
+    }
+  }, id);
+}
+for (const id of ["workspace-restore", "archived-restore"])
+  byId(id).addEventListener("click", () =>
+    restoreWorkspace(state.selectedWorkspace),
+  );
 function toggleLifecycle(): void {
   byId("workspace-menu").hidePopover?.();
   const workspace = currentWorkspace();
@@ -983,9 +1020,6 @@ byId("service-stop-confirm").addEventListener("click", () => {
     state.otherBuild = false;
   });
 });
-byId("archived-more").addEventListener("click", () =>
-  byId("more-workspaces").click(),
-);
 byId("more-workspaces").addEventListener("click", () => {
   if (!state.workspaceCursor) return;
   const cursor = state.workspaceCursor;

@@ -224,7 +224,10 @@ Acceptance criteria, 10 November 2026, based on main `527babe`:
    "Claude Code failed (exit 1)." without repeating the CLI's internal subtype.
 2. The provider explanation and earlier conversation remain bounded, untrusted
    transcript text. Provider markup must not become executable UI content or
-   part of Argent's failure summary.
+   part of Argent's failure summary. When a failed run's last event is the
+   CLI's own error, its text follows that summary under "Claude Code
+   reported:", and is not repeated among the steps. A tool's error is never
+   shown as the CLI's reason.
 3. A nonzero exit, an error result, a non-success subtype or a missing result
    must still fail. A successful run still requires independent worktree evidence.
 4. Reading history or ticking the worker must not retry a failed run. An explicit
@@ -529,7 +532,8 @@ change the accepted security model, consent policy or milestone order.
 6. **Desktop result.** Checks opens the latest durable job/result, including
    queued, running, failed, cancelled and uncertain work. A result is shown as
    passed or failed and current only when a fresh hash-verified complete review
-   matches; changed, dirty, busy or unreadable state is stale. Freshness is
+   matches; changed, dirty, busy or unreadable state is stale. A stale result
+   says that Refresh only reads it again and how to get a new one. Freshness is
    point-in-time, recomputed on opening or Refresh, never a filesystem watcher.
    Close, workspace change and disconnect invalidate pending responses. Reconnect
    reads nothing until Refresh; only an explicit Run checks queues work.
@@ -1998,6 +2002,25 @@ kept.
   reads its receipt, including when overlapping inspections finish out of order.
   Checks and publication remain separate actions.
 
+The form starts from what Git already knows:
+
+- The author name and email come from the developer's own Git configuration,
+  including a value the repository overrides. They stay editable, and a value
+  that arrives late never replaces typed text. Without one, or with one the
+  form would refuse, the field stays empty.
+- Before any review the form says how many files are staged and how many have
+  changes that will be left out. Staging happens in the developer's terminal:
+  the form gives the commands and copies the worktree path.
+- An unfinished message is kept for its workspace, across closing the form and
+  the app, until that commit is created. After a commit the form says that
+  nothing was pushed and offers only Done.
+- The buttons stay visible while a long review scrolls.
+
+This reading is `GET /workspaces/:id/git-defaults`. It changes nothing. It is
+the one place where Argent asks Git for the developer's global configuration,
+and it asks only for the user and author name and email. Every other Argent
+Git command continues to ignore that configuration.
+
 Review uses a temporary, private copy of the index. It can write immutable tree
 objects in the repository. A crash can leave the temporary index and unreachable
 Git objects on disk. A commit interruption before the ref update can also leave
@@ -2009,9 +2032,11 @@ Argent. The ref update compares the live branch with the reviewed parent.
 
 - The desktop names the workspace branch before requesting removal. The default
   requires the index and tracked files to match HEAD and preserves untracked
-  and ignored files by refusing removal. Discarding those files requires an
-  explicit choice for that workspace.
-- The local service accepts a workspace identifier and the discard choice.
+  and ignored files by refusing removal. Discarding files requires an explicit
+  choice for each kind of file, bound to the
+  [list the person saw](0021-local-workspace-lifecycle.md#review-before-archiving).
+- The local service accepts a workspace identifier, the kinds of files that may
+  be deleted and the identity of the review they were chosen from.
   It checks the original directory and linked Git registration recorded during
   creation. A missing creation record, changed registration, detached or different
   branch, locked worktree or nested repository prevents removal. Older workspaces
@@ -2069,6 +2094,12 @@ Argent's control.
   file versions and commit metadata, to the displayed destination. The local
   review supports a linear series of 1–64 SHA-1 commits ending at the workspace
   base. The evidence body summarizes the base-to-head diff.
+- The form starts from Git on this computer: the repository when `origin` is on
+  github.com, the branch the workspace was created from, and the latest
+  commit's subject as the title. The remote address itself never leaves the
+  service, because it can carry a password. The form says that nothing was
+  checked on GitHub yet, names each field still needed, and starts no review
+  by itself. If Git cannot be read, the fields stay empty and usable.
 - Review is local. On confirmation, the service verifies the same review and
   checks the repository and refs on GitHub. The destination must be a non-fork
   on github.com with the exact workspace base at the chosen base ref and an

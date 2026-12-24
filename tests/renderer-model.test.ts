@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { TASK_CHARACTERS } from "../src/domain.js";
 import type { RunEvent, RunView, Workspace } from "../src/domain.js";
 import {
   composerGate,
+  MESSAGE_CHARACTERS,
+  overLimit,
   diffLines,
   diffStats,
   groupWorkspaces,
@@ -130,6 +133,63 @@ test("events become the agent's words, its steps and an end reason", () => {
   assert.equal(turn.lastAt, 5000);
 });
 
+test("a failed end keeps the CLI's own error apart from Argent's reason", () => {
+  const at = (events: [string, Record<string, unknown>][]): RunEvent[] =>
+    events.map(([type, data], index) => ({
+      cursor: index + 1,
+      runId: "r",
+      type,
+      data,
+      createdAt: index,
+    }));
+  const tool = { kind: "tool", request: "edit", message: "Write: a.txt" };
+  const reported = turnFrom(
+    at([
+      ["agent.log", tool],
+      ["agent.log", { kind: "tool_error", message: "Overloaded" }],
+      ["run.failed", { reason: "Claude Code failed (exit 1)." }],
+    ]),
+  );
+  assert.equal(reported.reported, "Overloaded");
+  assert.equal(reported.reason, "Claude Code failed (exit 1).");
+  assert.deepEqual(
+    reported.steps.map((step) => step.text),
+    ["Write: a.txt"],
+  );
+  const denied = {
+    kind: "tool_error",
+    request: "command",
+    message: "Bash denied",
+  };
+  assert.equal(
+    turnFrom(
+      at([
+        ["agent.log", denied],
+        ["run.failed", {}],
+      ]),
+    ).reported,
+    "",
+    "a tool's error is not the CLI's reason",
+  );
+  // Names and paths in a sentence keep their underscores; codes become words.
+  const reason = (value: string) =>
+    turnFrom(at([["run.failed", { reason: value }]])).reason;
+  assert.equal(
+    reason("The repository folder /work/my_app is missing."),
+    "The repository folder /work/my_app is missing.",
+  );
+  assert.match(reason("runtime_exceeded"), /reached the time limit/);
+});
+
+test("the window counts messages as the service does", () => {
+  assert.deepEqual({ ...MESSAGE_CHARACTERS }, { ...TASK_CHARACTERS });
+  assert.equal(overLimit("x".repeat(20000) + "\n  ", 20000), "");
+  assert.match(
+    overLimit("x".repeat(21204), 20000),
+    /^1,204 characters over the limit of 20,000\. Nothing was cut\./,
+  );
+});
+
 test("the composer explains why it cannot send", () => {
   const base = {
     connected: true,
@@ -145,6 +205,7 @@ test("the composer explains why it cannot send", () => {
     canType: true,
     canSend: true,
     hint: "",
+    tooLong: false,
     working: false,
   });
   assert.equal(

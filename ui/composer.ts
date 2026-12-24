@@ -25,8 +25,9 @@ import {
   limitLabel,
   permissionAfterSend,
   rejected,
+  type ComposerGate,
 } from "./model.js";
-import { currentWorkspace, persist, state } from "./state.js";
+import { currentWorkspace, keepDraft, persist, state } from "./state.js";
 
 import {
   keepWorkspaceChoice,
@@ -84,8 +85,7 @@ export function renderComposer(): void {
       ? state.pending
       : null;
   if (composerWorkspace !== state.selectedWorkspace) {
-    if (composerWorkspace)
-      state.drafts.set(composerWorkspace, composer.value ?? "");
+    if (composerWorkspace) keepDraft(composerWorkspace, composer.value ?? "");
     composer.value = state.drafts.get(state.selectedWorkspace) ?? "";
     composerWorkspace = state.selectedWorkspace;
   }
@@ -95,14 +95,21 @@ export function renderComposer(): void {
   if (workspace && local) settleWorkspaceChoice(workspace.id, !!pendingHere);
   const status = gate();
   assign(composer, "disabled", !status.canType);
+  // A box that takes no message must not ask for one.
   assign(
     composer,
     "placeholder",
     !workspace
       ? ""
-      : local
-        ? "What should " + name + " do here?"
-        : "Describe a scripted demo task",
+      : !state.connected
+        ? "Reconnect to write a message"
+        : workspace.archiveStatus || workspace.commitNeedsAttention
+          ? "This workspace takes no messages until it is inspected"
+          : workspace.state === "stopped"
+            ? "Start the workspace to write a message"
+            : local
+              ? "What should " + name + " do here?"
+              : "Describe a scripted demo task",
   );
 
   const kind = local ? "local" : "demo";
@@ -158,6 +165,8 @@ export function renderComposer(): void {
     byId("full-access-confirm").hidePopover();
   }
 
+  renderArchived(!pendingHere);
+
   setText("agent-label", local ? name : "Scripted demo");
   setText(
     "composer-agent-note",
@@ -169,12 +178,7 @@ export function renderComposer(): void {
   );
   const active = state.runs.find((run) => isWorking(run.status));
   renderPermissionRequest(local && state.connected ? active : undefined);
-  setText(
-    "composer-status",
-    active?.permissionRequest && state.connected
-      ? "Waiting for your decision. The time limit still applies."
-      : status.hint,
-  );
+  renderHint(status);
   show(
     "composer-start",
     !!workspace &&
@@ -219,6 +223,44 @@ export function renderComposer(): void {
   show("pending-dismiss", closed);
   enable("pending-dismiss", !!pendingHere && closed && !state.sending);
   setClass(byId("composer-form"), "is-full", local && mode === "full");
+}
+
+function renderHint(status: ComposerGate): void {
+  const asking =
+    state.connected &&
+    state.runs.some((run) => isWorking(run.status) && run.permissionRequest);
+  setText(
+    "composer-status",
+    asking && !status.tooLong
+      ? "Waiting for your decision. The time limit still applies."
+      : status.hint,
+  );
+  setClass(byId("composer-status"), "is-fault", status.tooLong);
+}
+
+/**
+ * An archived workspace offers its way back where a message would be typed.
+ * An unconfirmed message keeps the composer, which shows its text.
+ */
+function renderArchived(settled: boolean): void {
+  const workspace = currentWorkspace();
+  const archived =
+    workspace?.archiveStatus === "archived" &&
+    !workspace.restoreNeedsAttention &&
+    settled;
+  show("archived-notice", archived);
+  show("composer-form", !archived);
+  show("composer-foot", !archived);
+  if (!archived) return;
+  setText(
+    "archived-text",
+    `Its worktree folder was removed. The branch ${workspace.local!.branch} and this conversation are kept.${
+      input().value?.trim() ? " Your unsent message is kept too." : ""
+    }`,
+  );
+  const restoring = state.moving?.workspaceId === workspace.id;
+  setText("archived-restore", restoring ? "Restoring…" : "Restore workspace");
+  enable("archived-restore", state.connected && !state.mutationBusy);
 }
 
 // Replace the buttons on a new request. An old click can never answer a
@@ -329,7 +371,7 @@ export async function sendMessage(): Promise<void> {
     persist();
     if (composerWorkspace === submission.workspaceId) input().value = "";
     if (state.drafts.get(submission.workspaceId)?.trim() === submission.task)
-      state.drafts.delete(submission.workspaceId);
+      keepDraft(submission.workspaceId, "");
     if (state.selectedWorkspace === run.workspaceId) {
       state.runs = mergeHistory(state.runs, [run]);
       state.seen.set(run.id, run.status);
@@ -343,6 +385,7 @@ export async function sendMessage(): Promise<void> {
       keepWorkspaceChoice(submission.workspaceId, submission.options ?? {});
       if (composerWorkspace === submission.workspaceId)
         input().value = submission.task;
+      keepDraft(submission.workspaceId, submission.task);
     }
     actions.showError(error, submission.workspaceId);
   } finally {
@@ -372,7 +415,10 @@ export function wireComposer(): void {
     void sendMessage();
   });
   input().addEventListener("input", () => {
-    enable("composer-submit", gate().canSend);
+    if (composerWorkspace) keepDraft(composerWorkspace, input().value);
+    const status = gate();
+    enable("composer-submit", status.canSend);
+    renderHint(status);
   });
   input().addEventListener("keydown", (event) => {
     const key = event as KeyboardEvent;

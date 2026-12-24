@@ -28,6 +28,7 @@ export const actions = {
   clearError: (): void => {},
   addRepository: (): void => {},
   newWorkspaceFrom: (_id: string): void => {},
+  restoreWorkspace: (_id: string): void => {},
   openDemo: (): void => {},
   openSettings: (): void => {},
   openPalette: (): void => {},

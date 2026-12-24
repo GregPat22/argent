@@ -481,6 +481,33 @@ identify the 1 MiB limit, explain that both complete versions count and
 suggest a smaller change set. Keep the refusal and show no partial diff.
 Other size limits must not be reported as diff overflow.
 
+### Unsent text survives a restart
+
+A draft survived switching workspaces, but closing the app lost it.
+
+- Text typed in a workspace's composer or on the welcome screen is saved on
+  this Mac as it is typed. The next launch shows it in the same place, unsent. A sent message
+  leaves no draft; a rejected one returns as a draft.
+- Launch still opens the welcome screen, so a workspace that holds unsent text
+  shows a small pen beside its name while another one is in view.
+- Permission is not part of a draft: Full access never survives a restart.
+
+### Long messages
+
+At `3244a84`, pasting 5,000 characters into the composer kept 4,000 and said
+nothing. Every text box had such a limit, and the service refused more too.
+
+- No text box cuts what a person types or pastes. A message over the limit
+  stays whole, Send is off, and the composer says how many characters are too
+  many. The same applies to the first message and to a line comment added to a
+  draft.
+- A local message may have 20,000 characters. It goes to the agent through its
+  input stream, so nothing in the agent requires less. The limit bounds what
+  the window reads each second and one request to the service. The request for
+  a new message accepts that length; every other request keeps 16 KiB.
+- A scripted demo keeps 4,000, which its history export checks.
+- A long message scrolls inside its own bubble, so its reply stays in reach.
+
 ### First message and permission recovery (in development)
 
 On 21 December 2026 at `394fdc1`, choosing Codex on the welcome screen

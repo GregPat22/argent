@@ -15,6 +15,14 @@ import type {
   StagedReview,
   CommitReceipt,
 } from "../local-commit.js";
+import type { GitDefaults } from "../git-defaults.js";
+import type { ArchiveChoice, ArchiveReview } from "../local-archive.js";
+export type {
+  ArchiveChoice,
+  ArchiveClass,
+  ArchiveList,
+  ArchiveReview,
+} from "../local-archive.js";
 import type { LocalCheckView } from "../local-checks.js";
 import type { WorkspaceSummary } from "../workspace-summary.js";
 import type { RoadmapCandidates, RoadmapReading } from "../roadmap-file.js";
@@ -177,13 +185,17 @@ export interface DesktopBridge {
     fromWorkspaceId?: string,
     agent?: LocalAgent,
   ): Promise<Workspace | null>;
+  /** What Git knows that can fill in the commit and draft forms. */
+  gitDefaults(id: string): Promise<GitDefaults>;
   reviewStagedCommit(id: string, details: CommitDetails): Promise<StagedReview>;
   commitStagedChanges(
     id: string,
     details: CommitDetails,
     expectedIdentity: string,
   ): Promise<CommitReceipt>;
-  archiveWorkspace(id: string, discardChanges: boolean): Promise<Workspace>;
+  /** What archiving would delete from the worktree folder. Changes nothing. */
+  reviewArchive(id: string): Promise<ArchiveReview>;
+  archiveWorkspace(id: string, choice: ArchiveChoice): Promise<Workspace>;
   restoreWorkspace(id: string): Promise<Workspace>;
   renameWorkspace(id: string, name: string): Promise<Workspace>;
   listRuns(workspaceId: string, before?: string): Promise<Page<RunView>>;

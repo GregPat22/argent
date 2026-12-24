@@ -150,8 +150,14 @@
       <main class="main">
         <header class="main-header">
           <div id="workspace-header-copy" class="crumbs" hidden>
+            <span id="workspace-project" class="crumb-project"></span>
+            <span
+              id="workspace-project-separator"
+              class="crumb-separator"
+              aria-hidden="true"
+              >/</span
+            >
             <h1 id="workspace-title"></h1>
-            <span class="crumb-separator" aria-hidden="true">/</span>
             <button
               id="workspace-repository"
               class="branch"
@@ -409,7 +415,6 @@
               <textarea
                 id="welcome-input"
                 rows="2"
-                maxlength="4000"
                 placeholder="Describe a task or ask a question…"
                 aria-describedby="welcome-hint"
               ></textarea>
@@ -464,6 +469,7 @@
                 </button>
               </div>
             </form>
+            <p id="welcome-limit" class="form-error" role="status" hidden></p>
             <div id="welcome-hint">
               <p class="welcome-hint" id="welcome-codex-note" hidden>
                 In Edits only, Codex can apply patches but cannot read files.
@@ -545,11 +551,31 @@
                   </p>
                   <div id="request-actions"></div>
                 </section>
+                <section
+                  id="archived-notice"
+                  class="archived-notice"
+                  aria-labelledby="archived-heading"
+                  hidden
+                >
+                  <span class="icon icon-archive" aria-hidden="true"></span>
+                  <div>
+                    <strong id="archived-heading"
+                      >This workspace is archived</strong
+                    >
+                    <p id="archived-text"></p>
+                  </div>
+                  <button
+                    id="archived-restore"
+                    type="button"
+                    class="button primary"
+                  >
+                    Restore workspace
+                  </button>
+                </section>
                 <form id="composer-form" class="composer">
                   <label class="sr-only" for="composer-input">Message</label>
                   <textarea
                     id="composer-input"
-                    maxlength="4000"
                     rows="1"
                     placeholder="What should Claude Code do here?"
                   ></textarea>
@@ -680,7 +706,7 @@
                     </button>
                   </div>
                 </form>
-                <div class="composer-foot">
+                <div id="composer-foot" class="composer-foot">
                   <span id="composer-agent-note"></span>
                   <span
                     id="composer-status"
@@ -1316,14 +1342,6 @@
           <span class="icon icon-x" aria-hidden="true"></span>
         </button>
       </header>
-      <details class="settings-section archive-settings" id="settings-archived">
-        <summary>Archived <span id="archived-count"></span></summary>
-        <p class="settings-note" id="archived-guide"></p>
-        <div id="archived-list"></div>
-        <button id="archived-more" type="button" class="button small" hidden>
-          Load more workspaces
-        </button>
-      </details>
       <section class="settings-section" aria-labelledby="settings-agent">
         <h3 id="settings-agent">Local agents</h3>
         <div class="agent-card">
@@ -1334,7 +1352,7 @@
           ></span>
           <div>
             <strong>Claude Code</strong>
-            <p>Run <code>claude</code> in a terminal to sign in.</p>
+            <p>Run <code>claude auth login</code> in a terminal to sign in.</p>
           </div>
         </div>
         <div class="agent-card">
@@ -1446,7 +1464,6 @@
           id="resolution-input"
           aria-describedby="resolve-form-error"
           required
-          maxlength="1000"
           rows="3"
           placeholder="For example: checked the worktree, no partial changes worth keeping."
         ></textarea>
@@ -1483,35 +1500,49 @@
           <span class="icon icon-x" aria-hidden="true"></span>
         </button>
       </header>
-      <p class="changes-notice">
-        Only staged changes enter the commit. To stage a file, run
-        <code>git add -- &lt;file&gt;</code> in this workspace. Unstaged edits
-        and untracked files stay in the worktree.
-      </p>
       <div class="dialog-form">
-        <label
-          >Author and committer name
-          <input id="commit-author" maxlength="150" required
-        /></label>
-        <label
-          >Author and committer email
-          <input id="commit-email" type="email" maxlength="254" required
-        /></label>
-        <label
-          >Commit message
-          <textarea
-            id="commit-message"
-            maxlength="2000"
-            rows="3"
-            required
-          ></textarea>
-        </label>
-        <p id="commit-status" role="status" aria-live="polite"></p>
-        <button id="commit-review" class="button">Review staged changes</button>
+        <div id="commit-staged" hidden>
+          <p id="commit-staged-text" role="status"></p>
+          <div id="commit-stage-help" hidden>
+            <p>
+              Staging tells Git which changes to include. In a terminal, go to
+              this workspace's folder and run
+              <code>git add -- &lt;file&gt;</code> for each file you want, or
+              <code>git add --all</code> for everything. Then review here.
+            </p>
+            <button id="commit-copy-path" type="button" class="button small">
+              Copy worktree path
+            </button>
+          </div>
+        </div>
+        <div id="commit-fields" class="dialog-form">
+          <label
+            >Commit message
+            <textarea id="commit-message" rows="3" required></textarea>
+          </label>
+          <div class="field-pair">
+            <label
+              >Author name <input id="commit-author" maxlength="150" required
+            /></label>
+            <label
+              >Author email
+              <input id="commit-email" type="email" maxlength="254" required
+            /></label>
+          </div>
+          <p id="commit-identity" class="field-note">
+            Git records this name and email in the commit. Anyone who can read
+            the repository can see them.
+          </p>
+        </div>
+        <div id="commit-status" role="status" aria-live="polite"></div>
         <div id="commit-files"></div>
+      </div>
+      <div class="dialog-actions dialog-foot">
+        <button id="commit-review" class="button">Review staged changes</button>
         <button id="commit-confirm" class="button primary" disabled>
           Create local commit
         </button>
+        <button id="commit-done" class="button primary" hidden>Done</button>
       </div>
     </dialog>
     <dialog id="rename-dialog" aria-labelledby="rename-title">
@@ -1537,20 +1568,22 @@
         </div>
       </form>
     </dialog>
-    <dialog id="archive-dialog" aria-labelledby="archive-title">
+    <dialog
+      id="archive-dialog"
+      class="archive-dialog"
+      aria-labelledby="archive-title"
+      aria-describedby="archive-keeps"
+    >
       <div class="dialog-form">
         <h2 id="archive-title">Archive workspace?</h2>
-        <strong class="mono" id="archive-target"></strong>
-        <p>
-          Archiving removes this worktree and keeps its branch and session
-          history in Settings → Archived. Uncommitted changes and ignored files
-          block removal by default.
+        <p id="archive-target" class="mono"></p>
+        <p id="archive-keeps">
+          Archiving removes the worktree folder from this Mac. Its branch,
+          commits and conversation are kept, and Restore brings the workspace
+          back.
         </p>
-        <label class="discard-option"
-          ><input type="checkbox" id="archive-discard" />
-          Permanently discard all uncommitted changes, including untracked and
-          ignored files.
-        </label>
+        <p id="archive-status" class="archive-status" role="status"></p>
+        <div id="archive-contents" class="archive-contents"></div>
         <div class="dialog-actions">
           <button id="archive-cancel" type="button" class="button">
             Keep workspace
@@ -1625,12 +1658,7 @@
         <h2 id="comment-title">Comment on this line</h2>
         <p id="comment-location" class="mono"></p>
         <label for="comment-text">Instruction to add to your draft</label>
-        <textarea
-          id="comment-text"
-          rows="3"
-          maxlength="4000"
-          required
-        ></textarea>
+        <textarea id="comment-text" rows="3" required></textarea>
         <p id="comment-error" class="form-error" role="status"></p>
         <div class="dialog-actions">
           <button type="button" class="button" id="comment-cancel">

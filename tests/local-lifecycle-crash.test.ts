@@ -158,7 +158,7 @@ exec "${this.realGit}" "$@"
     return this.request(
       `/workspaces/${id}/${operation}`,
       "POST",
-      operation === "archive" ? { discardChanges: false } : {},
+      operation === "archive" ? { discard: [], reviewIdentity: null } : {},
     );
   }
 

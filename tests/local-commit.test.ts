@@ -27,7 +27,12 @@ import {
 import { directoryIdentity } from "../src/local-worktree-identity.js";
 import { createLocalWorkspace } from "../src/local-worktree.js";
 import { Store } from "../src/store.js";
-import { archiveLocalWorkspace } from "../src/local-archive.js";
+import type { GitDefaults } from "../src/git-defaults.js";
+import {
+  archiveLocalWorkspace,
+  KEEP_EVERYTHING,
+} from "../src/local-archive.js";
+import { UNREVIEWED_DISCARD } from "./archive-fixture.js";
 import { restoreLocalWorkspace } from "../src/local-restore.js";
 import { buildIdentity } from "../src/desktop/build-identity.js";
 
@@ -121,6 +126,11 @@ test("desktop reviews the copied index, commits its pinned tree and retains a du
     index = readFileSync(indexPath);
   writeFileSync(join(f.cwd, "text"), "future edit\n");
   writeFileSync(join(f.cwd, "local"), "keep me");
+  // The desktop accepts the service's answer about the same workspace.
+  const known = await call<GitDefaults>("gitDefaults", f.id);
+  assert.equal(known.author, "Repository Author");
+  assert.equal(known.email, "other-author@example.invalid");
+  assert.deepEqual(known.files, { staged: 2, unstaged: 2 });
   const review = await call<StagedReview>("reviewStagedCommit", f.id, author);
   assert.equal(review.parentSha, parent);
   assert.equal(review.branch, f.workspace.local!.branch);
@@ -228,7 +238,7 @@ test("a commit intent survives restart, blocks archive and forbids replay", asyn
       /needs attention/,
     );
     await assert.rejects(
-      archiveLocalWorkspace(restarted, f.worktrees, f.id, true),
+      archiveLocalWorkspace(restarted, f.worktrees, f.id, UNREVIEWED_DISCARD),
       /needs attention/,
     );
     assert.throws(
@@ -338,7 +348,7 @@ test("temporary index cleanup preserves occupied and replaced files", async (t) 
 test("a restored workspace commits through Argent with the identity Restore recorded", async (t) => {
   const f = await fixture(t);
   const before = f.store.creationIdentity(f.id);
-  await archiveLocalWorkspace(f.store, f.worktrees, f.id, false);
+  await archiveLocalWorkspace(f.store, f.worktrees, f.id, KEEP_EVERYTHING);
   await restoreLocalWorkspace(f.store, f.worktrees, f.id);
   assert.notEqual(f.store.creationIdentity(f.id), before);
   const parent = git(f.cwd, "rev-parse", "HEAD");

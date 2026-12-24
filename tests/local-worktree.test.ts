@@ -22,7 +22,13 @@ import { test, type TestContext } from "node:test";
 import { LocalWorkspace, ScriptedAgent } from "../src/adapters.js";
 import { agentEnvironment, ClaudeCodeAgent } from "../src/claude-code.js";
 import { DomainError, type WorktreeEvidence } from "../src/domain.js";
-import { archiveLocalWorkspace } from "../src/local-archive.js";
+import {
+  archiveLocalWorkspace,
+  KEEP_EVERYTHING,
+  reviewLocalArchive,
+  type ArchiveClass,
+} from "../src/local-archive.js";
+import { archiveDiscardingAll, UNREVIEWED_DISCARD } from "./archive-fixture.js";
 import { makeServer } from "../src/http.js";
 import {
   createLocalWorkspace,
@@ -32,6 +38,8 @@ import { Store } from "../src/store.js";
 import { Worker } from "../src/worker.js";
 import { untrackedManifest } from "../src/worktree-evidence.js";
 import { git as trustedGit } from "../src/git.js";
+import { readLocalCommandConfig } from "../src/local-command-config.js";
+import { inspectWorkspaceChanges } from "../src/workspace-changes.js";
 
 const TOKEN = "local-worktree-test-token-0123456789abcdef";
 
@@ -241,7 +249,12 @@ test("archive removes the registered worktree and retains its branch, history an
   const head = sh(worktreePath, "rev-parse", "HEAD");
   const run = f.store.createRun(w.id, "A local task", "archive-history");
   f.store.cancel(run.id);
-  const result = await archiveLocalWorkspace(f.store, f.worktrees, w.id, false);
+  const result = await archiveLocalWorkspace(
+    f.store,
+    f.worktrees,
+    w.id,
+    KEEP_EVERYTHING,
+  );
   assert.equal(result.archiveStatus, "archived");
   assert.equal(result.state, "stopped");
   assert.equal(result.local!.archivedTip, head);
@@ -266,7 +279,12 @@ test("archive removes the registered worktree and retains its branch, history an
     // A retry can return history even if the old location is occupied again.
     mkdirSync(worktreePath);
     assert.deepEqual(
-      await archiveLocalWorkspace(reopened, f.worktrees, w.id, true),
+      await archiveLocalWorkspace(
+        reopened,
+        f.worktrees,
+        w.id,
+        UNREVIEWED_DISCARD,
+      ),
       result,
     );
     assert.equal(existsSync(worktreePath), true);
@@ -359,7 +377,7 @@ test("archive preserves staged, unstaged, untracked and ignored files by default
   const file = join(dir, "README.md");
   const check = async () => {
     await assert.rejects(
-      archiveLocalWorkspace(f.store, f.worktrees, w.id, false),
+      archiveLocalWorkspace(f.store, f.worktrees, w.id, KEEP_EVERYTHING),
       /uncommitted|ignored/,
     );
     assert.equal(f.store.getWorkspace(w.id).archiveStatus, undefined);
@@ -380,18 +398,147 @@ test("archive preserves staged, unstaged, untracked and ignored files by default
   writeFileSync(join(dir, "scratch"), "ignored");
   await check();
   const head = sh(dir, "rev-parse", "HEAD");
-  await archiveLocalWorkspace(f.store, f.worktrees, w.id, true);
+  await archiveDiscardingAll(f.store, f.worktrees, w.id);
   assert.equal(sh(f.repo, "rev-parse", branch), head);
   assert.equal(existsSync(dir), false);
+});
+
+/** A committed worktree whose .gitignore covers what a real project ignores. */
+async function ignoring(t: TestContext) {
+  const f = fixture(t);
+  const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const dir = w.local!.worktreePath;
+  writeFileSync(
+    join(dir, ".gitignore"),
+    "node_modules/\n.env.local\nbuild/\n*.log\n",
+  );
+  sh(dir, "add", ".gitignore");
+  sh(dir, "commit", "-qm", "ignore local files");
+  const write = (path: string, text = "x") => {
+    mkdirSync(join(dir, path, ".."), { recursive: true });
+    writeFileSync(join(dir, path), text);
+  };
+  return {
+    ...f,
+    w,
+    dir,
+    write,
+    review: () => reviewLocalArchive(f.store, f.worktrees, w.id),
+    archive: (discard: ArchiveClass[], reviewIdentity: string | null) =>
+      archiveLocalWorkspace(f.store, f.worktrees, w.id, {
+        discard,
+        reviewIdentity,
+      }),
+  };
+}
+
+test("an archive review separates uncommitted work, ignored files and folders tools recreate", async (t) => {
+  const f = await ignoring(t);
+  const clean = await f.review();
+  assert.deepEqual(
+    [clean.changes, clean.ignored, clean.rebuildable],
+    [0, 0, 0].map((total) => ({ total, items: [] })),
+  );
+  assert.equal(clean.unlistedChanges, false);
+  f.write("node_modules/a/index.js");
+  f.write("node_modules/b/index.js");
+  f.write("packages/app/node_modules/c.js");
+  f.write(".env.local", "KEY=1");
+  f.write("build/out.js");
+  f.write("logs/today.log");
+  // Named like a cache, but nothing ignores it: it may be work.
+  f.write("tools/__pycache__/notes.txt");
+  f.write("new/deep/file.txt");
+  writeFileSync(join(f.dir, "README.md"), "edited\n");
+  mkdirSync(join(f.dir, "empty"));
+  const review = await f.review();
+  assert.deepEqual(review.rebuildable, {
+    total: 2,
+    items: [
+      { path: "node_modules/", files: 2 },
+      { path: "packages/app/node_modules/", files: 1 },
+    ],
+  });
+  assert.deepEqual(review.ignored.items, [
+    { path: ".env.local", files: 1 },
+    { path: "build/", files: 1 },
+    { path: "logs/today.log", files: 1 },
+  ]);
+  assert.deepEqual(review.changes.items, [
+    { path: "README.md", files: 1 },
+    { path: "empty/", files: 0 },
+    { path: "new/", files: 1 },
+    { path: "tools/", files: 1 },
+  ]);
+  assert.equal(existsSync(join(f.dir, ".env.local")), true);
+  assert.equal(f.store.getWorkspace(f.w.id).archiveStatus, undefined);
+});
+
+test("agreeing to delete node_modules never deletes .env.local or uncommitted work", async (t) => {
+  const f = await ignoring(t);
+  f.write("node_modules/a.js");
+  f.write(".env.local", "KEY=1");
+  const first = await f.review();
+  const kept = async (choice: Promise<unknown>, reason: RegExp) => {
+    await assert.rejects(choice, reason);
+    assert.equal(existsSync(join(f.dir, ".env.local")), true);
+    assert.equal(existsSync(join(f.dir, "node_modules/a.js")), true);
+    assert.equal(f.store.getWorkspace(f.w.id).archiveStatus, undefined);
+  };
+  await kept(f.archive([], null), /uncommitted or ignored/);
+  await kept(f.archive(["rebuildable"], first.identity), /Nothing was removed/);
+  // An edit after the list was shown needs a new look, even at the same path.
+  f.write(".env.local", "KEY=changed");
+  await kept(
+    f.archive(["ignored", "rebuildable"], first.identity),
+    /changed after they were listed/,
+  );
+  const second = await f.review();
+  f.write("late.txt");
+  await kept(
+    f.archive(["ignored", "rebuildable"], second.identity),
+    /uncommitted|changed after/,
+  );
+  await kept(
+    f.archive(["changes", "ignored", "rebuildable"], second.identity),
+    /changed after they were listed/,
+  );
+  unlinkSync(join(f.dir, "late.txt"));
+  // A cache that a tool rewrites meanwhile does not ask again.
+  f.write("node_modules/b.js");
+  const { identity } = await f.review();
+  f.write("node_modules/c.js");
+  const done = await f.archive(["ignored", "rebuildable"], identity);
+  assert.equal(done.archiveStatus, "archived");
+  assert.equal(existsSync(f.dir), false);
+});
+
+test("a review reports edits that Git was told not to list", async (t) => {
+  const f = await ignoring(t);
+  sh(f.dir, "update-index", "--assume-unchanged", "README.md");
+  writeFileSync(join(f.dir, "README.md"), "hidden edit\n");
+  assert.equal(sh(f.dir, "status", "--porcelain"), "");
+  const review = await f.review();
+  assert.equal(review.changes.total, 0);
+  assert.equal(review.unlistedChanges, true);
+  await assert.rejects(f.archive([], null), /uncommitted or ignored/);
+  assert.equal(existsSync(f.dir), true);
 });
 
 test("archive refuses a locked, replaced, nested or historically unrecorded worktree even with discard", async (t) => {
   const f = fixture(t);
   const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
   const dir = w.local!.worktreePath;
+  // The person had already looked at this worktree and ticked everything.
+  const { identity } = await reviewLocalArchive(f.store, f.worktrees, w.id);
+  const choice = { ...UNREVIEWED_DISCARD, reviewIdentity: identity };
   const refuse = async () => {
     await assert.rejects(
-      archiveLocalWorkspace(f.store, f.worktrees, w.id, true),
+      reviewLocalArchive(f.store, f.worktrees, w.id),
+      DomainError,
+    );
+    await assert.rejects(
+      archiveLocalWorkspace(f.store, f.worktrees, w.id, choice),
       DomainError,
     );
     assert.equal(existsSync(dir), true);
@@ -426,10 +573,71 @@ test("archive refuses a locked, replaced, nested or historically unrecorded work
     db.close();
   }
   await assert.rejects(
-    archiveLocalWorkspace(f.store, f.worktrees, w.id, true),
+    archiveLocalWorkspace(f.store, f.worktrees, w.id, choice),
     /No creation identity/,
   );
   assert.equal(existsSync(dir), true);
+});
+
+test("a workspace whose folders moved says which one, and works again once it is back", async (t) => {
+  const f = fixture(t);
+  const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const { worktreePath: dir, branch } = w.local!;
+  const adapter = new LocalWorktreeWorkspace(f.store, f.worktrees);
+  // Every way in, not only Archive: a turn, Changes and the commands.
+  const refused = async (reason: RegExp) => {
+    for (const read of [
+      () => reviewLocalArchive(f.store, f.worktrees, w.id),
+      () => archiveLocalWorkspace(f.store, f.worktrees, w.id, KEEP_EVERYTHING),
+      () => adapter.prepare(f.store.getWorkspace(w.id)),
+      () => inspectWorkspaceChanges(f.store, f.worktrees, w.id),
+      () => readLocalCommandConfig(f.store, f.worktrees, w.id),
+    ])
+      await assert.rejects(read, reason);
+    assert.equal(f.store.getWorkspace(w.id).archiveStatus, undefined);
+  };
+  renameSync(f.repo, f.repo + "-moved");
+  await refused(
+    /repository folder .*\/repo is missing.*put it back at that path/,
+  );
+  mkdirSync(f.repo);
+  await refused(/repo is no longer a Git repository/);
+  rmSync(f.repo, { recursive: true });
+  renameSync(f.repo + "-moved", f.repo);
+  renameSync(dir, dir + "-moved");
+  await refused(new RegExp(`worktree folder is missing.*branch ${branch}`));
+  renameSync(dir + "-moved", dir);
+  assert.equal(
+    (await archiveLocalWorkspace(f.store, f.worktrees, w.id, KEEP_EVERYTHING))
+      .archiveStatus,
+    "archived",
+  );
+});
+
+test("an archive refusal names what is in the way and what to do", async (t) => {
+  const f = fixture(t);
+  const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const dir = w.local!.worktreePath;
+  const refused = (reason: RegExp) =>
+    assert.rejects(reviewLocalArchive(f.store, f.worktrees, w.id), reason);
+  sh(f.repo, "worktree", "lock", dir);
+  await refused(/locked\. Unlock it with "git worktree unlock/);
+  sh(f.repo, "worktree", "unlock", dir);
+  sh(dir, "switch", "-qc", "elsewhere");
+  await refused(
+    new RegExp(`on elsewhere, expected .*git switch ${w.local!.branch}`),
+  );
+  sh(dir, "switch", "-q", "--detach");
+  await refused(/not on a branch\. Finish any rebase/);
+  sh(dir, "switch", "-q", w.local!.branch);
+  mkdirSync(join(dir, "vendor", "lib"), { recursive: true });
+  sh(join(dir, "vendor", "lib"), "init", "-q");
+  await refused(/"vendor\/lib" is another Git repository.*Move it out/);
+  rmSync(join(dir, "vendor"), { recursive: true });
+  execFileSync("mkfifo", [join(dir, "events")]);
+  await refused(/"events" is a socket, pipe or device/);
+  unlinkSync(join(dir, "events"));
+  await reviewLocalArchive(f.store, f.worktrees, w.id);
 });
 
 test("archive fences active work and a writer which finishes during inspection, and never repeats an uncertain removal", async (t) => {
@@ -438,7 +646,7 @@ test("archive fences active work and a writer which finishes during inspection, 
   const { worktreePath } = w.local!;
   const active = f.store.createRun(w.id, "First task", "before-inspection");
   await assert.rejects(
-    archiveLocalWorkspace(f.store, f.worktrees, w.id, true),
+    archiveLocalWorkspace(f.store, f.worktrees, w.id, UNREVIEWED_DISCARD),
     /active or uncertain/,
   );
   f.store.cancel(active.id);
@@ -453,7 +661,7 @@ test("archive fences active work and a writer which finishes during inspection, 
     original(...args);
   };
   await assert.rejects(
-    archiveLocalWorkspace(f.store, f.worktrees, w.id, false),
+    archiveLocalWorkspace(f.store, f.worktrees, w.id, KEEP_EVERYTHING),
     /changed/,
   );
   assert.equal(f.store.getWorkspace(w.id).archiveStatus, undefined);
@@ -470,7 +678,7 @@ test("archive fences active work and a writer which finishes during inspection, 
     assert.equal(reopened.getWorkspace(w.id).archiveStatus, "needs_attention");
     assert.throws(() => reopened.setWorkspaceState(w.id, "running"), /Archive/);
     await assert.rejects(
-      archiveLocalWorkspace(reopened, f.worktrees, w.id, true),
+      archiveLocalWorkspace(reopened, f.worktrees, w.id, UNREVIEWED_DISCARD),
       /Archive already requested/,
     );
     assert.equal(existsSync(worktreePath), true);
@@ -855,6 +1063,10 @@ test("run limits and permission modes depend on the workspace kind", async (t) =
         "full",
       ),
     /no permission modes/,
+  );
+  assert.throws(
+    () => f.store.createRun(simulated.id, "x".repeat(4001), "long"),
+    /at most 4000 characters/,
   );
   assert.equal(f.store.createRun(simulated.id, "Task", "b").simulation, true);
   const local = await createLocalWorkspace(f.store, f.worktrees, f.repo);

@@ -94,11 +94,13 @@ export function toolCounts(events: readonly RunEvent[]): ToolCounts {
   };
 }
 
-/** The line for the agent run itself, in every state. */
+/**
+ * The line for the agent run itself, in every state. Why a run failed is said
+ * once, where the turn ends.
+ */
 export function runLine(
   run: RunView,
   events: readonly RunEvent[],
-  reason: string,
   now: number,
 ): Line {
   const { start, end } = runTimes(run, events);
@@ -109,7 +111,7 @@ export function runLine(
     return run.status === "completed"
       ? { parts: ["Completed"], tone: "silver" }
       : run.status === "failed"
-        ? { parts: [`Failed${reason ? ` · ${reason}` : ""}`], tone: "fault" }
+        ? { parts: ["Failed"], tone: "fault" }
         : run.status === "cancelled"
           ? { parts: ["Cancelled"], tone: "silver" }
           : { parts: ["Outcome unknown · needs inspection"], tone: "fault" };
@@ -134,7 +136,7 @@ export function runLine(
     }
     case "failed":
       return {
-        parts: [`Failed after ${took}${reason ? ` · ${reason}` : ""}`],
+        parts: [`Failed after ${took}`],
         tone: "fault",
       };
     case "cancelled":

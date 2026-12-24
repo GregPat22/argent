@@ -10,7 +10,8 @@ import {
   type WorkspaceChanges,
   type WorkspaceChange,
 } from "./domain.js";
-import { git } from "./git.js";
+import { requireWorktreeFolders } from "./local-worktree-identity.js";
+import { countChanges, git, STATUS_ARGS } from "./git.js";
 import { LocalWorktreeWorkspace } from "./local-worktree.js";
 import type { Store } from "./store.js";
 
@@ -415,7 +416,10 @@ export async function inspectLocalCommandCandidate(
     CLEAN_COMMIT_LIMITS.timeoutMs,
   );
   const changed = () =>
-    new DomainError(409, "Workspace does not match an approved clean commit");
+    new DomainError(
+      409,
+      "Argent could not confirm that this workspace matches one commit. Commit or undo every change, then review again.",
+    );
   try {
     signal.throwIfAborted();
     if (
@@ -435,6 +439,7 @@ export async function inspectLocalCommandCandidate(
     const root = await realpath(worktreeRoot);
     const directory = join(root, workspaceId);
     if (local.worktreePath !== directory) throw changed();
+    requireWorktreeFolders(local);
     const directories = async () => {
       if ((await realpath(worktreeRoot)) !== root) throw changed();
       return Promise.all(
@@ -453,10 +458,18 @@ export async function inspectLocalCommandCandidate(
       operatorId,
       signal,
     );
-    if (!approved) throw changed();
+    if (!approved)
+      throw new DomainError(
+        409,
+        "Approve the commands for this workspace first, then review again.",
+      );
     const adapter = new LocalWorktreeWorkspace(store, root);
     await adapter.prepare(workspace, signal);
-    const clean = await readCleanCommit(directory, signal, changed);
+    const clean = await readCleanCommit(directory, signal, changed).catch(
+      async (error: unknown) => {
+        throw (await uncommitted(directory, signal)) ?? error;
+      },
+    );
     const { headSha, treeId } = clean;
     const currentApproval = await store.localCommandApprovals.lookup(
       root,
@@ -517,12 +530,31 @@ export async function inspectLocalCommandCandidate(
   } catch (error) {
     if (error instanceof UncertainExecutionError) throw error;
     if (signal.aborted) signal.throwIfAborted();
-    if (error instanceof DomainError && [400, 408, 413].includes(error.status))
-      throw error;
+    if (error instanceof DomainError) throw error;
     throw changed();
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Names the usual reason a workspace is not one commit, when Git reports it. */
+async function uncommitted(
+  directory: string,
+  signal: AbortSignal,
+): Promise<DomainError | null> {
+  const status = await git(directory, STATUS_ARGS, 8 << 20, signal).catch(
+    (error: unknown) => {
+      if (error instanceof UncertainExecutionError || signal.aborted)
+        throw error;
+      return null;
+    },
+  );
+  if (!status?.length) return null;
+  const { files } = countChanges(status.toString("utf8"));
+  return new DomainError(
+    409,
+    `This workspace has ${files} uncommitted ${files === 1 ? "file" : "files"}. Checks run on a commit, so work that is not committed would not be tested. Commit it, or undo it, then review again.`,
+  );
 }
 
 /** Git-style C quoting preserves every UTF-8 filename byte in display patches. */
@@ -717,11 +749,9 @@ export async function inspectWorkspaceChanges(
       throw new DomainError(409, "Workspace is not a valid local worktree");
     const root = await realpath(worktreeRoot);
     const directory = join(root, workspace.id);
-    if (
-      local.worktreePath !== directory ||
-      (await realpath(directory)) !== directory
-    )
-      throw unsafe();
+    if (local.worktreePath !== directory) throw unsafe();
+    requireWorktreeFolders(local);
+    if ((await realpath(directory)) !== directory) throw unsafe();
     const adapter = new LocalWorktreeWorkspace(store, root);
     await adapter.prepare(workspace, signal);
     const text = async (cwd: string, args: string[]) =>

@@ -129,15 +129,14 @@ export interface WorkspaceGroup {
    * a person.
    */
   items: Workspace[];
-  /** Workspaces whose archive is confirmed, shown in Settings. */
+  /** Workspaces whose archive is confirmed, listed below the active ones. */
   archived: Workspace[];
 }
 
 /**
  * Groups workspaces by repository, newest group first, keeping input order.
- * A confirmed archive leaves the main list for Settings → Archived; an
- * archive still awaiting inspection stays in the main list, where it needs
- * a person.
+ * A confirmed archive moves to its repository's Archived group; an archive
+ * still awaiting inspection stays in the main list, where it needs a person.
  */
 export function groupWorkspaces(
   workspaces: readonly Workspace[],
@@ -182,19 +181,53 @@ export interface Turn {
   steps: Step[];
   /** A short reason for a failed, cancelled or uncertain end, if one was recorded. */
   reason: string;
+  /** The CLI's own last error before a failed end: its words, not Argent's. */
+  reported: string;
   /** The time of the last recorded event. */
   lastAt: number;
 }
 
+/** Why a run ended, for each code the service records instead of a sentence. */
+const REASONS: Record<string, string> = {
+  runtime_exceeded:
+    "It reached the time limit for this message and was stopped.",
+  adapter_or_verification_failed:
+    "Argent could not finish the turn or record its result.",
+  worker_shutdown: "Argent's service stopped while it was working.",
+  lease_lost: "Argent's service lost track of it while it was working.",
+  worker_lease_expired:
+    "Argent's service lost track of it while it was working.",
+};
+/** A sentence stays as recorded; only a code is turned into words. */
+const reasonText = (reason: string): string =>
+  REASONS[reason] ??
+  (/^[a-z]+(_[a-z]+)+$/.test(reason) ? reason.replaceAll("_", " ") : reason);
+
 /** Maps a run's durable events onto what a person reads in the conversation. */
 export function turnFrom(events: readonly RunEvent[]): Turn {
-  const turn: Turn = { says: [], steps: [], reason: "", lastAt: 0 };
+  const turn: Turn = {
+    says: [],
+    steps: [],
+    reason: "",
+    reported: "",
+    lastAt: 0,
+  };
+  // A tool's error names the kind of request it answers. One without it is the
+  // CLI's own failure, except in runs recorded before the kind existed.
+  const kinded = !events.some(
+    (event) =>
+      event.type === "agent.log" &&
+      event.data.kind === "tool" &&
+      event.data.request === undefined,
+  );
+  let own = false;
   for (const event of events) {
     turn.lastAt = Math.max(turn.lastAt, event.createdAt);
     const text =
       typeof event.data.message === "string" ? event.data.message : "";
     if (event.type === "agent.log") {
       const kind = String(event.data.kind ?? "");
+      own = kinded && kind === "tool_error" && event.data.request === undefined;
       if (kind === "text" && text) {
         turn.says.push(text);
         turn.steps.push({ kind: "say", text, at: event.createdAt });
@@ -229,13 +262,26 @@ export function turnFrom(events: readonly RunEvent[]): Turn {
         text ||
         (typeof event.data.note === "string" ? event.data.note : "") ||
         (typeof event.data.reason === "string"
-          ? event.data.reason.replaceAll("_", " ")
+          ? reasonText(event.data.reason)
           : "");
       if (detail)
         turn.reason = detail.charAt(0).toUpperCase() + detail.slice(1);
+      if (event.type === "run.failed" && own)
+        turn.reported = turn.steps.pop()?.text ?? "";
     }
   }
   return turn;
+}
+
+/** The service's message limits (`TASK_CHARACTERS`), checked while typing. */
+export const MESSAGE_CHARACTERS = { local: 20000, simulated: 4000 };
+
+/** What to do about a message too long to send, or nothing when it fits. */
+export function overLimit(text: string, limit: number): string {
+  const over = text.trim().length - limit;
+  return over > 0
+    ? `${over.toLocaleString("en-US")} ${over === 1 ? "character" : "characters"} over the limit of ${limit.toLocaleString("en-US")}. Nothing was cut. Shorten the text, or put the detail in a file the agent can read.`
+    : "";
 }
 
 export type ChoiceStatus = "ready" | "loading" | "unloaded";
@@ -261,6 +307,8 @@ export interface ComposerGate {
   canSend: boolean;
   /** Short reason shown beside the send button when sending is unavailable. */
   hint: string;
+  /** The text is over the message limit; the hint says by how much. */
+  tooLong: boolean;
   /** A run is working, so the send button becomes Stop. */
   working: boolean;
 }
@@ -272,6 +320,12 @@ export function composerGate(input: ComposerInput): ComposerGate {
     input.workspace?.state !== "running" || !!input.workspace?.archiveStatus;
   const canType =
     input.connected && !!input.workspace && !stopped && !input.pendingHere;
+  const long = overLimit(
+    input.text,
+    MESSAGE_CHARACTERS[
+      input.workspace && !input.workspace.local ? "simulated" : "local"
+    ],
+  );
   const hint = !input.connected
     ? "Reconnect to continue"
     : !input.workspace
@@ -286,17 +340,19 @@ export function composerGate(input: ComposerInput): ComposerGate {
               : "This workspace is stopped"
         : input.pendingHere
           ? "Waiting for confirmation"
-          : review
-            ? "Review the interrupted run first"
-            : working
-              ? "Working. You can draft your next message."
-              : input.pendingElsewhere
-                ? "Another workspace has an unconfirmed message"
-                : input.choice === "loading"
-                  ? "Loading this workspace's messages"
-                  : input.choice === "unloaded"
-                    ? "Messages did not load. Check the model before sending."
-                    : "";
+          : long
+            ? long
+            : review
+              ? "Review the interrupted run first"
+              : working
+                ? "Working. You can draft your next message."
+                : input.pendingElsewhere
+                  ? "Another workspace has an unconfirmed message"
+                  : input.choice === "loading"
+                    ? "Loading this workspace's messages"
+                    : input.choice === "unloaded"
+                      ? "Messages did not load. Check the model before sending."
+                      : "";
   return {
     canType,
     canSend:
@@ -306,8 +362,10 @@ export function composerGate(input: ComposerInput): ComposerGate {
       !review &&
       !input.pendingElsewhere &&
       input.choice !== "loading" &&
-      !!input.text.trim(),
+      !!input.text.trim() &&
+      !long,
     hint,
+    tooLong: !!long && canType,
     working,
   };
 }

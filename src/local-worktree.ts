@@ -1,10 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs";
+import { mkdirSync, realpathSync, statSync } from "node:fs";
 import { mkdir, rmdir } from "node:fs/promises";
 import {
   directoryIdentity,
   headRef,
   worktreeIdentity,
+  requireWorktreeFolders,
+  wrongBranch,
 } from "./local-worktree-identity.js";
 import { isAbsolute, join, relative } from "node:path";
 import { git } from "./git.js";
@@ -362,15 +364,11 @@ export class LocalWorktreeWorkspace implements WorkspaceAdapter {
       local.worktreePath !== join(realpathSync(this.worktreeRoot), workspace.id)
     )
       throw new DomainError(409, "Worktree is outside Argent's data directory");
-    if (!existsSync(local.worktreePath))
-      throw new DomainError(409, "Worktree folder is missing");
+    requireWorktreeFolders(local);
     // Full names: --short would print heads/<branch> beside a same-named tag.
     const branch = await headRef(local.worktreePath, signal);
     if (branch !== `refs/heads/${local.branch}`)
-      throw new DomainError(
-        409,
-        `Worktree is on ${branch.replaceAll("refs/heads/", "")}, expected ${local.branch}`,
-      );
+      throw wrongBranch(branch, local.branch);
     await rejectSubmodules(local.worktreePath, ["HEAD", local.baseSha], signal);
     return local.worktreePath;
   }
