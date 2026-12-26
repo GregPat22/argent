@@ -162,7 +162,17 @@ export async function developerIdentity(
   const output = await captureProcess(
     "git",
     ["config", "--null", "--get-regexp", "^(user|author)\\.(name|email)$"],
-    { cwd, env: { PATH, LANG, GIT_TERMINAL_PROMPT, HOME: process.env.HOME } },
+    {
+      cwd,
+      env: {
+        PATH,
+        LANG,
+        GIT_TERMINAL_PROMPT,
+        HOME: process.env.HOME,
+        // Git also reads git/config in this folder when it is set.
+        XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+      },
+    },
     { signal, allowedExitCodes: [0, 1], timeoutMs: 5000 },
   ).catch((error: unknown) => {
     if (error instanceof UncertainExecutionError || signal?.aborted)

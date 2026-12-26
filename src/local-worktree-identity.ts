@@ -9,6 +9,9 @@ import { managedBranch } from "./workspace-names.js";
 const refused = () =>
   new DomainError(409, "Cannot confirm the original linked worktree");
 
+/** A path as one argument of a command a person pastes into a shell. */
+const shellArgument = (path: string) => `'${path.replaceAll("'", "'\\''")}'`;
+
 /**
  * Says which folder is gone before Git is asked. Git's own failure in a
  * worktree whose repository moved names neither the folder nor the cause.
@@ -143,7 +146,7 @@ export async function worktreeIdentity(
   if (fields.some((field) => /^locked( |$)/.test(field)))
     throw new DomainError(
       409,
-      `Git has this worktree locked. Unlock it with "git worktree unlock ${directory}", then try again.`,
+      `Git has this worktree locked. Unlock it with "git worktree unlock ${shellArgument(directory)}" in ${local.repositoryPath}, then try again.`,
     );
   if (
     records.length !== 1 ||

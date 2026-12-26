@@ -2443,12 +2443,130 @@ export async function runDesktopSmoke(
     }).trim(),
     `refs/heads/${parallel.local!.branch}`,
   );
+  // A list longer than the smallest window: the archived row must be inside
+  // the scrolling sidebar, not merely rendered below its edge.
+  window.setSize(900, 620);
+  const crowd: string[] = [];
+  for (let index = 0; index < 10; index++)
+    crowd.push(
+      (await call<Workspace>("createLocalWorkspace", [local.id, "claude-code"]))
+        .id,
+    );
+  const newest = crowd.at(-1)!;
+  await until(
+    () => js(`!!document.querySelector('[data-workspace-id="${newest}"]')`),
+    "a long workspace list",
+  );
+  await js(
+    `document.querySelector('.sidebar-scroll').scrollTop = 0; document.querySelector('[data-workspace-id="${newest}"]').click()`,
+  );
+  await until(
+    () => js(`!document.querySelector('#workspace-archive').disabled`),
+    "the newest workspace can be archived",
+  );
+  // Work that Git's status leaves out, beside work that it shows, and a
+  // settings file inside a dependency folder: each is named before consent.
+  const crowded = (
+    await call<Page<Workspace>>("listWorkspaces", [])
+  ).items.find(({ id }) => id === newest)!.local!;
+  const inside = (...parts: string[]) => join(crowded.worktreePath, ...parts);
+  writeFileSync(
+    join(crowded.repositoryPath, ".git", "info", "exclude"),
+    "node_modules/\n",
+  );
+  execFileSync("git", ["update-index", "--assume-unchanged", "README.md"], {
+    cwd: crowded.worktreePath,
+  });
+  writeFileSync(inside("README.md"), "a hidden edit\n");
+  writeFileSync(inside("second.txt"), "scratch\n");
+  mkdirSync(inside("node_modules", "pkg"), { recursive: true });
+  writeFileSync(inside("node_modules", "pkg", "index.js"), "\n");
+  writeFileSync(inside("node_modules", ".env.local"), "KEY=fixture\n");
+  await js(`document.querySelector('#workspace-archive').click()`);
+  await until(
+    () => js(`!!document.querySelector('#archive-rebuildable')`),
+    "the newest workspace's review",
+  );
+  await capture("archive-mixed-review");
+  assert.deepEqual(
+    await js(
+      `Array.from(document.querySelectorAll('#archive-contents li')).map(item => item.textContent)`,
+    ),
+    [
+      "README.md · not shown by git status",
+      "second.txt",
+      "node_modules/.env.local",
+      "node_modules/ · 1 file",
+    ],
+  );
+  await js(
+    `document.querySelector('#archive-changes').click(); document.querySelector('#archive-rebuildable').click()`,
+  );
+  assert.equal(
+    await js(`document.querySelector('#archive-confirm').disabled`),
+    true,
+    "the settings file still needs its own choice",
+  );
+  await js(`document.querySelector('#archive-ignored').click()`);
+  await js(`document.querySelector('#archive-confirm').click()`);
+  await until(
+    () =>
+      js(
+        `!!document.querySelector('.archived-group [data-workspace-id="${newest}"]')`,
+      ),
+    "the newest workspace archived",
+  );
+  await capture("archived-in-long-list");
+  const inSidebar = (selector: string) =>
+    js<{ inside: boolean; list: number[]; row: number[] }>(`(() => {
+      const list = document.querySelector('.sidebar-scroll').getBoundingClientRect();
+      const row = document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+      return { inside: row.top >= list.top && row.bottom <= list.bottom, list: [list.top, list.bottom], row: [row.top, row.bottom] };
+    })()`);
+  const placed = await inSidebar(
+    `.archived-group [data-workspace-id="${newest}"]`,
+  );
+  assert.ok(
+    placed.inside,
+    `the archived row is inside the visible list: ${JSON.stringify(placed)}`,
+  );
+  // Folding by keyboard keeps the place across refreshes, so Tab goes on.
+  await js(`document.querySelector('.archived-group > summary').focus()`);
+  const onHeading = () =>
+    js<boolean>(
+      `document.activeElement === document.querySelector('.archived-group > summary')`,
+    );
+  for (const open of [false, true]) {
+    press("Space");
+    await until(
+      () => js(`document.querySelector('.archived-group').open === ${open}`),
+      `Archived ${open ? "unfolded" : "folded"} by keyboard`,
+    );
+    await delay(1500);
+    assert.ok(await onHeading(), "a refresh leaves focus on the heading");
+  }
+  await call("renameWorkspace", [local.id, "Renamed meanwhile"]);
+  await until(
+    async () =>
+      (await text(`[data-workspace-id="${local.id}"] .row-label`)) ===
+      "Renamed meanwhile",
+    "a rebuilt list",
+  );
+  assert.ok(await onHeading(), "a rebuilt list leaves focus on the heading");
+  press("Tab");
+  await until(
+    () => js(`document.activeElement?.dataset?.workspaceId === '${newest}'`),
+    "Tab goes from the heading to the archived row",
+  );
+  await capture("archived-keyboard");
   console.log(
     `[ARGENT_SMOKE]${JSON.stringify({
       passed: true,
       suite,
       elapsedMs: Date.now() - started,
       simulation: true,
+      archivedRowInView: true,
+      foldKeepsFocus: true,
       workspaceArchived: true,
       workspaceRestored: true,
       welcome: true,

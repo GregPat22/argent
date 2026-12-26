@@ -220,6 +220,8 @@ export async function ensureService(
       // (src/claude-code.ts); provider credentials are never forwarded.
       ...pick([
         "HOME",
+        // Only to find the developer's Git identity; agents do not receive it.
+        "XDG_CONFIG_HOME",
         "TMPDIR",
         "USER",
         "LOGNAME",

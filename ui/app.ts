@@ -50,12 +50,11 @@ import {
   workspaceTitle,
 } from "./model.js";
 import { openPalette, wirePalette } from "./palette.js";
-import { renderSidebar } from "./sidebar.js";
+import { renderSidebar, revealWorkspace, unfoldArchived } from "./sidebar.js";
 import {
   currentWorkspace,
   keepDraft,
   persist,
-  persistFolds,
   persistRail,
   restore,
   state,
@@ -910,8 +909,8 @@ function archiveWorkspace(id: string, choice: ArchiveChoice): void {
     epoch++; // An older in-flight poll may still hold the pre-archive state.
     state.workspaces = merge(state.workspaces, [updated]);
     // Show where it went, even if this repository's group was folded.
-    if (state.foldedArchives.delete(`local:${updated.local!.repositoryPath}`))
-      persistFolds();
+    unfoldArchived(`local:${updated.local!.repositoryPath}`);
+    if (id === state.selectedWorkspace) revealWorkspace(id);
   }, id);
 }
 wireArchive(archiveWorkspace);

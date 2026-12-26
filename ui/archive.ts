@@ -3,6 +3,7 @@
 import type {
   ArchiveChoice,
   ArchiveClass,
+  ArchiveItem,
   ArchiveReview,
 } from "../src/desktop/contracts.js";
 import type { Workspace } from "../src/domain.js";
@@ -43,23 +44,22 @@ const SECTIONS: readonly {
   },
   {
     kind: "rebuildable",
-    noun: "reinstallable items",
-    title: (count) => `Delete ${plural(count, "item")} that can be reinstalled`,
+    noun: "installed or cached items",
+    title: (count) => `Delete ${plural(count, "installed or cached item")}`,
     consequence:
-      "Tools create these again when you install or run the project.",
+      "Installing or running the project usually creates these again. Anything you added or changed inside them by hand is lost.",
   },
 ];
 
-const present = (kind: ArchiveClass) =>
-  !!review &&
-  (review[kind].total > 0 || (kind === "changes" && review.unlistedChanges));
+const present = (kind: ArchiveClass) => !!review && review[kind].total > 0;
 
-const files = (path: string, count: number) =>
-  path.endsWith("/")
-    ? count
-      ? ` · ${plural(count, "file")}`
+/** What the path alone does not say about an item. */
+const note = ({ path, files, hidden }: ArchiveItem) =>
+  (path.endsWith("/")
+    ? files
+      ? ` · ${plural(files, "file")}`
       : " · empty folder"
-    : "";
+    : "") + (hidden ? " · not shown by git status" : "");
 
 function section(entry: (typeof SECTIONS)[number]): HTMLElement {
   const list = review![entry.kind];
@@ -88,37 +88,24 @@ function section(entry: (typeof SECTIONS)[number]): HTMLElement {
       {},
       choice,
       h("span", {
-        text: list.total
-          ? entry.title(list.total)
-          : "Delete changes to committed files",
+        text: entry.title(list.total),
       }),
     ),
     h("p", { text: entry.consequence, attrs: { id: hint } }),
-    list.total > 0 &&
-      h(
-        "ul",
-        {
-          attrs: {
-            // A list that scrolls must be reachable from the keyboard.
-            tabindex: list.total > 5 ? "0" : undefined,
-            "aria-label": entry.noun,
-          },
+    h(
+      "ul",
+      {
+        attrs: {
+          // A list that scrolls must be reachable from the keyboard.
+          tabindex: list.total > 5 ? "0" : undefined,
+          "aria-label": entry.noun,
         },
-        ...list.items.map((item) =>
-          h(
-            "li",
-            {},
-            h("code", { text: displayText(item.path) }),
-            files(item.path, item.files),
-          ),
-        ),
-        list.total > shown &&
-          h("li", { text: `and ${list.total - shown} more` }),
+      },
+      ...list.items.map((item) =>
+        h("li", {}, h("code", { text: displayText(item.path) }), note(item)),
       ),
-    list.total === 0 &&
-      h("p", {
-        text: "Git's own status does not list them. Run git diff in the worktree to look.",
-      }),
+      list.total > shown && h("li", { text: `and ${list.total - shown} more` }),
+    ),
   );
 }
 

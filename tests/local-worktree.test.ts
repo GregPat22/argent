@@ -183,7 +183,7 @@ function records(root: string, mode: string) {
   }[];
 }
 
-function fixture(t: TestContext, mode: FakeMode = "success") {
+function fixture(t: TestContext, mode: FakeMode = "success", data = "data") {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "argent-local-")));
   const store = new Store(join(root, "db.sqlite"));
   t.after(() => {
@@ -191,7 +191,7 @@ function fixture(t: TestContext, mode: FakeMode = "success") {
     rmSync(root, { recursive: true, force: true });
   });
   const repo = repository(root);
-  const worktrees = join(root, "data", "worktrees");
+  const worktrees = join(root, data, "worktrees");
   const claude = fakeClaude(root, mode);
   const worker = new Worker(
     store,
@@ -439,7 +439,6 @@ test("an archive review separates uncommitted work, ignored files and folders to
     [clean.changes, clean.ignored, clean.rebuildable],
     [0, 0, 0].map((total) => ({ total, items: [] })),
   );
-  assert.equal(clean.unlistedChanges, false);
   f.write("node_modules/a/index.js");
   f.write("node_modules/b/index.js");
   f.write("packages/app/node_modules/c.js");
@@ -513,16 +512,107 @@ test("agreeing to delete node_modules never deletes .env.local or uncommitted wo
   assert.equal(existsSync(f.dir), false);
 });
 
-test("a review reports edits that Git was told not to list", async (t) => {
+/** Ways a tracked file can differ from its commit while Git's status is silent. */
+const HIDING: Record<string, (dir: string) => void> = {
+  "--assume-unchanged": (dir) =>
+    void sh(dir, "update-index", "--assume-unchanged", "README.md"),
+  "--skip-worktree": (dir) =>
+    void sh(dir, "update-index", "--skip-worktree", "README.md"),
+};
+
+for (const [name, hide] of Object.entries(HIDING))
+  test(`an edit hidden with ${name} is listed by name and never deleted unseen`, async (t) => {
+    const f = await ignoring(t);
+    const file = join(f.dir, "README.md");
+    hide(f.dir);
+    // Listed alone, and still listed once an ordinary change is beside it.
+    writeFileSync(file, "hidden edit\n");
+    assert.equal(sh(f.dir, "status", "--porcelain"), "");
+    const hidden = { path: "README.md", files: 1, hidden: true };
+    assert.deepEqual((await f.review()).changes, { total: 1, items: [hidden] });
+    await assert.rejects(f.archive([], null), /uncommitted or ignored/);
+    f.write("second.txt");
+    const both = await f.review();
+    assert.deepEqual(both.changes.items, [
+      hidden,
+      { path: "second.txt", files: 1 },
+    ]);
+    // Editing it again after the list was shown needs a new look.
+    writeFileSync(file, "a later hidden edit\n");
+    await assert.rejects(
+      f.archive(["changes"], both.identity),
+      /changed after they were listed/,
+    );
+    // So does the first edit, made only after a review that found it clean.
+    writeFileSync(file, sh(f.dir, "show", "HEAD:README.md") + "\n");
+    const clean = await f.review();
+    assert.deepEqual(clean.changes.items, [{ path: "second.txt", files: 1 }]);
+    writeFileSync(file, "work after the review\n");
+    await assert.rejects(
+      f.archive(["changes"], clean.identity),
+      /changed after they were listed/,
+    );
+    assert.equal(readFileSync(file, "utf8"), "work after the review\n");
+    assert.equal(f.store.getWorkspace(f.w.id).archiveStatus, undefined);
+    // Agreeing to exactly what is listed still works.
+    const { identity } = await f.review();
+    const done = await f.archive(["changes"], identity);
+    assert.equal(done.archiveStatus, "archived");
+  });
+
+test("a mode change and a missing file that Git's status leaves out are listed", async (t) => {
   const f = await ignoring(t);
-  sh(f.dir, "update-index", "--assume-unchanged", "README.md");
-  writeFileSync(join(f.dir, "README.md"), "hidden edit\n");
+  sh(f.dir, "config", "core.fileMode", "false");
+  chmodSync(join(f.dir, "README.md"), 0o755);
+  sh(f.dir, "update-index", "--skip-worktree", ".gitignore");
+  unlinkSync(join(f.dir, ".gitignore"));
   assert.equal(sh(f.dir, "status", "--porcelain"), "");
+  assert.deepEqual((await f.review()).changes.items, [
+    { path: ".gitignore", files: 0, hidden: true },
+    { path: "README.md", files: 1, hidden: true },
+  ]);
+});
+
+test("a settings file inside node_modules is its own item, also when it arrives after the review", async (t) => {
+  const f = await ignoring(t);
+  const settings = join(f.dir, "node_modules/.env.local");
+  f.write("node_modules/pkg/index.js");
+  f.write("node_modules/pkg/.env.example");
+  // Dependencies alone, with the template a package ships, stay one tick.
+  const plain = await f.review();
+  assert.equal(plain.ignored.total, 0);
+  assert.deepEqual(plain.rebuildable.items, [
+    { path: "node_modules/", files: 2 },
+  ]);
+  f.write("node_modules/.env.local", "KEY=only copy");
+  await assert.rejects(
+    f.archive(["rebuildable"], plain.identity),
+    /changed after they were listed/,
+  );
+  assert.equal(readFileSync(settings, "utf8"), "KEY=only copy");
+  const mixed = await f.review();
+  assert.deepEqual(mixed.ignored.items, [
+    { path: "node_modules/.env.local", files: 1 },
+  ]);
+  assert.deepEqual(mixed.rebuildable.items, [
+    { path: "node_modules/", files: 2 },
+  ]);
+  await assert.rejects(
+    f.archive(["rebuildable"], mixed.identity),
+    /Nothing was removed/,
+  );
+  const done = await f.archive(["ignored", "rebuildable"], mixed.identity);
+  assert.equal(done.archiveStatus, "archived");
+});
+
+test("a regular file with a dependency folder's name counts as an ignored file", async (t) => {
+  const f = await ignoring(t);
+  writeFileSync(join(f.dir, ".gitignore"), "node_modules\n");
+  sh(f.dir, "commit", "-qam", "ignore the name");
+  f.write("node_modules", "notes kept here");
   const review = await f.review();
-  assert.equal(review.changes.total, 0);
-  assert.equal(review.unlistedChanges, true);
-  await assert.rejects(f.archive([], null), /uncommitted or ignored/);
-  assert.equal(existsSync(f.dir), true);
+  assert.equal(review.rebuildable.total, 0);
+  assert.deepEqual(review.ignored.items, [{ path: "node_modules", files: 1 }]);
 });
 
 test("archive refuses a locked, replaced, nested or historically unrecorded worktree even with discard", async (t) => {
@@ -615,14 +705,19 @@ test("a workspace whose folders moved says which one, and works again once it is
 });
 
 test("an archive refusal names what is in the way and what to do", async (t) => {
-  const f = fixture(t);
+  const f = fixture(t, "success", "it's user data");
   const w = await createLocalWorkspace(f.store, f.worktrees, f.repo);
   const dir = w.local!.worktreePath;
   const refused = (reason: RegExp) =>
     assert.rejects(reviewLocalArchive(f.store, f.worktrees, w.id), reason);
   sh(f.repo, "worktree", "lock", dir);
   await refused(/locked\. Unlock it with "git worktree unlock/);
-  sh(f.repo, "worktree", "unlock", dir);
+  // The printed command works as it is, in a path with a space and a quote.
+  const locked = await reviewLocalArchive(f.store, f.worktrees, w.id).catch(
+    (error: Error) => error.message,
+  );
+  const [, command, where] = /"(git .+)" in (.+), then/.exec(String(locked))!;
+  execFileSync("/bin/sh", ["-c", command!], { cwd: where });
   sh(dir, "switch", "-qc", "elsewhere");
   await refused(
     new RegExp(`on elsewhere, expected .*git switch ${w.local!.branch}`),
@@ -1100,6 +1195,7 @@ test("the agent environment is an allowlist", () => {
     AWS_SECRET_ACCESS_KEY: "secret",
     GH_TOKEN: "secret",
     SSH_AUTH_SOCK: "/tmp/agent",
+    XDG_CONFIG_HOME: "/home/dev/.config",
   });
   assert.deepEqual(Object.keys(env).sort(), ["HOME", "LANG", "LC_ALL", "PATH"]);
   assert.ok(env.PATH!.startsWith("/usr/bin"));

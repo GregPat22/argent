@@ -319,8 +319,9 @@ Edits only.
   path: a note does not prove that the previous process has stopped.
 - The desktop service now receives `USER`, `LOGNAME`, `SHELL`, `LANG`, `LC_ALL`,
   `LC_CTYPE`, `TERM`, `CLAUDE_CONFIG_DIR` and `ARGENT_CLAUDE_PATH` from the app, so
-  the CLI can find its sign-in when Argent is opened from Finder. The agent still
-  receives only the allowlist above.
+  the CLI can find its sign-in when Argent is opened from Finder. It also
+  receives `XDG_CONFIG_HOME`, only to read the developer's Git identity. The
+  agent still receives only the allowlist above.
 - Evidence: `tests/desktop.test.ts` drives the bridge against a real detached
   service with a fake CLI (cancelled dialog, parallel workspace, refusal of
   renderer paths and simulation sources, a full-access run completing with a
@@ -2011,8 +2012,14 @@ The form starts from what Git already knows:
 - Before any review the form says how many files are staged and how many have
   changes that will be left out. Staging happens in the developer's terminal:
   the form gives the commands and copies the worktree path.
+- The configuration read is the one Argent's own environment points to:
+  `~/.gitconfig`, `XDG_CONFIG_HOME` when it is set, and the repository. An app
+  opened from Finder does not see variables set only in a shell profile, and
+  `GIT_CONFIG_GLOBAL` and `GIT_AUTHOR_*` are not read. The form and the review
+  both show the address before anything is recorded.
 - An unfinished message is kept for its workspace, across closing the form and
-  the app, until that commit is created. After a commit the form says that
+  the app, until that commit is created. A newer message typed while the commit
+  is being created is kept. After a commit the form says that
   nothing was pushed and offers only Done.
 - The buttons stay visible while a long review scrolls.
 

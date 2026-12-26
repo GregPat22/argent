@@ -54,16 +54,20 @@ test("the forms start from the developer's identity, origin, base branch and lat
     home = join(root, "home"),
     repo = join(root, "repo"),
     worktrees = join(root, "worktrees"),
-    previousHome = process.env.HOME;
+    previousHome = process.env.HOME,
+    previousConfig = process.env.XDG_CONFIG_HOME;
   const store = new Store(join(root, "state.sqlite"));
   t.after(() => {
     process.env.HOME = previousHome;
+    if (previousConfig === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = previousConfig;
     store.close();
     rmSync(root, { recursive: true, force: true });
   });
   mkdirSync(home);
   mkdirSync(repo);
   process.env.HOME = home;
+  delete process.env.XDG_CONFIG_HOME;
   const git = (cwd: string, ...args: string[]) =>
     execFileSync(
       "git",
@@ -121,6 +125,24 @@ test("the forms start from the developer's identity, origin, base branch and lat
     title: "Round invoices",
   });
   assert.doesNotMatch(JSON.stringify(known), /hidden-token/);
+
+  // A configuration folder set with XDG_CONFIG_HOME counts, as it does for the
+  // developer's Git: author.email there beats user.email in ~/.gitconfig.
+  const config = join(root, "config");
+  mkdirSync(join(config, "git"), { recursive: true });
+  writeFileSync(
+    join(config, "git", "config"),
+    "[author]\n\temail = office@example.invalid\n",
+  );
+  process.env.XDG_CONFIG_HOME = config;
+  const recorded = execFileSync("git", ["var", "GIT_AUTHOR_IDENT"], {
+    cwd,
+    encoding: "utf8",
+    env: { PATH: process.env.PATH, HOME: home, XDG_CONFIG_HOME: config },
+  });
+  assert.match(recorded, /^Sample Person <office@example\.invalid> /);
+  assert.equal((await read()).email, "office@example.invalid");
+  delete process.env.XDG_CONFIG_HOME;
 
   // A repository's own identity wins, as it does for the developer's Git.
   git(repo, "config", "user.email", "work@example.invalid");

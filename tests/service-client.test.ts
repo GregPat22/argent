@@ -281,6 +281,29 @@ test("spawn errors are observed without signaling a PID from a connection record
     { spawnError: true },
   );
 });
+test("the service learns where the developer keeps Git configuration, and nothing unlisted", async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "argent-startup-env-"));
+  const previous = process.env.XDG_CONFIG_HOME;
+  process.env.XDG_CONFIG_HOME = "/custom/config";
+  process.env.ARGENT_UNLISTED_FIXTURE = "stays here";
+  let received: NodeJS.ProcessEnv | undefined;
+  const restore = replaceSpawn(((_command, _args, options) => {
+    received = options?.env;
+    const child = new ChildProcess();
+    queueMicrotask(() => child.emit("error", new Error("not launched")));
+    return child;
+  }) as typeof childProcess.spawn);
+  t.after(() => {
+    restore();
+    delete process.env.ARGENT_UNLISTED_FIXTURE;
+    if (previous === undefined) delete process.env.XDG_CONFIG_HOME;
+    else process.env.XDG_CONFIG_HOME = previous;
+    rmSync(directory, { recursive: true, force: true });
+  });
+  await assert.rejects(ensureService(directory), /Could not launch/);
+  assert.equal(received?.XDG_CONFIG_HOME, "/custom/config");
+  assert.equal(received?.ARGENT_UNLISTED_FIXTURE, undefined);
+});
 test("an early connection-read failure still reaps the launched process", async (t) => {
   await fakeFixture(t, async (directory, child, signals, publish) => {
     // Read succeeds before launch; the launch callback then publishes a record.
