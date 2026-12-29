@@ -1,7 +1,10 @@
 import { DomainError } from "./domain.js";
 
-const MAX_EVENT_BYTES = 1 << 20;
-const MAX_STREAM_BYTES = 64 << 20;
+// One event carries a whole tool result, and Claude Code puts two copies of an
+// image it read in it, so an ordinary screenshot passes 1 MiB. Only one event
+// is held at a time; the stream limit stops a runaway process.
+const MAX_EVENT_MIB = 32;
+const MAX_STREAM_MIB = 512;
 export interface StreamEvent {
   type: string;
   subtype?: string;
@@ -74,22 +77,34 @@ export async function* eventLines(
   source: AsyncIterable<Buffer>,
   agent: string,
 ): AsyncIterable<Buffer> {
-  let pending = Buffer.alloc(0);
+  const stopped = (what: string, limit: number) =>
+    new DomainError(
+      409,
+      `${agent} ${what} than Argent accepts (${limit} MiB), so Argent stopped it. Its file changes are still in this workspace. Send a message to continue.`,
+    );
+  // Pieces of the current line, joined once: a large event spans many chunks.
+  let pieces: Buffer[] = [];
+  let size = 0;
   let total = 0;
   for await (const chunk of source) {
     total += chunk.length;
-    if (total > MAX_STREAM_BYTES)
-      throw new DomainError(409, `${agent} output exceeds its byte limit`);
-    pending = Buffer.concat([pending, chunk]);
+    if (total > MAX_STREAM_MIB << 20)
+      throw stopped("sent more output in one run", MAX_STREAM_MIB);
+    let start = 0;
     for (;;) {
-      const end = pending.indexOf(10);
-      if ((end < 0 ? pending.length : end) > MAX_EVENT_BYTES)
-        throw new DomainError(409, `${agent} event exceeds its byte limit`);
+      const end = chunk.indexOf(10, start);
+      const piece = chunk.subarray(start, end < 0 ? chunk.length : end);
+      size += piece.length;
+      if (size > MAX_EVENT_MIB << 20)
+        throw stopped("sent a larger event", MAX_EVENT_MIB);
+      pieces.push(piece);
       if (end < 0) break;
-      const line = pending.subarray(0, end);
-      pending = pending.subarray(end + 1);
-      if (line.toString("utf8").trim()) yield line;
+      const line = Buffer.concat(pieces, size);
+      pieces = [];
+      size = 0;
+      start = end + 1;
+      if (line.some((byte) => byte > 32)) yield line;
     }
   }
-  if (pending.length) yield pending;
+  if (size) yield Buffer.concat(pieces, size);
 }

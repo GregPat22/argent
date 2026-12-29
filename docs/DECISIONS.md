@@ -1480,3 +1480,13 @@ the complete repository check passes 541 tests and native smoke preserves servic
 survival after desktop exit. See the
 [validation evidence](specs/0004-desktop-prototype.md#startup-ownership-validation).
 No product, milestone, execution-permission or recovery-policy decision changes.
+
+### Agent event limits fit images — 29 December 2026
+
+The first limits, 1 MiB for one event and 64 MiB for one run, stopped real Claude
+Code runs when the agent read a screenshot: the CLI puts two copies of the image in
+one event, and two observed events were 1.2 and 1.3 MiB. The limits are now
+32 MiB and 512 MiB. They still bound memory (one event is held at a time) and a
+runaway process, and the stream is still untrusted input validated before use.
+Skipping an oversized event was rejected: it could hide a permission request or
+the final result. The [contract](specs/0013-local-mvp.md) and tests cover both limits.

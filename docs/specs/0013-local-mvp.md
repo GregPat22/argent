@@ -2657,9 +2657,14 @@ Acceptance criteria, 9 November 2026, based on main `fae563c`:
    [official release](https://github.com/anthropics/claude-code/releases/tag/v2.1.259).
    The probe has
    a five-second deadline and a 1 KiB output bound. A refusal dispatches no task.
-8. JSONL input is validated before interpretation, with a 1 MiB event limit and
-   64 MiB total stream limit. Malformed events or success results fail the run;
-   every failure still waits for process cleanup before settlement.
+8. JSONL input is validated before interpretation, with a 32 MiB event limit and
+   512 MiB total stream limit. An event holds a whole tool result, and Claude
+   Code puts two copies of an image it read in one event, so an ordinary
+   screenshot must not stop a run. Argent holds one event at a time and does
+   not record the image. Passing a limit stops the agent, names the limit and
+   says that its file changes remain and a new message continues. Malformed
+   events or success results fail the run; every failure still waits for
+   process cleanup before settlement.
 
 The [real CLI walkthrough](#development-walkthrough-evidence) covers agent tasks.
 The [service-crash fixture](#agent-process-reconciliation-after-a-service-crash)
