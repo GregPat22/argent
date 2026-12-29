@@ -109,7 +109,12 @@ const failureFixtures = {
   },
 };
 type FakeMode =
-  "success" | "fail" | "hang" | "resistant" | keyof typeof failureFixtures;
+  | "success"
+  | "screenshot"
+  | "fail"
+  | "hang"
+  | "resistant"
+  | keyof typeof failureFixtures;
 
 /**
  * Writes a fake `claude` CLI. It records its argv, stdin, cwd and environment
@@ -151,6 +156,15 @@ process.stdin.on("end", () => {
     { type: "tool_use", id: "toolu_1", name: "Write", input: { file_path: process.cwd() + "/hello.txt" } },
   ] } });
   out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_1", is_error: true, content: "denied once" }] } });
+  if (${JSON.stringify(mode)} === "screenshot") {
+    // The CLI repeats an image it read: once for the model, once as metadata.
+    const data = "A".repeat(700_000);
+    out({
+      type: "user",
+      message: { content: [{ type: "tool_result", tool_use_id: "toolu_2", content: [{ type: "image", source: { type: "base64", media_type: "image/png", data } }] }] },
+      tool_use_result: { type: "image", file: { base64: data } },
+    });
+  }
   const failure = ${JSON.stringify(failureFixtures)}[${JSON.stringify(mode)}];
   if (failure) {
     if (failure.result) out({ type: "result", ...failure.result });
@@ -956,6 +970,20 @@ test("Claude Code runs in the worktree and completion is Argent's own record", a
   assert.equal(existsSync(join(f.repo, "hello.txt")), false);
 });
 
+test("a screenshot the agent reads does not stop its run", async (t) => {
+  const f = fixture(t, "screenshot");
+  const workspace = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const run = f.store.createRun(workspace.id, "Look at the window", "key");
+  await f.worker.tick();
+  const events = f.store.events(run.id);
+  assert.equal(events.at(-1)!.data.reason, undefined);
+  assert.equal(f.store.getRun(run.id).status, "completed");
+  assert.ok(
+    JSON.stringify(events).length < 10_000,
+    "the image is not kept in Argent's record",
+  );
+});
+
 test("follow-up runs resume the conversation; full access is explicit", async (t) => {
   const f = fixture(t);
   const workspace = await createLocalWorkspace(f.store, f.worktrees, f.repo);
@@ -1702,7 +1730,7 @@ for (const mode of ["oversized", "invalid-result"] as const) {
       `#!${process.execPath}
 if (process.argv.includes('--version')) { console.log('2.1.259 (Claude Code)'); process.exit(0); }
 require('node:fs').writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));
-process.stdout.write(${JSON.stringify(mode)} === 'oversized' ? Buffer.alloc((1 << 20) + 1, 120) : JSON.stringify({type:'result',subtype:'success',is_error:'false'}) + '\\n');
+process.stdout.write(${JSON.stringify(mode)} === 'oversized' ? Buffer.alloc((32 << 20) + 1, 120) : JSON.stringify({type:'result',subtype:'success',is_error:'false'}) + '\\n');
 setInterval(() => {}, 1000);
 `,
     );
@@ -1710,6 +1738,12 @@ setInterval(() => {}, 1000);
     const run = f.store.createRun(workspace.id, "Task", "stream");
     await f.worker.tick();
     assert.equal(f.store.getRun(run.id).status, "failed");
+    assert.match(
+      String(f.store.events(run.id).at(-1)!.data.reason),
+      mode === "oversized"
+        ? /larger event than Argent accepts \(32 MiB\)/
+        : /invalid event/,
+    );
     assert.equal(
       f.store
         .events(run.id)

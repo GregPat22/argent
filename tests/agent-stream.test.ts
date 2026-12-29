@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readAgentEvents } from "../src/agent-stream.js";
+import { eventLines, readAgentEvents } from "../src/agent-stream.js";
 
 async function collect(...chunks: Buffer[]) {
   async function* source() {
@@ -28,8 +28,54 @@ test("JSONL handles split UTF-8, CRLF and a final line without a newline", async
   ]);
 });
 
+test("a large event in pipe-sized chunks arrives whole, with its neighbours", async () => {
+  const image = {
+    type: "user",
+    message: { content: [{ type: "tool_result", content: "A".repeat(20e6) }] },
+  };
+  const next = { type: "system", subtype: "status" };
+  const data = Buffer.from(
+    [next, image, next].map((event) => JSON.stringify(event)).join("\n\n"),
+  );
+  const chunks = [];
+  for (let at = 0; at < data.length; at += 65536)
+    chunks.push(data.subarray(at, at + 65536));
+  assert.deepEqual(await collect(...chunks), [next, image, next]);
+});
+
 test("oversized newline-free output is rejected before JSON parsing", async () => {
-  await assert.rejects(collect(Buffer.alloc((1 << 20) + 1, 120)), /byte limit/);
+  const chunk = Buffer.alloc(1 << 20, 120);
+  let sent = 0;
+  async function* endless() {
+    for (;;) {
+      sent++;
+      yield chunk;
+    }
+  }
+  await assert.rejects(async () => {
+    for await (const event of readAgentEvents(endless()))
+      assert.fail(event.type);
+  }, /Claude Code sent a larger event than Argent accepts \(32 MiB\).*still in this workspace/);
+  assert.equal(sent, 33, "reading stops at the limit");
+});
+
+test("a stream of acceptable events still has a total limit", async () => {
+  const chunk = Buffer.alloc(1 << 20, 120);
+  chunk[chunk.length - 1] = 10;
+  let sent = 0;
+  async function* endless() {
+    for (;;) {
+      sent++;
+      yield chunk;
+    }
+  }
+  let lines = 0;
+  await assert.rejects(async () => {
+    for await (const line of eventLines(endless(), "Codex"))
+      lines += line.length ? 1 : 0;
+  }, /Codex sent more output in one run than Argent accepts \(512 MiB\)/);
+  assert.equal(sent, 513);
+  assert.equal(lines, 512);
 });
 
 test("untrusted JSON cannot use invalid shapes or truthy result fields", async () => {
