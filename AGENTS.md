@@ -12,6 +12,14 @@ Before making changes, read README.md, ARCHITECTURE.md, ROADMAP.md, the relevant
 update the relevant specification, decision entry and documentation with the
 evidence, limits and next steps.
 
+Start with [the current task](ROADMAP.md#start-here) and the first open
+queue row. Compare its completion criteria with the evidence on this build.
+If they disagree, identify the gap before proposing changes. Design only the
+current step in detail. After verifying it, record what changed, what remains
+unknown and whether the next priority still makes sense. Keep proposals
+separate from accepted decisions. Section 9 applies to real runs, changes of
+scope or order and marking work complete.
+
 ## 1. This repository is public: what may be committed
 
 Everything committed here is published, and Git history is permanent: deleting a
