@@ -76,7 +76,8 @@ accessibility rules still apply.
 ## Layout
 
 - Sidebar 232–248px, full height: traffic-light drag strip with Cmd+K search;
-  repository groups (hover + for a new workspace from that repository) with
+  repository groups (hover + for a new workspace from that repository, which
+  asks for its agent in Argent's own dialog) with
   workspace rows labelled by branch; footer with Add repository, a local-service
   status button (popover with Stop or Reconnect, Stop still confirms) and Settings.
 - Main: 52px draggable header with `repository / branch` (click copies the

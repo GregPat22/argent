@@ -1545,6 +1545,75 @@
         <button id="commit-done" class="button primary" hidden>Done</button>
       </div>
     </dialog>
+    <dialog
+      id="agent-dialog"
+      aria-labelledby="agent-dialog-title"
+      aria-describedby="agent-dialog-base"
+    >
+      <form id="agent-form" class="dialog-form">
+        <h2 id="agent-dialog-title">New workspace</h2>
+        <p id="agent-dialog-repository" class="mono"></p>
+        <p id="agent-dialog-base">
+          Starts in its own worktree from the repository’s current commit.
+          Uncommitted changes and work in other workspaces are not included.
+        </p>
+        <div
+          class="agent-cards"
+          role="radiogroup"
+          aria-label="Agent"
+          aria-describedby="agent-dialog-keeps"
+        >
+          <label class="agent-card">
+            <input
+              id="new-agent-claude-code"
+              type="radio"
+              name="new-agent"
+              value="claude-code"
+              checked
+            />
+            <span
+              id="new-agent-claude-code-brand"
+              class="agent-brand"
+              aria-hidden="true"
+            ></span>
+            <span class="agent-card-text"
+              >Claude Code <small>Uses your Claude Code sign-in.</small></span
+            >
+          </label>
+          <label class="agent-card">
+            <input
+              id="new-agent-codex"
+              type="radio"
+              name="new-agent"
+              value="codex"
+            />
+            <span
+              id="new-agent-codex-brand"
+              class="agent-brand"
+              aria-hidden="true"
+            ></span>
+            <span class="agent-card-text"
+              >Codex
+              <small
+                >In development. In Edits only, it can apply patches but cannot
+                read files.</small
+              ></span
+            >
+          </label>
+        </div>
+        <p id="agent-dialog-keeps">
+          The agent stays with this workspace. You can choose a model for each
+          message. It runs as you, not in a sandbox.
+        </p>
+        <p id="agent-dialog-error" class="form-error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button type="button" class="button" data-close-dialog>Cancel</button>
+          <button id="agent-dialog-submit" type="submit" class="button primary">
+            Create workspace
+          </button>
+        </div>
+      </form>
+    </dialog>
     <dialog id="rename-dialog" aria-labelledby="rename-title">
       <form class="dialog-form" id="rename-form" novalidate>
         <h2 id="rename-title">Rename workspace</h2>

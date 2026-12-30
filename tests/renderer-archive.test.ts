@@ -79,8 +79,8 @@ async function launch(pending = false) {
       requests.push(["latestCheck", id]);
       return null;
     },
-    createLocalWorkspace: async (id: string) => {
-      requests.push(["createLocalWorkspace", id]);
+    createLocalWorkspace: async (id: string, agent: string) => {
+      requests.push(["createLocalWorkspace", id, agent]);
       return null;
     },
     createRun: async () => {
@@ -221,13 +221,54 @@ test("archive names the workspace, waits for its review and sends once", async (
   assert.match(element("checks-status").textContent, /No checks were recorded/);
   element("checks-close").click();
   element("workspace-parallel").click();
+  element("agent-form").fire("submit");
   await settle();
   assert.deepEqual(requests, [
     // The Checks badge reads once when the workspace opens; the dialog once.
     ["latestCheck", "one"],
     ["latestCheck", "one"],
-    ["createLocalWorkspace", "one"],
+    ["createLocalWorkspace", "one", "claude-code"],
   ]);
+});
+
+test("the + beside a repository asks for the agent in Argent's own dialog", async () => {
+  const { element, requests, poll } = await launch();
+  const created = () =>
+    requests.filter((r) => (r as string[])[0] === "createLocalWorkspace");
+  const add = () =>
+    element("workspace-list")
+      .find((child) => child.className.includes("repo-add"))!
+      .click();
+  add();
+  await settle();
+  assert.equal(element("agent-dialog").open, true);
+  assert.equal(element("new-agent-claude-code").checked, true);
+  assert.equal(element("agent-dialog-submit").textContent, "Create workspace");
+  assert.deepEqual(created(), [], "opening the dialog creates nothing");
+  // Closed without an answer, then a stray submit: still nothing.
+  element("agent-dialog").close();
+  element("agent-form").fire("submit");
+  await settle();
+  assert.deepEqual(created(), []);
+  add();
+  element("new-agent-claude-code").checked = false;
+  element("new-agent-codex").checked = true;
+  await poll(false);
+  element("agent-form").fire("submit");
+  assert.equal(element("agent-dialog").open, true);
+  assert.match(element("agent-dialog-error").textContent, /disconnected/);
+  await poll(true);
+  element("agent-form").fire("submit");
+  element("agent-form").fire("submit");
+  await settle();
+  assert.equal(element("agent-dialog").open, false);
+  assert.deepEqual(created(), [["createLocalWorkspace", "two", "codex"]]);
+  add();
+  assert.equal(
+    element("new-agent-codex").checked,
+    false,
+    "the last choice does not carry over",
+  );
 });
 
 test("an archived workspace stays under its repository, readable, with Restore on its row and in place of the composer", async () => {

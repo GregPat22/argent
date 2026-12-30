@@ -78,7 +78,7 @@ function refresh(render: () => void) {
     });
 }
 
-function brand(target: HTMLElement, agent: LocalAgent) {
+export function brand(target: HTMLElement, agent: LocalAgent) {
   const src = state.catalog?.[agent].icon;
   const key = agent + String(!!src);
   if (target.dataset.brand === key) return;

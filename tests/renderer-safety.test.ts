@@ -337,6 +337,8 @@ test("polling and synthetic duplicate clicks cannot unlock pending repository cr
   const app = await launch();
   const release = await app.holdCreation();
   app.element("new-workspace").click();
+  assert.equal(app.createCalls, 0, "the agent is chosen first");
+  app.element("agent-form").fire("submit");
   assert.equal(app.createCalls, 1);
   const refresh = await app.holdRefresh();
   await app.poll();

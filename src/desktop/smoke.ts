@@ -457,8 +457,25 @@ export async function runDesktopSmoke(
     await js(`document.querySelector('#workspace-details').hidePopover()`);
   };
 
+  const confirmAgent = async (label: string) => {
+    await until(
+      () => js(`document.querySelector('#agent-dialog').open`),
+      "agent choice in Argent's own dialog",
+    );
+    assert.equal(await text("#agent-dialog-submit"), label);
+    assert.equal(
+      await js(`document.activeElement.id`),
+      "new-agent-claude-code",
+    );
+    await capture(
+      label === "Create workspace" ? "new-workspace" : "add-repository",
+    );
+    await js(`document.querySelector('#agent-dialog-submit').click()`);
+  };
+
   const createLocalWorkspace = async (button: string): Promise<Workspace> => {
     await js(`document.querySelector(${JSON.stringify(button)}).click()`);
+    if (button === "#new-workspace") await confirmAgent("Choose repository…");
     await until(
       () =>
         js(
@@ -2170,6 +2187,7 @@ export async function runDesktopSmoke(
   await js(`document.querySelector('#workspace-menu-button').click()`);
   await capture("workspace-menu");
   await js(`document.querySelector('#workspace-parallel').click()`);
+  await confirmAgent("Create workspace");
   await until(
     async () =>
       (await call<Page<Workspace>>("listWorkspaces", [])).items.length ===
