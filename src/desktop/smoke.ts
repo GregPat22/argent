@@ -113,6 +113,13 @@ export async function runDesktopSmoke(
         ),
       "renderer and service",
     );
+  // Send on a row of its own leaves an empty band under the options.
+  const sendSharesOptionsRow = () =>
+    js<boolean>(`(() => {
+      const send = document.querySelector('.composer-actions .send-button:not([hidden])').getBoundingClientRect();
+      const options = [...document.querySelectorAll('.composer-options > *')].filter(node => node.getClientRects().length).map(node => node.getBoundingClientRect());
+      return options.length > 0 && Math.max(...options.map(box => box.bottom)) > send.top + send.height / 2;
+    })()`);
   const text = (selector: string) =>
     js<string>(
       `document.querySelector(${JSON.stringify(selector)})?.textContent ?? ''`,
@@ -2131,6 +2138,10 @@ export async function runDesktopSmoke(
     await delay(300);
     if (width === 1100) {
       await capture("changes-intermediate");
+      assert.ok(
+        await sendSharesOptionsRow(),
+        "Send stays beside the options in the narrowest composer",
+      );
       assert.ok(
         await js(`['.main-header', '.composer-bar', '.composer-foot', '#chat-model', '#chat-model-label'].every(selector => {
         const node = document.querySelector(selector);

@@ -580,93 +580,97 @@
                     placeholder="What should Claude Code do here?"
                   ></textarea>
                   <div class="composer-bar">
-                    <span
-                      id="agent-chip"
-                      class="agent-chip"
-                      title="The agent for this workspace"
-                    >
+                    <div class="composer-options">
                       <span
-                        class="icon icon-terminal"
-                        aria-hidden="true"
-                      ></span>
-                      <span id="agent-label">Claude Code</span>
-                    </span>
-                    <div class="run-choices" id="chat-choices">
-                      <button
-                        id="chat-model"
-                        class="chip choice-trigger"
-                        type="button"
-                        aria-haspopup="dialog"
-                        aria-keyshortcuts="Meta+/ Control+/"
-                        popovertarget="model-picker"
+                        id="agent-chip"
+                        class="agent-chip"
+                        title="The agent for this workspace"
                       >
                         <span
-                          id="chat-brand"
-                          class="agent-brand"
+                          class="icon icon-terminal"
                           aria-hidden="true"
                         ></span>
-                        <span id="chat-model-label"></span
-                        ><span class="choice-detail" id="chat-detail"></span
-                        ><span
+                        <span id="agent-label">Claude Code</span>
+                      </span>
+                      <div class="run-choices" id="chat-choices">
+                        <button
+                          id="chat-model"
+                          class="chip choice-trigger"
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-keyshortcuts="Meta+/ Control+/"
+                          popovertarget="model-picker"
+                        >
+                          <span
+                            id="chat-brand"
+                            class="agent-brand"
+                            aria-hidden="true"
+                          ></span>
+                          <span id="chat-model-label"></span
+                          ><span class="choice-detail" id="chat-detail"></span
+                          ><span
+                            class="icon icon-chevron-down"
+                            aria-hidden="true"
+                          ></span>
+                        </button>
+                      </div>
+                      <button
+                        id="permission-toggle"
+                        type="button"
+                        class="chip permission"
+                        aria-haspopup="dialog"
+                        aria-controls="full-access-confirm"
+                        hidden
+                      >
+                        <span id="permission-label" class="permission-label"
+                          >Permissions</span
+                        >
+                        <span id="permission-mode">Edits only</span>
+                        <span
                           class="icon icon-chevron-down"
                           aria-hidden="true"
                         ></span>
                       </button>
+                      <label class="chip select-chip">
+                        <span class="sr-only">Time limit</span>
+                        <select id="limit-select"></select>
+                        <span
+                          class="icon icon-chevron-down"
+                          aria-hidden="true"
+                        ></span>
+                      </label>
                     </div>
-                    <button
-                      id="permission-toggle"
-                      type="button"
-                      class="chip permission"
-                      aria-haspopup="dialog"
-                      aria-controls="full-access-confirm"
-                      hidden
-                    >
-                      <span id="permission-label" class="permission-label"
-                        >Permissions</span
+                    <div class="composer-actions">
+                      <button
+                        id="composer-start"
+                        type="button"
+                        class="button small"
+                        hidden
                       >
-                      <span id="permission-mode">Edits only</span>
-                      <span
-                        class="icon icon-chevron-down"
-                        aria-hidden="true"
-                      ></span>
-                    </button>
-                    <label class="chip select-chip limit-chip">
-                      <span class="sr-only">Time limit</span>
-                      <select id="limit-select"></select>
-                      <span
-                        class="icon icon-chevron-down"
-                        aria-hidden="true"
-                      ></span>
-                    </label>
-                    <button
-                      id="composer-start"
-                      type="button"
-                      class="button small"
-                      hidden
-                    >
-                      Start workspace
-                    </button>
-                    <button
-                      id="cancel-run"
-                      type="button"
-                      class="send-button stop"
-                      aria-label="Stop this run"
-                      hidden
-                    >
-                      <span class="stop-square" aria-hidden="true"></span>
-                    </button>
-                    <button
-                      id="composer-submit"
-                      type="submit"
-                      class="send-button"
-                      aria-label="Send"
-                      title="Send (↵)"
-                    >
-                      <span
-                        class="icon icon-arrow-up"
-                        aria-hidden="true"
-                      ></span>
-                    </button>
+                        Start workspace
+                      </button>
+                      <button
+                        id="cancel-run"
+                        type="button"
+                        class="send-button stop"
+                        aria-label="Stop this run"
+                        hidden
+                      >
+                        <span class="stop-square" aria-hidden="true"></span>
+                      </button>
+                      <button
+                        id="composer-submit"
+                        type="submit"
+                        class="send-button"
+                        aria-label="Send"
+                        title="Send (↵)"
+                      >
+                        <span
+                          class="icon icon-arrow-up"
+                          aria-hidden="true"
+                        ></span>
+                      </button>
+                    </div>
                   </div>
                   <div
                     id="full-access-confirm"

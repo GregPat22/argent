@@ -404,6 +404,11 @@ window at 900 and 1,380 px and sits beside the conversation when wide.
   without sending it.
 - Tab shows focus on each enabled control. Focusing the message field lights the
   composer edge. Opening a menu respects reduced motion.
+- In a workspace, Send or Stop always shares a row with the message options,
+  whatever the window width, open side panels or label lengths. When space runs
+  out the word "Permissions" or "Next message" is hidden first and stays
+  available to assistive technology; the permission value is never hidden. Only
+  then do the options wrap, beside Send.
 - At the compact desktop size the default welcome actions fit on one row.
   In the collapsed sidebar the search glyph is centered on both axes inside its
   button. Icon-only repository and service controls have hover labels.
