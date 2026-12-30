@@ -296,7 +296,7 @@ Edits only.
 #### L1.2 implementation and evidence
 
 - **The renderer never supplies a path.** The bridge method
-  `createLocalWorkspace(fromWorkspaceId?)` opens a native folder dialog in the
+  `createLocalWorkspace(fromWorkspaceId, agent)` opens a native folder dialog in the
   main process, or reuses the repository recorded for an existing local workspace
   to start a parallel one. The service then applies the L1.1 path validation.
 - The workspace dialog offers "Choose a local repository" first; GitHub-URL
@@ -2296,7 +2296,11 @@ CLIs. Model suggestions are examples, independent of account entitlements.
 
 #### Acceptance for the Codex integration (in development)
 
-- Choose the agent once when creating a local workspace. Existing workspaces
+- Choose the agent once when creating a local workspace. An additional
+  workspace asks in Argent's own dialog, which names the repository, says what
+  the worktree starts from and selects Claude Code first. Cancel, Escape or a
+  click outside creates nothing. Only the repository folder is chosen in a
+  macOS dialog. Existing workspaces
   and runs retain Claude Code. A follow-up uses only the saved agent and
   thread, even after restart. A missing or mismatched thread must fail.
 - Probe the selected CLI outside the repository. Require ChatGPT sign-in for

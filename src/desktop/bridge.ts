@@ -32,7 +32,6 @@ import {
   TASK_CHARACTERS,
   type Workspace,
   localAgent,
-  type LocalAgent,
 } from "../domain.js";
 import type {
   BridgeReply,
@@ -213,8 +212,6 @@ export class DesktopClient {
   constructor(
     private readonly directory: string,
     private readonly chooseDirectory: ChooseDirectory = async () => null,
-    private readonly chooseAgent: () => Promise<LocalAgent | null> = async () =>
-      "claude-code",
   ) {}
 
   async call(method: unknown, args: unknown): Promise<BridgeReply> {
@@ -325,11 +322,7 @@ export class DesktopClient {
       case "createLocalWorkspace": {
         if (args.length > 2)
           throw new DomainError(400, "Unexpected workspace arguments");
-        const agent =
-          args[1] === undefined
-            ? await this.chooseAgent()
-            : localAgent(args[1]);
-        if (!agent) return null;
+        const agent = localAgent(args[1]);
         let path: string | null;
         if (args[0] === undefined) {
           path = await this.chooseDirectory();

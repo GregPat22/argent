@@ -64,41 +64,23 @@ else {
       process.env.ARGENT_DESKTOP_SMOKE === "1"
         ? process.env.ARGENT_DESKTOP_SMOKE_REPOSITORY
         : undefined;
-    const client = new DesktopClient(
-      directory,
-      async () => {
-        if (smokeRepository) return smokeRepository;
-        // The folder comes only from this native dialog, never from the renderer.
-        const options = {
-          title: "Choose a Git repository",
-          buttonLabel: "Create workspace",
-          message:
-            "Argent creates a separate worktree for the selected repository. If you chose Send, your message starts there with Edits only. The selected agent runs as you, outside a sandbox.",
-          properties: ["openDirectory" as const],
-        };
-        const result = window
-          ? await dialog.showOpenDialog(window, options)
-          : await dialog.showOpenDialog(options);
-        return result.canceled || !result.filePaths[0]
-          ? null
-          : result.filePaths[0];
-      },
-      async () => {
-        if (smokeRepository) return "claude-code";
-        const options = {
-          message: "Choose an agent for this workspace",
-          detail:
-            "Follow-ups stay with this agent. You can choose a model for each message. Local agents run as you, outside a sandbox.",
-          buttons: ["Claude Code", "Codex", "Cancel"],
-          defaultId: 0,
-          cancelId: 2,
-        };
-        const { response } = window
-          ? await dialog.showMessageBox(window, options)
-          : await dialog.showMessageBox(options);
-        return response === 0 ? "claude-code" : response === 1 ? "codex" : null;
-      },
-    );
+    const client = new DesktopClient(directory, async () => {
+      if (smokeRepository) return smokeRepository;
+      // The folder comes only from this native dialog, never from the renderer.
+      const options = {
+        title: "Choose a Git repository",
+        buttonLabel: "Create workspace",
+        message:
+          "Argent creates a separate worktree for the selected repository. If you chose Send, your message starts there with Edits only. The selected agent runs as you, outside a sandbox.",
+        properties: ["openDirectory" as const],
+      };
+      const result = window
+        ? await dialog.showOpenDialog(window, options)
+        : await dialog.showOpenDialog(options);
+      return result.canceled || !result.filePaths[0]
+        ? null
+        : result.filePaths[0];
+    });
     const assets = fileURLToPath(new URL("../../ui/", import.meta.url));
     // Only the packaged renderer files, matched by strict names when the app
     // starts: its own modules, stylesheet, brand images, icons and fonts.

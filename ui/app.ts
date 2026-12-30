@@ -22,7 +22,7 @@ import {
   wireArchive,
 } from "./archive.js";
 import type { ArchiveChoice } from "../src/desktop/contracts.js";
-import type { Workspace } from "../src/domain.js";
+import type { LocalAgent, Workspace } from "../src/domain.js";
 import { renderComposer, sendMessage, wireComposer } from "./composer.js";
 import {
   assign,
@@ -49,6 +49,7 @@ import {
   workspaceDetail,
   workspaceTitle,
 } from "./model.js";
+import { askAgent, wireNewWorkspace } from "./new-workspace.js";
 import { openPalette, wirePalette } from "./palette.js";
 import { renderSidebar, revealWorkspace, unfoldArchived } from "./sidebar.js";
 import {
@@ -575,7 +576,10 @@ function openCreatedWorkspace(workspace: Workspace, draft: string): void {
   focusComposer();
 }
 
-async function chooseRepository(sendDraft: boolean): Promise<void> {
+async function chooseRepository(
+  sendDraft: boolean,
+  agent: LocalAgent,
+): Promise<void> {
   if (!state.connected || state.mutationBusy) return;
   const fromWelcome = !currentWorkspace();
   const draft = fromWelcome ? (welcomeInput().value ?? "") : "";
@@ -589,10 +593,7 @@ async function chooseRepository(sendDraft: boolean): Promise<void> {
 
   let createdId: string | undefined;
   await mutate(async () => {
-    const workspace = await api().createLocalWorkspace(
-      undefined,
-      fromWelcome ? state.welcomeAgent : undefined,
-    );
+    const workspace = await api().createLocalWorkspace(undefined, agent);
     if (!workspace) return;
     createdId = workspace.id;
     keepWorkspaceChoice(workspace.id);
@@ -609,18 +610,23 @@ async function chooseRepository(sendDraft: boolean): Promise<void> {
 }
 
 function addRepository(): void {
-  void chooseRepository(false);
+  if (!state.connected || state.mutationBusy) return;
+  // The welcome composer already shows its agent.
+  if (!currentWorkspace()) void chooseRepository(false, state.welcomeAgent);
+  else askAgent(null, (agent) => void chooseRepository(false, agent));
 }
 
 function newWorkspaceFrom(id: string): void {
   const source = state.workspaces.find((workspace) => workspace.id === id);
-  if (!isLocal(source) || !state.connected) return;
-  void mutate(async () => {
-    const workspace = await api().createLocalWorkspace(source!.id);
-    if (!workspace) return;
-    state.workspaces = merge(state.workspaces, [workspace]);
-    selectWorkspace(workspace.id);
-    byId("composer-input").focus();
+  if (!source?.local || !state.connected || state.mutationBusy) return;
+  askAgent(source.local.repositoryPath, (agent) => {
+    void mutate(async () => {
+      const workspace = await api().createLocalWorkspace(source.id, agent);
+      if (!workspace) return;
+      state.workspaces = merge(state.workspaces, [workspace]);
+      selectWorkspace(workspace.id);
+      byId("composer-input").focus();
+    });
   });
 }
 
@@ -689,6 +695,7 @@ window.argent?.onAttention?.((id) => {
   void refresh();
 });
 wirePalette();
+wireNewWorkspace();
 wireCockpit();
 
 welcomeInput().value = state.drafts.get(WELCOME) ?? "";
@@ -698,14 +705,14 @@ welcomeInput().addEventListener("input", () => {
 });
 byId("welcome-form").addEventListener("submit", (event) => {
   event.preventDefault();
-  void chooseRepository(true);
+  void chooseRepository(true, state.welcomeAgent);
 });
 welcomeInput().addEventListener("keydown", (event) => {
   const key = event as KeyboardEvent;
   if (key.key !== "Enter" || key.isComposing || key.shiftKey || key.altKey)
     return;
   key.preventDefault();
-  if (!key.repeat) void chooseRepository(true);
+  if (!key.repeat) void chooseRepository(true, state.welcomeAgent);
 });
 
 for (const id of ["new-workspace", "welcome-create"])

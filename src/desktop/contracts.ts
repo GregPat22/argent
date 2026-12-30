@@ -180,11 +180,12 @@ export interface DesktopBridge {
   /**
    * Creates a worktree workspace. The repository folder is chosen by the person
    * in a native dialog, or reused from `fromWorkspaceId`; the renderer never
-   * supplies a path. Resolves to null when the dialog is cancelled.
+   * supplies a path. Resolves to null when the dialog is cancelled. The
+   * person chooses the agent in Argent's own window.
    */
   createLocalWorkspace(
-    fromWorkspaceId?: string,
-    agent?: LocalAgent,
+    fromWorkspaceId: string | undefined,
+    agent: LocalAgent,
   ): Promise<Workspace | null>;
   /** What Git knows that can fill in the commit and draft forms. */
   gitDefaults(id: string): Promise<GitDefaults>;
