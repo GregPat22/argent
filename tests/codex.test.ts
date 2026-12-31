@@ -69,6 +69,7 @@ emit("turn.started");
 if(mode==="hang"){setInterval(()=>{},1000);}
 else{
  fs.writeFileSync("result.txt",input);
+ if(mode==="huge")emit("item.completed",{item:{type:"command_execution",aggregated_output:"A".repeat(33<<20)}});
  emit("item.completed",{item:{type:"file_change",status:"completed"}});
  emit("item.completed",{item:{type:"agent_message",text:"finished"}});
  if(mode!=="missing")emit(mode==="failure"?"turn.failed":"turn.completed");
@@ -229,6 +230,14 @@ test("Codex keeps its own thread, stdin, permissions, model and independent evid
   assert.doesNotMatch(
     JSON.stringify(again.store.events(next.id)),
     /private diagnostic/,
+  );
+  f.mode("huge");
+  const large = again.store.createRun(id, "large output", "large");
+  await again.worker.tick();
+  assert.equal(again.store.getRun(large.id).status, "completed");
+  assert.match(
+    JSON.stringify(again.store.events(large.id)),
+    /skipped a result from Codex that is over 32 MiB.*finished/,
   );
   const { args } = f.read();
   assert.ok(!args.includes("--model"));

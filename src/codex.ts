@@ -3,7 +3,7 @@ import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { AgentAdapter, AgentMessage } from "./adapters.js";
-import { eventLines } from "./agent-stream.js";
+import { eventLines, SKIPPED, skippedNote } from "./agent-stream.js";
 import { agentEnvironment, findExecutable } from "./claude-code.js";
 import {
   isCodexThread,
@@ -65,6 +65,10 @@ function argumentsFor(run: Run, thread: string | null, catalog: string | null) {
     "-",
   ];
 }
+
+// These carry an item's content. The events that start, end or fail a turn have
+// other types, so they are never skipped.
+const SKIPPABLE = new Set(["item.started", "item.updated", "item.completed"]);
 
 const CATALOG_LIMIT = 4 * 1024 * 1024;
 
@@ -309,7 +313,12 @@ export class CodexAgent implements AgentAdapter {
           text: "Codex's model list could not be read, so Codex may offer sub-agents in this turn.",
         };
       let phase: "thread" | "turn" | "active" | "done" = "thread";
-      for await (const line of eventLines(child.stdout, "Codex")) {
+      for await (const line of eventLines(child.stdout, "Codex", SKIPPABLE)) {
+        if (line === SKIPPED) {
+          if (phase !== "active") throw invalid();
+          yield { kind: "status", text: skippedNote("Codex") };
+          continue;
+        }
         let value: unknown;
         try {
           value = JSON.parse(
