@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { eventLines, readAgentEvents } from "../src/agent-stream.js";
+import { eventLines, readAgentEvents, SKIPPED } from "../src/agent-stream.js";
 
 async function collect(...chunks: Buffer[]) {
   async function* source() {
@@ -23,6 +23,7 @@ test("JSONL handles split UTF-8, CRLF and a final line without a newline", async
   const split = data.indexOf(Buffer.from("☀")) + 1;
   const events = await collect(data.subarray(0, split), data.subarray(split));
   assert.equal(events.length, 2);
+  assert.ok(events[0] !== SKIPPED);
   assert.deepEqual(events[0]!.message!.content, [
     { type: "text", text: "hello ☀" },
   ]);
@@ -43,39 +44,78 @@ test("a large event in pipe-sized chunks arrives whole, with its neighbours", as
   assert.deepEqual(await collect(...chunks), [next, image, next]);
 });
 
-test("oversized newline-free output is rejected before JSON parsing", async () => {
-  const chunk = Buffer.alloc(1 << 20, 120);
-  let sent = 0;
-  async function* endless() {
-    for (;;) {
-      sent++;
-      yield chunk;
-    }
-  }
-  await assert.rejects(async () => {
-    for await (const event of readAgentEvents(endless()))
-      assert.fail(event.type);
-  }, /Claude Code sent a larger event than Argent accepts \(32 MiB\).*still in this workspace/);
-  assert.equal(sent, 33, "reading stops at the limit");
+const MIB = 1 << 20;
+const status = { type: "system", subtype: "status" };
+const line = (value: unknown) => Buffer.from(JSON.stringify(value) + "\n");
+/** A line of the given size in pipe-sized chunks, starting with `head`. */
+function* big(head: string, size: number, end = "\n") {
+  yield Buffer.from(head);
+  const chunk = Buffer.alloc(65536, 120);
+  for (let sent = 0; sent < size; sent += chunk.length) yield chunk;
+  yield Buffer.from(`"}${end}`);
+}
+
+test("an oversized tool result is skipped and the events around it still arrive", async () => {
+  const result = '{"type":"user","message":"';
+  assert.deepEqual(
+    await collect(
+      line(status),
+      ...big(result, 40 * MIB),
+      ...big(result, 40 * MIB),
+      line(status),
+    ),
+    [status, SKIPPED, SKIPPED, status],
+  );
+  // Cut off by the CLI's exit: reported once, never parsed as an event.
+  assert.deepEqual(await collect(...big(result, 40 * MIB, "")), [SKIPPED]);
+  // The whole event and the next one in a single chunk.
+  assert.deepEqual(
+    await collect(Buffer.concat([...big(result, 40 * MIB), line(status)])),
+    [SKIPPED, status],
+  );
 });
 
-test("a stream of acceptable events still has a total limit", async () => {
-  const chunk = Buffer.alloc(1 << 20, 120);
-  chunk[chunk.length - 1] = 10;
-  let sent = 0;
-  async function* endless() {
-    for (;;) {
-      sent++;
-      yield chunk;
+test("an oversized event that the run may depend on stops reading at the limit", async () => {
+  for (const head of [
+    '{"type":"control_request","request_id":"',
+    '{"type":"result","result":"',
+    '{"type":"system","subtype":"',
+    '{"type":"assistant","message":"',
+    // The type is not where Argent can read it without parsing.
+    '{"message":{"type":"user"},"text":"',
+    '{"text":"\\"type\\":\\"user\\"',
+    "",
+  ]) {
+    let sent = 0;
+    async function* endless() {
+      yield Buffer.from(head);
+      for (;;) {
+        sent++;
+        yield Buffer.alloc(MIB, 120);
+      }
     }
+    await assert.rejects(
+      async () => {
+        for await (const event of readAgentEvents(endless()))
+          assert.fail(String(event));
+      },
+      /Claude Code sent a larger event than Argent accepts \(32 MiB\).*still in this workspace/,
+      head,
+    );
+    assert.ok(sent <= 33, `${head}: reading stops at the limit`);
+  }
+});
+
+test("a long run of acceptable events has no total limit", async () => {
+  const chunk = Buffer.alloc(MIB, 120);
+  chunk[chunk.length - 1] = 10;
+  async function* long() {
+    for (let sent = 0; sent < 600; sent++) yield chunk;
   }
   let lines = 0;
-  await assert.rejects(async () => {
-    for await (const line of eventLines(endless(), "Codex"))
-      lines += line.length ? 1 : 0;
-  }, /Codex sent more output in one run than Argent accepts \(512 MiB\)/);
-  assert.equal(sent, 513);
-  assert.equal(lines, 512);
+  for await (const event of eventLines(long(), "Codex", new Set()))
+    lines += event === SKIPPED ? 0 : 1;
+  assert.equal(lines, 600);
 });
 
 test("untrusted JSON cannot use invalid shapes or truthy result fields", async () => {

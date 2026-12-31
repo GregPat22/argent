@@ -2,7 +2,12 @@ import type { ClaudePermissions } from "./claude-permissions.js";
 import { accessSync, constants, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, relative } from "node:path";
-import { readAgentEvents, type StreamEvent } from "./agent-stream.js";
+import {
+  readAgentEvents,
+  SKIPPED,
+  skippedNote,
+  type StreamEvent,
+} from "./agent-stream.js";
 import {
   captureProcess,
   captureProcessResult,
@@ -272,7 +277,9 @@ export class ClaudeCodeAgent implements AgentAdapter {
       let result: StreamEvent | null = null;
       const requests = new Map<string, ToolRequest>();
       for await (const event of readAgentEvents(child.stdout)) {
-        if (turn && event.type.startsWith("control_")) {
+        if (event === SKIPPED) {
+          yield { kind: "status", text: skippedNote("Claude Code") };
+        } else if (turn && event.type.startsWith("control_")) {
           if (
             !initialized ||
             result ||
