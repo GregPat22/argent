@@ -1490,3 +1490,15 @@ one event, and two observed events were 1.2 and 1.3 MiB. The limits are now
 runaway process, and the stream is still untrusted input validated before use.
 Skipping an oversized event was rejected: it could hide a permission request or
 the final result. The [contract](specs/0013-local-mvp.md) and tests cover both limits.
+
+### An oversized tool result is skipped, not fatal — 31 December 2026
+
+This replaces two parts of the 29 December limits. An event over 32 MiB no longer
+stops the run when it starts with a type that only carries content: `user` from
+Claude Code, `item.*` from Codex. Argent drops it as it arrives and says so in the
+chat. The earlier objection to skipping, that it could hide a permission request
+or the final result, still holds for every other type, so those stop the run as
+before. The 512 MiB total is removed: it did not protect memory, it could only end
+long legitimate runs, and the run's deadline already stops a runaway process. An
+error inside a skipped result is not shown. The [contract](specs/0013-local-mvp.md)
+and tests cover both paths.

@@ -111,6 +111,7 @@ const failureFixtures = {
 type FakeMode =
   | "success"
   | "screenshot"
+  | "huge-result"
   | "fail"
   | "hang"
   | "resistant"
@@ -165,6 +166,8 @@ process.stdin.on("end", () => {
       tool_use_result: { type: "image", file: { base64: data } },
     });
   }
+  if (${JSON.stringify(mode)} === "huge-result")
+    out({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "toolu_2", content: "A".repeat(33 << 20) }] } });
   const failure = ${JSON.stringify(failureFixtures)}[${JSON.stringify(mode)}];
   if (failure) {
     if (failure.result) out({ type: "result", ...failure.result });
@@ -982,6 +985,23 @@ test("a screenshot the agent reads does not stop its run", async (t) => {
     JSON.stringify(events).length < 10_000,
     "the image is not kept in Argent's record",
   );
+});
+
+test("a tool result over the limit is skipped, said in the chat, and the run completes", async (t) => {
+  const f = fixture(t, "huge-result");
+  const workspace = await createLocalWorkspace(f.store, f.worktrees, f.repo);
+  const run = f.store.createRun(workspace.id, "Read the manual", "key");
+  await f.worker.tick();
+  const events = f.store.events(run.id);
+  assert.equal(events.at(-1)!.data.reason, undefined);
+  assert.equal(f.store.getRun(run.id).status, "completed");
+  assert.deepEqual(
+    events
+      .filter((event) => /skipped a result/.test(String(event.data.message)))
+      .map((event) => event.data.kind),
+    ["status"],
+  );
+  assert.ok(existsSync(join(workspace.local!.worktreePath, "hello.txt")));
 });
 
 test("follow-up runs resume the conversation; full access is explicit", async (t) => {

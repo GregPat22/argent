@@ -1,10 +1,14 @@
 import { DomainError } from "./domain.js";
 
-// One event carries a whole tool result, and Claude Code puts two copies of an
-// image it read in it, so an ordinary screenshot passes 1 MiB. Only one event
-// is held at a time; the stream limit stops a runaway process.
+// The most of one event Argent holds in memory. One event carries a whole tool
+// result, and Claude Code puts two copies of a file it read in it. The run's
+// deadline bounds the whole stream, so its total size has no limit of its own.
 const MAX_EVENT_MIB = 32;
-const MAX_STREAM_MIB = 512;
+// Enough to read the type that starts an event.
+const HEAD_BYTES = 256;
+
+/** Stands for an event over the limit that Argent dropped without reading. */
+export const SKIPPED = Symbol("skipped event");
 export interface StreamEvent {
   type: string;
   subtype?: string;
@@ -66,45 +70,72 @@ function parse(line: Buffer): StreamEvent {
   return event as unknown as StreamEvent;
 }
 
+// Argent reads only tool errors from these. A permission request, the session's
+// start and the final result have other types, so they are never skipped.
+const CLAUDE_SKIPPABLE = new Set(["user"]);
+
 /** Bound raw JSONL before decoding/parsing, including a stream without newlines. */
 export async function* readAgentEvents(
   source: AsyncIterable<Buffer>,
-): AsyncIterable<StreamEvent> {
-  for await (const line of eventLines(source, "Claude Code")) yield parse(line);
+): AsyncIterable<StreamEvent | typeof SKIPPED> {
+  for await (const line of eventLines(source, "Claude Code", CLAUDE_SKIPPABLE))
+    yield line === SKIPPED ? SKIPPED : parse(line);
 }
 
+/** The note a person sees in place of a skipped event. */
+export function skippedNote(agent: string): string {
+  return `Argent skipped a result from ${agent} that is over ${MAX_EVENT_MIB} MiB. If it was an error, it is not shown here. The run continues.`;
+}
+
+/** The type of an event that starts with it, as both CLIs write them. */
+function leadingType(head: Buffer): string | undefined {
+  return /^\s*\{\s*"type"\s*:\s*"([a-z_.]+)"\s*,/.exec(
+    head.toString("latin1"),
+  )?.[1];
+}
+
+/**
+ * Yields one line per event. An event over the limit whose type is in
+ * `skippable` is dropped as it arrives and reported as SKIPPED; any other
+ * stops the run, because the run may depend on it.
+ */
 export async function* eventLines(
   source: AsyncIterable<Buffer>,
   agent: string,
-): AsyncIterable<Buffer> {
-  const stopped = (what: string, limit: number) =>
-    new DomainError(
-      409,
-      `${agent} ${what} than Argent accepts (${limit} MiB), so Argent stopped it. Its file changes are still in this workspace. Send a message to continue.`,
-    );
+  skippable: ReadonlySet<string>,
+): AsyncIterable<Buffer | typeof SKIPPED> {
   // Pieces of the current line, joined once: a large event spans many chunks.
   let pieces: Buffer[] = [];
   let size = 0;
-  let total = 0;
+  let skipping = false;
   for await (const chunk of source) {
-    total += chunk.length;
-    if (total > MAX_STREAM_MIB << 20)
-      throw stopped("sent more output in one run", MAX_STREAM_MIB);
     let start = 0;
     for (;;) {
       const end = chunk.indexOf(10, start);
-      const piece = chunk.subarray(start, end < 0 ? chunk.length : end);
-      size += piece.length;
-      if (size > MAX_EVENT_MIB << 20)
-        throw stopped("sent a larger event", MAX_EVENT_MIB);
-      pieces.push(piece);
+      if (!skipping) {
+        const piece = chunk.subarray(start, end < 0 ? chunk.length : end);
+        size += piece.length;
+        pieces.push(piece);
+        if (size > MAX_EVENT_MIB << 20) {
+          const type = leadingType(Buffer.concat(pieces, HEAD_BYTES));
+          if (type === undefined || !skippable.has(type))
+            throw new DomainError(
+              409,
+              `${agent} sent a larger event than Argent accepts (${MAX_EVENT_MIB} MiB), so Argent stopped it. Its file changes are still in this workspace. Send a message to continue.`,
+            );
+          skipping = true;
+          pieces = [];
+          yield SKIPPED;
+        }
+      }
       if (end < 0) break;
-      const line = Buffer.concat(pieces, size);
+      const line = Buffer.concat(pieces);
       pieces = [];
       size = 0;
+      skipping = false;
       start = end + 1;
       if (line.some((byte) => byte > 32)) yield line;
     }
   }
-  if (size) yield Buffer.concat(pieces, size);
+  if (pieces.length && size) yield Buffer.concat(pieces, size);
 }
