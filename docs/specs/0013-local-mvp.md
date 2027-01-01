@@ -2605,6 +2605,52 @@ warning. Choosing Default afterwards held across workspace switches.
 The walkthrough drove the window from a script and did not exercise
 publication with Codex. It is not the real task the milestone requires.
 
+#### Real task with Claude Code, 26 to 29 December 2026
+
+A maintainer used the installed desktop app, packaged from main `3244a84`, for
+real work in one Claude Code workspace on another repository of the
+maintainers, a macOS app. The facts below come from Argent's local records.
+GitHub and Claude Code's own session record were read separately.
+
+- **The work.** Make the app's answers start sooner, keep its answer window
+  open while the person works elsewhere, and remember the conversation until
+  that window closes.
+- **The result.** One pull request with four commits and 11 changed files,
+  merged by the maintainer on 29 December. The head recorded by Argent for
+  the last working message is the head GitHub merged.
+- **Model and effort.** All 18 messages requested `claude-opus-5-6`: four with
+  the CLI's default effort, then medium, then high. The CLI reported that
+  model for each of the 17 completed messages. Argent receives no confirmation
+  of effort. The CLI's session record lists medium and high. The CLI was
+  2.1.355, then 2.1.358 on the last day.
+- **Usage.** Argent recorded none. The remaining allowance is unknown.
+- **Evidence.** Argent ran no check, and the repository has no CI checks on
+  the pull request. Test results in the conversation are the agent's claims.
+  With Full access the agent committed, pushed and opened the pull request
+  itself, so Argent's commit, check and draft actions were not used.
+
+Where work stopped:
+
+1. **Waiting for a command approval.** Eleven messages started in Edits only.
+   Seven of them stopped at a command request until the maintainer granted
+   Full access for that message. The waits add up to 69 of the 87 minutes the
+   18 messages ran. The longest, 58 minutes, was for a message that asked only
+   to commit and push. Argent's records do not show whether a notification
+   arrived or was seen.
+2. **An expired sign-in.** One message passed the sign-in check before
+   submission and failed within three seconds. The chat showed the
+   CLI's explanation, which names `claude auth login`. The same message, sent
+   again five minutes later, completed in the same session.
+
+The record for this workspace counted 59 changed files, not 11. Argent counts
+from the commit the workspace started at, and the agent had first brought the
+branch up to date with its remote, which changed 55 files.
+
+The same week, two Claude Code workspaces on this repository stopped on
+defects that are now fixed: a screenshot over the event limit (`7468852`) and a
+follow-up after a background command (`235e959`). No task run in Argent on this
+repository that week was merged. The real task with Codex remains.
+
 ## Exit evidence for L1
 
 As of 26 November 2026, main `9776992` includes
