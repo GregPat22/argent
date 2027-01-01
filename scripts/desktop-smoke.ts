@@ -372,6 +372,14 @@ readTask((input, lines) => {
       );
     console.log(JSON.stringify({ suite, serviceAliveAfterDesktopExit: true }));
   } catch (error) {
+    if (
+      process.platform === "darwin" &&
+      error instanceof Error &&
+      /Desktop smoke (timeout|timed out)/.test(error.message)
+    )
+      console.error(
+        "If the Mac slept, locked or the display turned off, this walkthrough is inconclusive. Rerun with the display on and unlocked.",
+      );
     failure = error;
     throw error;
   } finally {

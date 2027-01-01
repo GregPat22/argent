@@ -104,6 +104,21 @@ with `"passed":true`. The last `stage` line printed is where a failing suite
 stopped. It uses fake agent CLIs, so it does not show that a real
 signed-in CLI works.
 
+Keep the Mac awake, unlocked and the display on throughout the run. Leave
+focus with the walkthrough. `welcome` sends Tab to the focused window and
+checks the visible focus ring. `workspace` deliberately hides the window and
+checks both Chromium's visibility state and the renderer's pause marker.
+Sleep can also consume the 15-second wall-clock wait for either condition.
+
+A locked start or a lock, suspend or resume reported by Electron during the
+walkthrough fails the suite with `Desktop smoke inconclusive`. Display sleep
+alone can go unreported. The conditional reminder on timeout is not evidence
+of sleep. If the screen went off, keep the first failure and rerun that suite
+awake (for example `node dist/scripts/desktop-smoke.js welcome` after a build).
+For an awake timeout, compare window focus with the active control and
+`focusVisible`, or compare `hidden` with `pauseMarker`. A hidden window is
+expected at the pause check. A stalled renderer may never return these details.
+
 To test the packaged app, follow the `desktop` job in
 [the CI workflow](../.github/workflows/ci.yml): `npm run desktop:package`,
 verify the archive's checksum, contents and notices, extract it and run the
