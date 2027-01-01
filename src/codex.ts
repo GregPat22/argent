@@ -130,6 +130,15 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+/** The CLI's explanation in an `error` or `turn.failed` event, if it gave one. */
+function failureText(event: Record<string, unknown>): string {
+  const { message } =
+    event.type === "turn.failed"
+      ? ((event.error ?? {}) as Record<string, unknown>)
+      : event;
+  return typeof message === "string" ? message.trim() : "";
+}
+
 function itemMessage(
   value: unknown,
   completed: boolean,
@@ -331,11 +340,18 @@ export class CodexAgent implements AgentAdapter {
         if (typeof event.type !== "string" || phase === "done") throw invalid();
         switch (event.type) {
           case "error":
-          case "turn.failed":
-            throw new DomainError(
-              409,
-              "Codex failed. Check sign-in, model availability and the selected permissions.",
-            );
+          case "turn.failed": {
+            // The CLI's own words name the cause and the remedy, such as when
+            // a usage limit resets. The chat attributes them to Codex.
+            const reported = failureText(event);
+            if (!reported)
+              throw new DomainError(
+                409,
+                "Codex failed. Check sign-in, model availability and the selected permissions.",
+              );
+            yield { kind: "tool_error", text: reported };
+            throw new DomainError(409, "Codex failed.");
+          }
           case "thread.started":
             if (phase !== "thread" || typeof event.thread_id !== "string")
               throw invalid();

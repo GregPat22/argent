@@ -69,6 +69,7 @@ emit("turn.started");
 if(mode==="hang"){setInterval(()=>{},1000);}
 else{
  fs.writeFileSync("result.txt",input);
+ if(mode.startsWith("{")){const event=JSON.parse(mode);emit(event.type,event);process.exit(1);}
  if(mode==="huge")emit("item.completed",{item:{type:"command_execution",aggregated_output:"A".repeat(33<<20)}});
  emit("item.completed",{item:{type:"file_change",status:"completed"}});
  emit("item.completed",{item:{type:"agent_message",text:"finished"}});
@@ -363,6 +364,50 @@ test(
     );
   },
 );
+
+test("a failed Codex turn keeps the reason Codex gave, and a missing one keeps Argent's advice", async (t) => {
+  const f = fixture(t),
+    { store, worker } = f.open();
+  const { id } = await createLocalWorkspace(
+    store,
+    f.worktrees,
+    f.repo,
+    "codex",
+  );
+  // The wording Codex CLI 0.179.0 printed for a usage limit.
+  const limit =
+    "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 6:03 PM.";
+  const advice =
+    "Codex failed. Check sign-in, model availability and the selected permissions.";
+  const cases: [object, string | null, string][] = [
+    [{ type: "error", message: limit }, limit, "Codex failed."],
+    [
+      { type: "turn.failed", error: { message: limit } },
+      limit,
+      "Codex failed.",
+    ],
+    [{ type: "error", message: "  " }, null, advice],
+    [{ type: "error", message: { text: "x" } }, null, advice],
+    [{ type: "turn.failed", error: null }, null, advice],
+    [{ type: "turn.failed", error: "x" }, null, advice],
+  ];
+  for (const [index, [event, reported, reason]] of cases.entries()) {
+    f.mode(JSON.stringify(event));
+    const run = store.createRun(id, "test", `failure-${index}`, 10000);
+    await worker.tick();
+    const events = store.events(run.id);
+    assert.equal(store.getRun(run.id).status, "failed");
+    assert.throws(() => store.evidence(run.id));
+    assert.equal(events.at(-1)!.type, "run.failed");
+    assert.equal(events.at(-1)!.data.reason, reason);
+    const errors = events.filter((item) => item.data.kind === "tool_error");
+    // Without a request kind the chat shows it as Codex's own reason.
+    assert.deepEqual(
+      errors.map(({ data }) => [data.message, data.request]),
+      reported ? [[reported, undefined]] : [],
+    );
+  }
+});
 
 test(
   "desktop probes the workspace agent, rejects sign-out before enqueue and keeps accepted requests idempotent",

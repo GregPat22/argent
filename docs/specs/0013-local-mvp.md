@@ -2392,7 +2392,13 @@ and the transcript says Codex may offer sub-agents. A model missing from the
 copy runs with the CLI's fallback metadata, which the CLI reports as a
 startup warning. The CLI also warns when a conversation continues with a
 different model. Argent shows either as a status note without the CLI's
-text. See the
+text. When a turn fails, the chat shows the explanation the CLI gave as
+bounded, literal text under "Codex reported:", as it does for
+[Claude Code](#failure-summary-regression-in-development). Without one,
+Argent suggests what to check. On 1 January 2027 Codex CLI 0.179.0 ran against
+a local stand-in for the model service that answered "usage limit reached".
+No account was used. The CLI reported the limit and the time it resets, which
+Argent had replaced with advice to check the sign-in. See the
 [Full access and cancellation evidence](#codex-full-access-and-cancellation-evidence-20-december-2026).
 The [local security model](#security-model) still applies. Argent offers no
 prevention control.
