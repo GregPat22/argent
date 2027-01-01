@@ -108,6 +108,16 @@ const output = await packager({
   },
 });
 const application = join(output[0]!, "Argent.app");
+// Packaging leaves Electron's own signature on a bundle it no longer matches,
+// and macOS then refuses Argent's notifications. An ad-hoc signature covers the
+// finished bundle. It names no developer and is not a release signature.
+execFileSync("/usr/bin/codesign", [
+  "--force",
+  "--deep",
+  "--sign",
+  "-",
+  application,
+]);
 const name = `Argent-${manifest.version}-macos-arm64`;
 const archive = resolve("release", `${name}.zip`);
 execFileSync("/usr/bin/ditto", [
@@ -122,7 +132,13 @@ const digest = createHash("sha256").update(readFileSync(archive)).digest("hex");
 writeFileSync(`${archive}.sha256`, `${digest}  ${name}.zip\n`);
 console.log(
   JSON.stringify(
-    { application, archive, sha256: digest, signed: false, notarized: false },
+    {
+      application,
+      archive,
+      sha256: digest,
+      signature: "ad-hoc",
+      notarized: false,
+    },
     null,
     2,
   ),

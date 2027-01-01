@@ -1,6 +1,6 @@
 import { claudeFixtureInput } from "./harness.js";
 import assert from "node:assert/strict";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   mkdtempSync,
@@ -22,6 +22,17 @@ import {
 
 if (process.env.ARGENT_PACKAGED_EXECUTABLE) {
   const contents = resolve(process.env.ARGENT_PACKAGED_EXECUTABLE, "../..");
+  // macOS refuses notifications from a bundle whose signature does not cover it.
+  const bundle = resolve(contents, "..");
+  execFileSync(
+    "/usr/bin/codesign",
+    ["--verify", "--deep", "--strict", bundle],
+    { stdio: "inherit" },
+  );
+  const signature = spawnSync("/usr/bin/codesign", ["-dv", bundle], {
+    encoding: "utf8",
+  }).stderr;
+  assert.match(signature, /^Identifier=dev\.argent\.desktop$/m);
   const iconSetting = (key: string) =>
     execFileSync(
       "/usr/bin/plutil",
@@ -361,6 +372,14 @@ readTask((input, lines) => {
       );
     console.log(JSON.stringify({ suite, serviceAliveAfterDesktopExit: true }));
   } catch (error) {
+    if (
+      process.platform === "darwin" &&
+      error instanceof Error &&
+      /Desktop smoke (timeout|timed out)/.test(error.message)
+    )
+      console.error(
+        "If the Mac slept, locked or the display turned off, this walkthrough is inconclusive. Rerun with the display on and unlocked.",
+      );
     failure = error;
     throw error;
   } finally {

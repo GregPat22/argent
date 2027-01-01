@@ -192,6 +192,40 @@ Packaging dependencies must resolve within the packager's upstream ranges
 when those ranges include patched versions. Verify a lockfile change with
 `npm audit`, the ZIP checksum and a smoke run of the extracted unsigned app.
 
+### Package signature and notifications
+
+Acceptance criteria, 1 January 2027, based on main `235e959`. Packaging must
+leave the macOS app with an ad-hoc signature that covers the finished bundle
+and carries the identifier `dev.argent.desktop`. An ad-hoc signature names no
+developer, so the app stays a local preview. Developer ID signing and
+notarization still require separate release authorization. The packaged
+walkthrough must refuse an app whose signature does not verify.
+
+Electron ships with a signature of its own. Packaging changed the bundle
+around it, so the signature no longer matched and still said `Electron`. macOS
+then refused every notification, as the
+[review-by-exception trial](0020-cockpit.md#trial-defect-verification) had
+found on 6 December 2026 (T5). That trial tested ad-hoc signed copies, and the
+packaging recipe was not changed.
+
+On 1 January 2027, on macOS 27, a small test app was placed in the bundle
+packaged by each recipe and asked for one notification. With the earlier
+recipe, macOS logged `requestAuthorization not allowed` and
+`addRequest not allowed`. With the signature, it logged authorization granted
+and presented the banner. Permission for Argent had already been given on that
+Mac. `codesign --verify --deep --strict` fails on the earlier package and
+passes on the new one and on the app extracted from its ZIP.
+
+The five packaged walkthroughs passed on the app extracted from that ZIP. In a
+first pass the Mac slept during `commands`, which timed out, and the
+`workspace` and `welcome` runs that followed failed. All three passed when
+repeated with the Mac awake, and `workspace` and `welcome` also passed on the
+app packaged from main. Whether sleep or a dark display caused the failures
+was not isolated.
+
+An ad-hoc signature is different for every build, so macOS may ask again after
+an update for permissions such as access to Documents. This was not tested.
+
 ### Delivery evidence
 
 On 27 November 2026 the unsigned ZIP built at `c4e6eb8` included two obsolete

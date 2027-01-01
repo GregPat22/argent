@@ -1432,6 +1432,11 @@ the app. Compiling into a fresh directory leaves the development `dist/` tree
 intact. The installed bundle needs its own copies of the runtime notices. See the
 [archive comparison](specs/0004-desktop-prototype.md#delivery-evidence).
 
+Packaging follow-up, 1 January 2027. Packaging signs the finished app ad hoc,
+because macOS refused notifications from a bundle with a signature that did not
+cover it. This names no developer and authorizes no release. See the
+[evidence](specs/0004-desktop-prototype.md#package-signature-and-notifications).
+
 ### Claude Code failure summaries — 10 November 2026
 
 Usability correction in development, based on main `527babe`; the accepted

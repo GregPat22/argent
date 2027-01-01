@@ -2605,6 +2605,92 @@ warning. Choosing Default afterwards held across workspace switches.
 The walkthrough drove the window from a script and did not exercise
 publication with Codex. It is not the real task the milestone requires.
 
+#### Real task with Claude Code, 26 to 29 December 2026
+
+A maintainer used the installed desktop app, packaged from main `3244a84`, for
+real work in one Claude Code workspace on another repository of the
+maintainers, a macOS app. The facts below come from Argent's local records.
+GitHub and Claude Code's own session record were read separately.
+
+- **The work.** Make the app's answers start sooner, keep its answer window
+  open while the person works elsewhere, and remember the conversation until
+  that window closes.
+- **The result.** One pull request with four commits and 11 changed files,
+  merged by the maintainer on 29 December. The head recorded by Argent for
+  the last working message is the head GitHub merged.
+- **Model and effort.** All 18 messages requested `claude-opus-5-6`: four with
+  the CLI's default effort, then medium, then high. The CLI reported that
+  model for each of the 17 completed messages. Argent receives no confirmation
+  of effort. The CLI's session record lists medium and high. The CLI was
+  2.1.355, then 2.1.358 on the last day.
+- **Usage.** Argent recorded none. The remaining allowance is unknown.
+- **Evidence.** Argent ran no check, and the repository has no CI checks on
+  the pull request. Test results in the conversation are the agent's claims.
+  With Full access the agent committed, pushed and opened the pull request
+  itself, so Argent's commit, check and draft actions were not used.
+
+Where work stopped:
+
+1. **Waiting for a command approval.** Eleven messages started in Edits only.
+   Seven of them stopped at a command request until the maintainer granted
+   Full access for that message. The waits add up to 69 of the 87 minutes the
+   18 messages ran. The longest, 58 minutes, was for a message that asked only
+   to commit and push. The maintainer saw no notification from Argent. macOS's
+   own log shows that Argent asked for one within two seconds and macOS
+   refused it, because the packaged app's signature did not cover the app. The
+   [packaging fix](0004-desktop-prototype.md#package-signature-and-notifications)
+   removes that cause. It does not shorten a wait nobody notices.
+2. **An expired sign-in.** One message passed the sign-in check before
+   submission and failed within three seconds. The chat showed the
+   CLI's explanation, which names `claude auth login`. The same message, sent
+   again five minutes later, completed in the same session.
+
+The record for this workspace counted 59 changed files, not 11. Argent counts
+from the commit the workspace started at, and the agent had first brought the
+branch up to date with its remote, which changed 55 files.
+
+The same week, two Claude Code workspaces on this repository stopped on
+defects that are now fixed: a screenshot over the event limit (`7468852`) and a
+follow-up after a background command (`235e959`). No task run in Argent on this
+repository that week was merged.
+
+#### Real task with Codex, 1 January 2027
+
+With the maintainer's authorization, one task on this repository ran in the
+desktop app in a new Codex workspace. The app was packaged from `02e4703`, with
+a separate data directory. The repository was a copy at that commit with no
+remote. A script operated the window, so this does not show how a person finds
+the controls.
+
+- **The work.** Find out why the desktop walkthrough stops after the Mac
+  sleeps, and make such a run say so instead of looking like a defect.
+- **Model and effort.** One message requested `gpt-6.3-astra` with medium effort
+  and Full access. Argent received no model confirmation from the CLI and shows
+  none. The session record of Codex CLI 0.179.0, outside Argent, lists that
+  model, medium effort and `danger-full-access`.
+- **The result.** The run completed in 4 minutes 11 seconds. Argent recorded
+  five changed files and no test result. Codex reported that it had not
+  reproduced the sleep failure and had not proved its cause.
+- **The review.** The change was read and tested outside Argent. The
+  walkthroughs `welcome` and `workspace` passed with it. A suspend event
+  emitted on purpose during `welcome` ended the run as inconclusive. The
+  [testing guide](../testing.md) describes the new behavior.
+- **Usage.** Argent recorded none. The CLI's session record holds token counts
+  and the used share of the account's limits, which Argent does not show.
+
+Where work stopped:
+
+1. **Before the start, a usage limit.** The account's five-hour limit was used
+   up, so the task waited almost two hours for the reset. Argent shows neither
+   the limit nor the reset time.
+2. **Full access from the first message.** In Edits only, Codex cannot read
+   files, so this task could not begin there. A message sent from the welcome
+   screen always starts in Edits only. The workspace had to be created first
+   and Full access chosen in it.
+
+During the run nothing waited for a person. Two of Codex's commands failed and
+it continued without help.
+
 ## Exit evidence for L1
 
 As of 26 November 2026, main `9776992` includes

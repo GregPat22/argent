@@ -10,6 +10,10 @@ remaining allowance. Leave unavailable values unknown. Codex is in development.
 In Edits only it can apply patches but cannot read files. Local execution is
 unsandboxed. Real account use requires maintainer authorization.
 
+The [Claude Code task](docs/specs/0013-local-mvp.md#real-task-with-claude-code-26-to-29-december-2026)
+and the [Codex task](docs/specs/0013-local-mvp.md#real-task-with-codex-1-january-2027)
+are recorded. The maintainers' review of both remains.
+
 **Before moving on**, compare the results with the [work queue](#work-queue).
 If a task stalled, identify the first blocker and the smallest change that
 would address it. Verify the result before proposing the next step. Item 15
@@ -144,7 +148,10 @@ kept their agent, permissions and history across switches and a restart,
 and attributed a changed commit correctly in the draft evidence; in Edits
 only, Codex cannot read files; see the
 [two-agent walkthrough](docs/specs/0013-local-mvp.md#two-agent-walkthrough-in-the-desktop-window-21-december-2026).
-A real task with each agent remains before the item is done.
+The [real task with Claude Code](docs/specs/0013-local-mvp.md#real-task-with-claude-code-26-to-29-december-2026)
+and the [real task with Codex](docs/specs/0013-local-mvp.md#real-task-with-codex-1-january-2027)
+are recorded, with where each stopped. The maintainers' review of both remains
+before the item is done.
 
 Item 1 is complete: the [recorded walkthrough](docs/specs/0013-local-mvp.md#development-walkthrough-evidence)
 covers edits-only, full-access, cancellation and parallel workspaces, with the

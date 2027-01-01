@@ -1,4 +1,5 @@
-import { app, BrowserWindow } from "electron";
+import { withSmokeSession } from "./smoke-session.js";
+import { app, BrowserWindow, powerMonitor } from "electron";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -16,6 +17,13 @@ import type { DesktopClient } from "./bridge.js";
 import { WINDOW_BUTTONS } from "./window-chrome.js";
 
 export async function runDesktopSmoke(
+  initial: BrowserWindow,
+  client: DesktopClient,
+): Promise<void> {
+  await withSmokeSession(powerMonitor, () => walkthrough(initial, client));
+}
+
+async function walkthrough(
   initial: BrowserWindow,
   client: DesktopClient,
 ): Promise<void> {
@@ -48,7 +56,7 @@ export async function runDesktopSmoke(
       await delay(50);
     }
     throw new Error(
-      `Desktop smoke timed out: ${label}; UI ${await js(`JSON.stringify({service: document.querySelector('#service-status')?.textContent, error: document.querySelector('#error-banner')?.hidden ? '' : document.querySelector('#error-text')?.textContent, status: document.querySelector('#composer-status')?.textContent, pill: document.querySelector('#workspace-state')?.textContent})`)}`,
+      `Desktop smoke timed out: ${label}; windowFocused=${window.isFocused()} windowVisible=${window.isVisible()}; UI ${await js(`JSON.stringify({focused: document.hasFocus(), active: document.activeElement?.name, focusVisible: document.activeElement?.matches(":focus-visible"), hidden: document.hidden, pauseMarker: document.documentElement.dataset.hidden === "", service: document.querySelector('#service-status')?.textContent, error: document.querySelector('#error-banner')?.hidden ? '' : document.querySelector('#error-text')?.textContent, status: document.querySelector('#composer-status')?.textContent, pill: document.querySelector('#workspace-state')?.textContent})`)}`,
     );
   };
   const call = async <T>(method: string, args: unknown[]): Promise<T> => {
