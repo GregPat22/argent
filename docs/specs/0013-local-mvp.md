@@ -2673,6 +2673,21 @@ Acceptance criteria, 9 November 2026, based on main `fae563c`:
    does not grow with it and the run's deadline ends it. Malformed
    events or success results fail the run; every failure still waits for
    process cleanup before settlement.
+9. Claude Code adds turns of its own to report a background command: before the
+   developer's message when an earlier run ended with one still running, and
+   after the answer when one finishes late. Each turn repeats the session's
+   start and has its own result. Every start must name the same session and the
+   mode in force (Edits only, or Full access once Claude Code confirmed a
+   grant), or the run stops. A report that comes first is not the answer: it
+   neither completes the run nor ends the message's permission requests. A
+   report that comes after the answer fails the run only if it failed. Once the
+   answer has arrived Argent grants nothing more, and Claude Code denies later
+   requests itself.
+
+On 1 January 2027, Claude Code 2.1.358 with a local fixture supplying model
+responses produced both orders, and the adapter completed both. In the first, a
+command request after the report could still be answered. No signed-in run was
+made, and older supported CLI versions were not checked for this behavior.
 
 The [real CLI walkthrough](#development-walkthrough-evidence) covers agent tasks.
 The [service-crash fixture](#agent-process-reconciliation-after-a-service-crash)

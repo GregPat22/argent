@@ -291,17 +291,19 @@ export class ClaudeCodeAgent implements AgentAdapter {
             );
           turn.handle(event);
         } else if (event.type === "system" && event.subtype === "init") {
+          // Each turn starts with one, including the turns the CLI adds itself
+          // to report a background command. Every one must match.
           if (
             turn &&
-            (initialized ||
-              event.session_id !== session.id ||
+            (event.session_id !== session.id ||
               (event.permissionMode !== undefined &&
-                event.permissionMode !== "acceptEdits"))
+                event.permissionMode !== turn.expectedMode()))
           )
             throw new DomainError(
               409,
               "Claude Code did not confirm the requested session and permissions.",
             );
+          if (initialized) continue;
           initialized = true;
           if (event.session_id === session.id)
             this.store.markAgentSessionStarted(run.workspaceId);
@@ -313,13 +315,18 @@ export class ClaudeCodeAgent implements AgentAdapter {
             text: `Session ${session.started ? "resumed" : "started"}${event.model ? ` (${event.model})` : ""}.`,
           };
         } else if (event.type === "result") {
+          const notice = isBackgroundNotice(event);
+          // Claude Code can report a command an earlier message left behind
+          // before it reads this one. Keep its input open for the answer.
+          if (notice && !result) continue;
           if (turn) {
             if (event.subtype === "success" && !event.is_error)
               turn.assertSettled();
             host?.close(run.id);
             child.stdin.end();
           }
-          result = event;
+          // A later report replaces the answer only if it failed.
+          if (!result || !notice || failed(event)) result = event;
         } else {
           yield* describe(event, directory, requests);
         }
@@ -331,12 +338,7 @@ export class ClaudeCodeAgent implements AgentAdapter {
           409,
           `Claude Code could not start: ${outcome.error.message}`,
         );
-      if (
-        outcome.code !== 0 ||
-        !result ||
-        result.is_error ||
-        result.subtype !== "success"
-      ) {
+      if (outcome.code !== 0 || !result || failed(result)) {
         const detail =
           typeof result?.result === "string"
             ? result.result
@@ -358,6 +360,15 @@ export class ClaudeCodeAgent implements AgentAdapter {
       await execution.dispose();
     }
   }
+}
+
+const failed = (result: StreamEvent) =>
+  result.is_error || result.subtype !== "success";
+
+/** A result for the CLI's own turn about a background command, not the task. */
+function isBackgroundNotice(event: StreamEvent): boolean {
+  const origin = event.origin as { kind?: unknown } | null | undefined;
+  return origin?.kind === "task-notification";
 }
 
 function* describe(

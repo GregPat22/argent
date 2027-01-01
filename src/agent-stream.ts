@@ -22,6 +22,7 @@ export interface StreamEvent {
   num_turns?: number;
   duration_ms?: number;
   result?: unknown;
+  origin?: unknown;
   message?: { content?: unknown };
 }
 
