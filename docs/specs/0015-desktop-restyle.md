@@ -334,9 +334,9 @@ visited one returns to its earlier position.
   link, source, style or handler. A link shows its label and its address as
   text and never navigates; an image is named with its address and never
   loads.
-- Paragraphs over 4,000 characters keep their text without inline
-  formatting, lists and quotes nest at most four levels, and a table over
-  5,000 cells gets no empty cells for its short rows, so the
+- Paragraphs over 8,000 characters keep their text without inline
+  formatting, lists and quotes nest at most four levels, and the short table
+  rows of one reply get at most 5,000 empty cells, so the
   [longest recorded reply](0013-local-mvp.md#whole-agent-replies-in-development)
   renders in bounded time and memory.
 - A heading keeps a name that ends in a hash, such as `C#`. Only closing marks

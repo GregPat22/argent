@@ -176,7 +176,8 @@ function normalize(
   // reply is marked, so the chat can say that Argent does not have the rest.
   const reply = real && line.kind === "text";
   const max = reply ? LOG_CHARACTERS.reply : LOG_CHARACTERS.line;
-  const clean = line.text.replaceAll("\0", "");
+  const written = line.text.replaceAll("\0", "");
+  const clean = written.trim() ? written : "(empty)";
   const cut = clean.length > max;
   let text = clean;
   if (cut) {
@@ -186,7 +187,7 @@ function normalize(
   }
   return {
     kind: line.kind,
-    text: text.trim() ? text : "(empty)",
+    text,
     ...(line.request ? { request: line.request } : {}),
     cut: cut && reply,
   };

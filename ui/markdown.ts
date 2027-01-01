@@ -5,11 +5,12 @@
 import { h } from "./dom.js";
 
 /** Longer paragraphs keep their text but skip inline formatting. */
-const INLINE_LIMIT = 4_000;
+const INLINE_LIMIT = 8_000;
 /** Lists and quotes nest at most this deep; deeper marks stay in the last. */
 const DEPTH_LIMIT = 4;
-/** A short row gets empty cells only while the whole table stays this small. */
+/** Short table rows get at most this many empty cells in one reply. */
 const PADDED_CELLS = 5_000;
+let padding = 0;
 
 type Inline = HTMLElement | string;
 
@@ -100,7 +101,7 @@ function inline(text: string): Inline[] {
         continue;
       }
     }
-    const link = /^(!?)\[([^\]\n]*)\]\(([^()\s]*)\)/.exec(rest);
+    const link = /^(!?)\[([^\]\n]{0,1000})\]\(([^()\s]*)\)/.exec(rest);
     if (link) {
       flush();
       const [whole, image, label, address] = link;
@@ -140,7 +141,8 @@ function headingText(text: string): string {
     : body;
 }
 const rule = /^ {0,3}([-*_])(\s*\1){2,}\s*$/;
-const item = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+// `s`: a line separator inside the line must not make the gap backtrack.
+const item = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/s;
 const quote = /^ {0,3}>\s?(.*)$/;
 const cells = (line: string) =>
   line
@@ -247,7 +249,12 @@ function blocks(lines: string[], depth = 0): HTMLElement[] {
       i += 2;
       while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim())
         rows.push(cells(lines[i++]!));
-      const padded = head.length * rows.length <= PADDED_CELLS;
+      const missing = rows.reduce(
+        (sum, row) => sum + Math.max(0, head.length - row.length),
+        0,
+      );
+      const padded = missing <= padding;
+      if (padded) padding -= missing;
       out.push(
         h(
           "div",
@@ -360,5 +367,6 @@ function list(
 
 /** The reply as Markdown blocks built only from text nodes. */
 export function markdown(text: string): HTMLElement[] {
+  padding = PADDED_CELLS;
   return blocks(text.replace(/\r\n?/g, "\n").split("\n"));
 }

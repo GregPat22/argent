@@ -326,7 +326,7 @@ test("a local agent's reply is recorded whole, and one over the limit says it wa
   const split = `${"b".repeat(limit - 2)}😀 and the rest`;
   const agent: AgentAdapter = {
     async *execute() {
-      for (const text of [whole, full, split])
+      for (const text of [whole, full, split, " \0".repeat(limit)])
         yield { kind: "text" as const, text };
       yield { kind: "tool" as const, text: "c".repeat(3000) };
     },
@@ -342,12 +342,13 @@ test("a local agent's reply is recorded whole, and one over the limit says it wa
     .events(run.id)
     .filter((event) => event.type === "agent.log")
     .map(({ data }) => [data.message, data.cut]);
-  assert.equal(lines.length, 4);
+  assert.equal(lines.length, 5);
   assert.deepEqual(lines[0], [whole, undefined]);
   assert.deepEqual(lines[1], [full, undefined]);
   assert.deepEqual(lines[2], [`${"b".repeat(limit - 2)}…`, true]);
   // Tool lines stay short labels; only a reply is worth a notice.
-  assert.deepEqual(lines[3], [`${"c".repeat(2047)}…`, undefined]);
+  assert.deepEqual(lines[3], ["(empty)", undefined]);
+  assert.deepEqual(lines[4], [`${"c".repeat(2047)}…`, undefined]);
 });
 
 test("a simulated run keeps its short log lines", async (t) => {

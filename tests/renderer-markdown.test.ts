@@ -234,6 +234,11 @@ test("the longest recorded reply cannot exhaust the window's stack, memory or ti
     "a wide table of empty rows": `${"|a".repeat(200)}\n${"|-".repeat(200)}\n${fill("|\n")}`,
     "a heading with a gap": `# a${" ".repeat(size)}b`,
     "a heading broken by a line separator": `# ${" ".repeat(size)}\u2028b`,
+    "a list item broken by a line separator": `- ${" ".repeat(size)}x\u2028b`,
+    "a nested item broken by a line separator": `- a\n  - ${" ".repeat(size / 2)}${"x".repeat(size / 2)}\u2028b`,
+    "many small tables of empty rows": fill(
+      `${"|".repeat(101)}\n|-|\n${"|\n".repeat(49)}\n`,
+    ),
     "a table divider with a gap": `a|\n${" ".repeat(size)}-b`,
     "paragraphs of open links": fill(`${"[".repeat(3_990)}\n\n`),
     "paragraphs of open emphasis": fill(`${"*a ".repeat(1_300)}\n\n`),
