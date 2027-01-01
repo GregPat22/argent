@@ -18,8 +18,9 @@ open release/Argent-darwin-arm64/Argent.app
 ```
 
 Packaging produces `release/Argent-0.0.1-macos-arm64.zip` plus a `.sha256`
-checksum. The app bundles its own runtime. It is **unsigned and not notarized**:
-a local preview, not a public release. Windows, Linux and Intel Mac builds have
+checksum. The app bundles its own runtime. It is **not signed by a developer and
+not notarized**: a local preview, not a public release. Its ad-hoc signature only
+lets macOS accept the app's notifications. Windows, Linux and Intel Mac builds have
 not been built or tested.
 
 In Finder, choose **Show Package Contents** on the app. The packaging recipe

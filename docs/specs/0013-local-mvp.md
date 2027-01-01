@@ -2635,8 +2635,11 @@ Where work stopped:
    Seven of them stopped at a command request until the maintainer granted
    Full access for that message. The waits add up to 69 of the 87 minutes the
    18 messages ran. The longest, 58 minutes, was for a message that asked only
-   to commit and push. Argent's records do not show whether a notification
-   arrived or was seen.
+   to commit and push. The maintainer saw no notification from Argent. macOS's
+   own log shows that Argent asked for one within two seconds and macOS
+   refused it, because the packaged app's signature did not cover the app. The
+   [packaging fix](0004-desktop-prototype.md#package-signature-and-notifications)
+   removes that cause. It does not shorten a wait nobody notices.
 2. **An expired sign-in.** One message passed the sign-in check before
    submission and failed within three seconds. The chat showed the
    CLI's explanation, which names `claude auth login`. The same message, sent
