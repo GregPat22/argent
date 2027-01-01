@@ -136,7 +136,7 @@ function failureText(event: Record<string, unknown>): string {
     event.type === "turn.failed"
       ? ((event.error ?? {}) as Record<string, unknown>)
       : event;
-  return typeof message === "string" ? message.trim() : "";
+  return typeof message === "string" ? message.replaceAll("\0", "").trim() : "";
 }
 
 /**
@@ -148,8 +148,28 @@ function* failed(reported: string, advice: string): Generator<AgentMessage> {
   throw new DomainError(409, reported ? "Codex failed." : advice);
 }
 
-/** Only adds a note to the chat; the run does not depend on this wording. */
+/** Only chooses the note in the chat; the run does not depend on this wording. */
 const RECONNECTING = /^Reconnecting\b/;
+
+/** A problem Codex got past. A reconnection already has its note. */
+function* carriedOn(problem: string | null): Generator<AgentMessage> {
+  if (problem === null || RECONNECTING.test(problem)) return;
+  yield {
+    kind: "status",
+    text: problem
+      ? `Codex reported a problem and carried on: ${problem}`
+      : "Codex reported a problem without an explanation and carried on.",
+  };
+}
+
+/** Whether an event shows Codex getting on with the turn. */
+function continues(event: Record<string, unknown>): boolean {
+  const item = event.item as { type?: unknown } | null | undefined;
+  return (
+    event.type === "turn.completed" ||
+    (String(event.type).startsWith("item.") && item?.type !== "error")
+  );
+}
 
 function itemMessage(
   value: unknown,
@@ -335,10 +355,12 @@ export class CodexAgent implements AgentAdapter {
         };
       let phase: "thread" | "turn" | "active" | "done" = "thread";
       // The CLI's latest problem, until it gets on with the turn.
-      let problem = "";
+      let problem: string | null = null;
       for await (const line of eventLines(child.stdout, "Codex", SKIPPABLE)) {
         if (line === SKIPPED) {
           if (phase !== "active") throw invalid();
+          yield* carriedOn(problem);
+          problem = null;
           yield { kind: "status", text: skippedNote("Codex") };
           continue;
         }
@@ -352,12 +374,16 @@ export class CodexAgent implements AgentAdapter {
         }
         const event = record(value);
         if (typeof event.type !== "string" || phase === "done") throw invalid();
+        if (phase === "active" && continues(event)) {
+          yield* carriedOn(problem);
+          problem = null;
+        }
         switch (event.type) {
           case "error": {
             // Not the end: the CLI also reports each reconnection this way,
             // then carries on. Only a failed turn or its exit ends the run.
             const next = failureText(event);
-            if (RECONNECTING.test(next) && !RECONNECTING.test(problem))
+            if (RECONNECTING.test(next) && !RECONNECTING.test(problem ?? ""))
               yield {
                 kind: "status",
                 text: "Codex is reconnecting to the model service.",
@@ -367,7 +393,7 @@ export class CodexAgent implements AgentAdapter {
           }
           case "turn.failed":
             yield* failed(
-              failureText(event) || problem,
+              failureText(event) || (problem ?? ""),
               "Codex failed. Check sign-in, model availability and the selected permissions.",
             );
             break;
@@ -402,7 +428,6 @@ export class CodexAgent implements AgentAdapter {
               break;
             }
             if (phase !== "active") throw invalid();
-            problem = "";
             const message = itemMessage(
               event.item,
               event.type === "item.completed",
@@ -420,7 +445,7 @@ export class CodexAgent implements AgentAdapter {
       signal.throwIfAborted();
       if (outcome.error || outcome.code !== 0 || phase !== "done")
         yield* failed(
-          phase === "done" ? "" : problem,
+          phase === "done" ? "" : (problem ?? ""),
           "Codex exited without a successful turn. Check the CLI and model availability.",
         );
       yield { kind: "status", text: "Codex finished." };

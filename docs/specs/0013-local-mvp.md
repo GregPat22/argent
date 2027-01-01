@@ -2392,7 +2392,7 @@ and the transcript says Codex may offer sub-agents. A model missing from the
 copy runs with the CLI's fallback metadata, which the CLI reports as a
 startup warning. The CLI also warns when a conversation continues with a
 different model. Argent shows either as a status note without the CLI's
-text. When a turn fails, the chat shows the explanation the CLI gave as
+text. When a turn fails, the chat shows the last explanation the CLI gave as
 bounded, literal text under "Codex reported:", as it does for
 [Claude Code](#failure-summary-regression-in-development). Without one,
 Argent suggests what to check. On 1 January 2027 Codex CLI 0.179.0 ran against
@@ -2404,8 +2404,10 @@ The CLI also reports each reconnection as an `error` event, then carries on.
 Against the same stand-in, with its first two answers cut off, refused or
 failing, CLI 0.179.0 printed "Reconnecting... 1/5", finished the turn and
 exited 0. Main `261a3c9` stopped such a run at the first `error`. An `error`
-event therefore ends nothing: the chat notes that Codex is reconnecting, and
-only a failed turn, the exit or the time limit ends the run. See the
+event therefore does not end a run by itself. The chat notes a reconnection,
+or any other problem once Codex gets past it. If the turn then fails or the
+CLI exits without finishing it, the last problem is shown as the reason. A
+run stopped at its time limit shows only the limit. See the
 [Full access and cancellation evidence](#codex-full-access-and-cancellation-evidence-20-december-2026).
 The [local security model](#security-model) still applies. Argent offers no
 prevention control.
@@ -2718,8 +2720,10 @@ the controls.
 Where work stopped:
 
 1. **Before the start, a usage limit.** The account's five-hour limit was used
-   up, so the task waited almost two hours for the reset. Argent shows neither
-   the limit nor the reset time.
+   up, so the task waited almost two hours for the reset. Argent showed neither
+   the limit nor the reset time. A message that a limit stops now shows
+   [Codex's own explanation](#execution-and-limits), which names the reset
+   time. Argent still shows no limit before a message is sent.
 2. **Full access from the first message.** In Edits only, Codex cannot read
    files, so this task could not begin there. A message sent from the welcome
    screen always starts in Edits only. The workspace had to be created first

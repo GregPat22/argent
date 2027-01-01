@@ -392,6 +392,17 @@ test("a failed Codex turn keeps the reason Codex gave, and a missing one keeps A
     [[error("  ")], 1, null, exited],
     [[error({ text: "x" }), ended(null)], 1, null, advice],
     [[ended("x")], 1, null, advice],
+    [[ended({ message: "\0" })], 1, null, advice],
+    // A warning after the cause does not hide it.
+    [
+      [
+        error(limit),
+        { type: "item.completed", item: { type: "error", message: "warning" } },
+      ],
+      1,
+      limit,
+      "Codex failed.",
+    ],
   ];
   for (const [index, [script, exit, reported, reason]] of cases.entries()) {
     f.mode(JSON.stringify({ events: script, exit }));
@@ -444,6 +455,38 @@ test("Codex keeps working through a lost connection, and its later failure is no
     "one note for one interruption",
   );
   assert.doesNotMatch(JSON.stringify(messages(recovered.id)), /1\/5/);
+
+  // Any sign of work after a reconnection clears it as the cause.
+  for (const [index, next] of [
+    { type: "item.updated", item: { type: "todo_list" } },
+    { type: "item.started", item: { type: "command_execution" } },
+  ].entries()) {
+    f.mode(JSON.stringify({ events: [...lost, next], exit: 1 }));
+    const run = store.createRun(id, "test", `stale-${index}`, 10000);
+    await worker.tick();
+    assert.match(
+      String(store.events(run.id).at(-1)!.data.reason),
+      /^Codex exited without a successful turn/,
+    );
+  }
+
+  // Another problem that Codex got past stays visible.
+  const problems = [
+    { type: "error", message: "Service note" },
+    reply,
+    { type: "error" },
+  ];
+  f.mode(JSON.stringify({ events: problems }));
+  const noted = store.createRun(id, "test", "noted", 10000);
+  await worker.tick();
+  assert.equal(store.getRun(noted.id).status, "completed");
+  assert.deepEqual(
+    messages(noted.id).filter((text) => /a problem/.test(String(text))),
+    [
+      "Codex reported a problem and carried on: Service note",
+      "Codex reported a problem without an explanation and carried on.",
+    ],
+  );
 
   f.mode(JSON.stringify({ events: [...lost, reply, ...lost, reply], exit: 1 }));
   const later = store.createRun(id, "test", "later", 10000);
