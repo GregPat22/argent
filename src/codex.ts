@@ -151,14 +151,14 @@ function* failed(reported: string, advice: string): Generator<AgentMessage> {
 /** Only chooses the note in the chat; the run does not depend on this wording. */
 const RECONNECTING = /^Reconnecting\b/;
 
-/** A problem Codex got past. A reconnection already has its note. */
-function* carriedOn(problem: string | null): Generator<AgentMessage> {
+/** A problem that did not end the turn. A reconnection already has its note. */
+function* noted(problem: string | null): Generator<AgentMessage> {
   if (problem === null || RECONNECTING.test(problem)) return;
   yield {
     kind: "status",
     text: problem
-      ? `Codex reported a problem and carried on: ${problem}`
-      : "Codex reported a problem without an explanation and carried on.",
+      ? `Codex reported a problem: ${problem}`
+      : "Codex reported a problem without an explanation.",
   };
 }
 
@@ -359,7 +359,7 @@ export class CodexAgent implements AgentAdapter {
       for await (const line of eventLines(child.stdout, "Codex", SKIPPABLE)) {
         if (line === SKIPPED) {
           if (phase !== "active") throw invalid();
-          yield* carriedOn(problem);
+          yield* noted(problem);
           problem = null;
           yield { kind: "status", text: skippedNote("Codex") };
           continue;
@@ -375,7 +375,7 @@ export class CodexAgent implements AgentAdapter {
         const event = record(value);
         if (typeof event.type !== "string" || phase === "done") throw invalid();
         if (phase === "active" && continues(event)) {
-          yield* carriedOn(problem);
+          yield* noted(problem);
           problem = null;
         }
         switch (event.type) {
@@ -383,6 +383,9 @@ export class CodexAgent implements AgentAdapter {
             // Not the end: the CLI also reports each reconnection this way,
             // then carries on. Only a failed turn or its exit ends the run.
             const next = failureText(event);
+            // An error without words must not hide one that has them.
+            if (!next && problem) break;
+            if (problem && problem !== next) yield* noted(problem);
             if (RECONNECTING.test(next) && !RECONNECTING.test(problem ?? ""))
               yield {
                 kind: "status",

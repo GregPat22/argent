@@ -393,6 +393,7 @@ test("a failed Codex turn keeps the reason Codex gave, and a missing one keeps A
     [[error({ text: "x" }), ended(null)], 1, null, advice],
     [[ended("x")], 1, null, advice],
     [[ended({ message: "\0" })], 1, null, advice],
+    [[error(limit), error(undefined), ended()], 1, limit, "Codex failed."],
     // A warning after the cause does not hide it.
     [
       [
@@ -473,6 +474,8 @@ test("Codex keeps working through a lost connection, and its later failure is no
   // Another problem that Codex got past stays visible.
   const problems = [
     { type: "error", message: "Service note" },
+    { type: "error", message: "Another note" },
+    lost[0],
     reply,
     { type: "error" },
   ];
@@ -483,8 +486,9 @@ test("Codex keeps working through a lost connection, and its later failure is no
   assert.deepEqual(
     messages(noted.id).filter((text) => /a problem/.test(String(text))),
     [
-      "Codex reported a problem and carried on: Service note",
-      "Codex reported a problem without an explanation and carried on.",
+      "Codex reported a problem: Service note",
+      "Codex reported a problem: Another note",
+      "Codex reported a problem without an explanation.",
     ],
   );
 

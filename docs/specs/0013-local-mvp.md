@@ -2404,8 +2404,8 @@ The CLI also reports each reconnection as an `error` event, then carries on.
 Against the same stand-in, with its first two answers cut off, refused or
 failing, CLI 0.179.0 printed "Reconnecting... 1/5", finished the turn and
 exited 0. Main `261a3c9` stopped such a run at the first `error`. An `error`
-event therefore does not end a run by itself. The chat notes a reconnection,
-or any other problem once Codex gets past it. If the turn then fails or the
+event therefore does not end a run by itself. The chat notes a reconnection
+and any other problem that did not end the turn. If the turn then fails or the
 CLI exits without finishing it, the last problem is shown as the reason. A
 run stopped at its time limit shows only the limit. See the
 [Full access and cancellation evidence](#codex-full-access-and-cancellation-evidence-20-december-2026).
