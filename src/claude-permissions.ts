@@ -86,6 +86,11 @@ class PermissionTurn {
     return this.prompts.values().next().value?.view;
   }
 
+  /** The mode Claude Code must report: Edits only until it confirms a grant. */
+  expectedMode() {
+    return this.granted && !this.changeId ? "bypassPermissions" : "acceptEdits";
+  }
+
   private send(value: Fields) {
     if (this.signal.aborted || !this.input.writable) throw stale();
     this.input.write(JSON.stringify(value) + "\n");
