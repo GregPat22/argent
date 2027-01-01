@@ -2652,7 +2652,44 @@ branch up to date with its remote, which changed 55 files.
 The same week, two Claude Code workspaces on this repository stopped on
 defects that are now fixed: a screenshot over the event limit (`7468852`) and a
 follow-up after a background command (`235e959`). No task run in Argent on this
-repository that week was merged. The real task with Codex remains.
+repository that week was merged.
+
+#### Real task with Codex, 1 January 2027
+
+With the maintainer's authorization, one task on this repository ran in the
+desktop app in a new Codex workspace. The app was packaged from `02e4703`, with
+a separate data directory. The repository was a copy at that commit with no
+remote. A script operated the window, so this does not show how a person finds
+the controls.
+
+- **The work.** Find out why the desktop walkthrough stops after the Mac
+  sleeps, and make such a run say so instead of looking like a defect.
+- **Model and effort.** One message requested `gpt-6.3-astra` with medium effort
+  and Full access. Argent received no model confirmation from the CLI and shows
+  none. The session record of Codex CLI 0.179.0, outside Argent, lists that
+  model, medium effort and `danger-full-access`.
+- **The result.** The run completed in 4 minutes 11 seconds. Argent recorded
+  five changed files and no test result. Codex reported that it had not
+  reproduced the sleep failure and had not proved its cause.
+- **The review.** The change was read and tested outside Argent. The
+  walkthroughs `welcome` and `workspace` passed with it. A suspend event
+  emitted on purpose during `welcome` ended the run as inconclusive. The
+  [testing guide](../testing.md) describes the new behavior.
+- **Usage.** Argent recorded none. The CLI's session record holds token counts
+  and the used share of the account's limits, which Argent does not show.
+
+Where work stopped:
+
+1. **Before the start, a usage limit.** The account's five-hour limit was used
+   up, so the task waited almost two hours for the reset. Argent shows neither
+   the limit nor the reset time.
+2. **Full access from the first message.** In Edits only, Codex cannot read
+   files, so this task could not begin there. A message sent from the welcome
+   screen always starts in Edits only. The workspace had to be created first
+   and Full access chosen in it.
+
+During the run nothing waited for a person. Two of Codex's commands failed and
+it continued without help.
 
 ## Exit evidence for L1
 
