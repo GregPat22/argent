@@ -170,7 +170,7 @@ export function groupWorkspaces(
 }
 
 export type Step =
-  | { kind: "say"; text: string; at: number }
+  | { kind: "say"; text: string; at: number; cut?: true }
   | { kind: "tool"; text: string; error: boolean; at: number }
   | { kind: "note"; text: string; at: number };
 
@@ -230,7 +230,12 @@ export function turnFrom(events: readonly RunEvent[]): Turn {
       own = kinded && kind === "tool_error" && event.data.request === undefined;
       if (kind === "text" && text) {
         turn.says.push(text);
-        turn.steps.push({ kind: "say", text, at: event.createdAt });
+        turn.steps.push({
+          kind: "say",
+          text,
+          at: event.createdAt,
+          ...(event.data.cut === true ? { cut: true } : {}),
+        });
       } else if (kind === "tool" || kind === "tool_error")
         turn.steps.push({
           kind: "tool",

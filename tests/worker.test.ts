@@ -306,3 +306,61 @@ test("a rejected log cannot hide uncertainty from iterator cleanup", async (t) =
   );
   assert.throws(() => f.store.createRun(f.workspace.id, "again", "retry"));
 });
+
+test("a local agent's reply is recorded whole, and one over the limit says it was cut", async (t) => {
+  const { root, store } = fixture(t);
+  const workspace = store.createLocalWorkspace(
+    "one",
+    {
+      repositoryPath: "/repo",
+      worktreePath: join(root, "one"),
+      branch: "argent/one",
+      baseSha: "a".repeat(40),
+    },
+    "00000000-0000-4000-8000-000000000001",
+  );
+  const limit = 65536;
+  const whole = `${"Findings. ".repeat(400)}Shall I open the pull request?`;
+  const full = "a".repeat(limit);
+  // The last place that fits is half of a two-part character.
+  const split = `${"b".repeat(limit - 2)}😀 and the rest`;
+  const agent: AgentAdapter = {
+    async *execute() {
+      for (const text of [whole, full, split])
+        yield { kind: "text" as const, text };
+      yield { kind: "tool" as const, text: "c".repeat(3000) };
+    },
+  };
+  const unused = new LocalWorkspace(root);
+  const local = {
+    workspace: { prepare: async () => root, verify: unused.verify },
+    agent,
+  };
+  const run = store.createRun(workspace.id, "Task", "key");
+  await new Worker(store, unused, agent, 200, local).tick();
+  const lines = store
+    .events(run.id)
+    .filter((event) => event.type === "agent.log")
+    .map(({ data }) => [data.message, data.cut]);
+  assert.equal(lines.length, 4);
+  assert.deepEqual(lines[0], [whole, undefined]);
+  assert.deepEqual(lines[1], [full, undefined]);
+  assert.deepEqual(lines[2], [`${"b".repeat(limit - 2)}…`, true]);
+  // Tool lines stay short labels; only a reply is worth a notice.
+  assert.deepEqual(lines[3], [`${"c".repeat(2047)}…`, undefined]);
+});
+
+test("a simulated run keeps its short log lines", async (t) => {
+  const { store, workspace, worker } = fixture(t, {
+    async *execute() {
+      yield "d".repeat(3000);
+    },
+  });
+  const run = store.createRun(workspace.id, "Task", "key");
+  await worker.tick();
+  const log = store.events(run.id).find((event) => event.type === "agent.log");
+  assert.deepEqual(log?.data, {
+    message: `${"d".repeat(2047)}…`,
+    simulation: true,
+  });
+});

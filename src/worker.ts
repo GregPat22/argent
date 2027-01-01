@@ -5,7 +5,11 @@ import type {
   ToolRequest,
   WorkspaceAdapter,
 } from "./adapters.js";
-import { DomainError, UncertainExecutionError } from "./domain.js";
+import {
+  DomainError,
+  LOG_CHARACTERS,
+  UncertainExecutionError,
+} from "./domain.js";
 import { Store } from "./store.js";
 
 export class Worker {
@@ -78,7 +82,7 @@ export class Worker {
             next.value.cliModel
           )
             reportedModel = next.value.cliModel;
-          const line = normalize(next.value);
+          const line = normalize(next.value, real);
           this.store.appendLog(
             run.id,
             token,
@@ -86,6 +90,7 @@ export class Worker {
             undefined,
             line.kind,
             line.request,
+            line.cut,
           );
         }
       } finally {
@@ -154,24 +159,35 @@ export class Worker {
   }
 }
 
-const MAX_LINE = 2048;
-
-function normalize(message: AgentMessage): {
+function normalize(
+  message: AgentMessage,
+  real: boolean,
+): {
   kind: "text" | "tool" | "tool_error" | "status";
   text: string;
   request?: ToolRequest;
+  cut: boolean;
 } {
   const line =
     typeof message === "string"
       ? { kind: "text" as const, text: message }
       : message;
-  // Keep the run moving: an over-long agent line is truncated, not fatal.
+  // Keep the run moving: an over-long agent line is cut, not fatal. A cut
+  // reply is marked, so the chat can say that Argent does not have the rest.
+  const reply = real && line.kind === "text";
+  const max = reply ? LOG_CHARACTERS.reply : LOG_CHARACTERS.line;
   const clean = line.text.replaceAll("\0", "");
-  const text =
-    clean.length > MAX_LINE ? `${clean.slice(0, MAX_LINE - 1)}…` : clean;
+  const cut = clean.length > max;
+  let text = clean;
+  if (cut) {
+    const end = max - 1;
+    // Never leave half of a character that takes two code units.
+    text = `${clean.slice(0, /[\uD800-\uDBFF]/.test(clean[end - 1]!) ? end - 1 : end)}…`;
+  }
   return {
     kind: line.kind,
     text: text.trim() ? text : "(empty)",
     ...(line.request ? { request: line.request } : {}),
+    cut: cut && reply,
   };
 }

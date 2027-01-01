@@ -125,6 +125,16 @@ function updateCommentary(
   );
 }
 
+/** Says that a reply is incomplete in Argent's own voice, outside its text. */
+function cutNote(step: Step): HTMLElement | null {
+  if (step.kind !== "say" || !step.cut) return null;
+  const kept = (step.text.length - 1).toLocaleString("en-US");
+  return h("p", {
+    class: "says-cut",
+    text: `This reply was longer. Argent recorded its first ${kept} characters. Ask the agent for the rest.`,
+  });
+}
+
 function stepRow(step: Step): HTMLElement {
   // A note cannot expand, so it gets a quiet dot rather than a chevron.
   const marker =
@@ -151,6 +161,7 @@ function stepRow(step: Step): HTMLElement {
     marker,
     h("span", { class: "step-text", text: step.text }),
     time,
+    cutNote(step),
   );
 }
 
@@ -595,9 +606,10 @@ function turnElement(run: RunView): Rendered {
           "div",
           { class: "says" },
           h("span", { class: "says-label", text: `${agent} says` }),
-          ...replies.map(({ text: said }) =>
-            h("div", { class: "says-text" }, ...markdown(said)),
-          ),
+          ...replies.flatMap((said) => [
+            h("div", { class: "says-text" }, ...markdown(said.text)),
+            cutNote(said),
+          ]),
         ),
       );
     const others = turn.steps.filter(

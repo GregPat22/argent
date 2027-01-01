@@ -201,7 +201,8 @@ use no model account.
   (`text`, `tool`, `tool_error`, `status`) and resumes the workspace conversation.
 - The store adds `local_worktrees`, per-run `simulation` and `permission_mode`
   columns (additive migration for existing databases) and allows real runs up to
-  two hours and 2,000 log events. The worker uses the real adapters only for
+  two hours and 2,000 log events of
+  [bounded length](#whole-agent-replies-in-development). The worker uses the real adapters only for
   `local-worktree` workspaces and fails such runs safely when they are not
   configured. Only the desktop service enables them; the standalone API and
   worker do not.
@@ -240,6 +241,29 @@ exercise contradictory result fields, stderr fallback, hostile subtype/text,
 retained history and explicit follow-up permissions. They call no model and do
 not replace the [real-CLI walkthrough](#development-walkthrough-evidence)
 or complete the roadmap's first gate on their own.
+
+#### Whole agent replies (in development)
+
+Against main `261a3c9` on 1 January 2027. Argent kept only the first 2,048
+characters of anything an agent wrote. In a maintainer's real use one final
+reply of 29 runs was cut in the middle of a sentence, and most final replies
+were between 1,500 and 2,000 characters long.
+
+1. A local agent's reply is recorded whole up to 65,536 characters. Tool
+   requests, tool errors, status lines and simulated runs keep the limit of
+   2,048, which cuts a longer line and never stops the run.
+2. A longer reply is cut without splitting a character, and its event is
+   marked. The chat then says below the reply, in Argent's own voice, that it
+   was longer, how much was recorded and to ask the agent for the rest. An
+   ellipsis the agent wrote itself shows no such note.
+3. Replies recorded before this change stay as they are. Argent does not have
+   the missing text and cannot tell a cut reply from one that ends that way.
+4. A reply is untrusted text. One of the longest recorded size cannot exhaust
+   the window's stack, memory or time: see the
+   [rendering limits](0015-desktop-restyle.md#step-6-agent-replies-as-markdown).
+
+Regression tests use fake agents and the compiled renderer. They call no model
+and do not show a signed-in CLI writing a long reply.
 
 ### L1.2 desktop on real execution
 
