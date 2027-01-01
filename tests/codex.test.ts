@@ -69,7 +69,7 @@ emit("turn.started");
 if(mode==="hang"){setInterval(()=>{},1000);}
 else{
  fs.writeFileSync("result.txt",input);
- if(mode.startsWith("{")){const event=JSON.parse(mode);emit(event.type,event);process.exit(1);}
+ if(mode.startsWith("{")){const script=JSON.parse(mode);for(const event of script.events)emit(event.type,event);if("exit" in script)process.exit(script.exit);}
  if(mode==="huge")emit("item.completed",{item:{type:"command_execution",aggregated_output:"A".repeat(33<<20)}});
  emit("item.completed",{item:{type:"file_change",status:"completed"}});
  emit("item.completed",{item:{type:"agent_message",text:"finished"}});
@@ -379,20 +379,22 @@ test("a failed Codex turn keeps the reason Codex gave, and a missing one keeps A
     "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 6:03 PM.";
   const advice =
     "Codex failed. Check sign-in, model availability and the selected permissions.";
-  const cases: [object, string | null, string][] = [
-    [{ type: "error", message: limit }, limit, "Codex failed."],
-    [
-      { type: "turn.failed", error: { message: limit } },
-      limit,
-      "Codex failed.",
-    ],
-    [{ type: "error", message: "  " }, null, advice],
-    [{ type: "error", message: { text: "x" } }, null, advice],
-    [{ type: "turn.failed", error: null }, null, advice],
-    [{ type: "turn.failed", error: "x" }, null, advice],
+  const exited =
+    "Codex exited without a successful turn. Check the CLI and model availability.";
+  const error = (message: unknown) => ({ type: "error", message });
+  const ended = (error?: unknown) => ({ type: "turn.failed", error });
+  const cases: [object[], number, string | null, string][] = [
+    [[error(limit), ended({ message: limit })], 1, limit, "Codex failed."],
+    [[error(limit), ended()], 1, limit, "Codex failed."],
+    // The process can end before it says that the turn failed.
+    [[error(limit)], 1, limit, "Codex failed."],
+    [[error(limit)], 0, limit, "Codex failed."],
+    [[error("  ")], 1, null, exited],
+    [[error({ text: "x" }), ended(null)], 1, null, advice],
+    [[ended("x")], 1, null, advice],
   ];
-  for (const [index, [event, reported, reason]] of cases.entries()) {
-    f.mode(JSON.stringify(event));
+  for (const [index, [script, exit, reported, reason]] of cases.entries()) {
+    f.mode(JSON.stringify({ events: script, exit }));
     const run = store.createRun(id, "test", `failure-${index}`, 10000);
     await worker.tick();
     const events = store.events(run.id);
@@ -407,6 +409,52 @@ test("a failed Codex turn keeps the reason Codex gave, and a missing one keeps A
       reported ? [[reported, undefined]] : [],
     );
   }
+});
+
+test("Codex keeps working through a lost connection, and its later failure is not blamed on it", async (t) => {
+  const f = fixture(t),
+    { store, worker } = f.open();
+  const { id } = await createLocalWorkspace(
+    store,
+    f.worktrees,
+    f.repo,
+    "codex",
+  );
+  // What Codex CLI 0.179.0 printed when its stream was cut twice.
+  const lost = [1, 2].map((attempt) => ({
+    type: "error",
+    message: `Reconnecting... ${attempt}/5 (stream disconnected before completion: Transport error)`,
+  }));
+  const reply = {
+    type: "item.completed",
+    item: { type: "agent_message", text: "Still here" },
+  };
+  const messages = (run: string) =>
+    store.events(run).map(({ data }) => data.message);
+  const note = "Codex is reconnecting to the model service.";
+
+  f.mode(JSON.stringify({ events: lost }));
+  const recovered = store.createRun(id, "test", "recovered", 10000);
+  await worker.tick();
+  assert.equal(store.getRun(recovered.id).status, "completed");
+  assert.equal(store.evidence(recovered.id).passed, true);
+  assert.equal(
+    messages(recovered.id).filter((text) => text === note).length,
+    1,
+    "one note for one interruption",
+  );
+  assert.doesNotMatch(JSON.stringify(messages(recovered.id)), /1\/5/);
+
+  f.mode(JSON.stringify({ events: [...lost, reply, ...lost, reply], exit: 1 }));
+  const later = store.createRun(id, "test", "later", 10000);
+  await worker.tick();
+  assert.equal(store.getRun(later.id).status, "failed");
+  assert.throws(() => store.evidence(later.id));
+  assert.equal(messages(later.id).filter((text) => text === note).length, 2);
+  assert.match(
+    String(store.events(later.id).at(-1)!.data.reason),
+    /^Codex exited without a successful turn/,
+  );
 });
 
 test(

@@ -2398,7 +2398,14 @@ bounded, literal text under "Codex reported:", as it does for
 Argent suggests what to check. On 1 January 2027 Codex CLI 0.179.0 ran against
 a local stand-in for the model service that answered "usage limit reached".
 No account was used. The CLI reported the limit and the time it resets, which
-Argent had replaced with advice to check the sign-in. See the
+Argent had replaced with advice to check the sign-in.
+
+The CLI also reports each reconnection as an `error` event, then carries on.
+Against the same stand-in, with its first two answers cut off, refused or
+failing, CLI 0.179.0 printed "Reconnecting... 1/5", finished the turn and
+exited 0. Main `261a3c9` stopped such a run at the first `error`. An `error`
+event therefore ends nothing: the chat notes that Codex is reconnecting, and
+only a failed turn, the exit or the time limit ends the run. See the
 [Full access and cancellation evidence](#codex-full-access-and-cancellation-evidence-20-december-2026).
 The [local security model](#security-model) still applies. Argent offers no
 prevention control.

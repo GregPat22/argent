@@ -139,6 +139,18 @@ function failureText(event: Record<string, unknown>): string {
   return typeof message === "string" ? message.trim() : "";
 }
 
+/**
+ * Ends the run. The CLI's own words name the cause and the remedy, such as when
+ * a usage limit resets, and the chat attributes them to Codex.
+ */
+function* failed(reported: string, advice: string): Generator<AgentMessage> {
+  if (reported) yield { kind: "tool_error", text: reported };
+  throw new DomainError(409, reported ? "Codex failed." : advice);
+}
+
+/** Only adds a note to the chat; the run does not depend on this wording. */
+const RECONNECTING = /^Reconnecting\b/;
+
 function itemMessage(
   value: unknown,
   completed: boolean,
@@ -322,6 +334,8 @@ export class CodexAgent implements AgentAdapter {
           text: "Codex's model list could not be read, so Codex may offer sub-agents in this turn.",
         };
       let phase: "thread" | "turn" | "active" | "done" = "thread";
+      // The CLI's latest problem, until it gets on with the turn.
+      let problem = "";
       for await (const line of eventLines(child.stdout, "Codex", SKIPPABLE)) {
         if (line === SKIPPED) {
           if (phase !== "active") throw invalid();
@@ -339,19 +353,24 @@ export class CodexAgent implements AgentAdapter {
         const event = record(value);
         if (typeof event.type !== "string" || phase === "done") throw invalid();
         switch (event.type) {
-          case "error":
-          case "turn.failed": {
-            // The CLI's own words name the cause and the remedy, such as when
-            // a usage limit resets. The chat attributes them to Codex.
-            const reported = failureText(event);
-            if (!reported)
-              throw new DomainError(
-                409,
-                "Codex failed. Check sign-in, model availability and the selected permissions.",
-              );
-            yield { kind: "tool_error", text: reported };
-            throw new DomainError(409, "Codex failed.");
+          case "error": {
+            // Not the end: the CLI also reports each reconnection this way,
+            // then carries on. Only a failed turn or its exit ends the run.
+            const next = failureText(event);
+            if (RECONNECTING.test(next) && !RECONNECTING.test(problem))
+              yield {
+                kind: "status",
+                text: "Codex is reconnecting to the model service.",
+              };
+            problem = next;
+            break;
           }
+          case "turn.failed":
+            yield* failed(
+              failureText(event) || problem,
+              "Codex failed. Check sign-in, model availability and the selected permissions.",
+            );
+            break;
           case "thread.started":
             if (phase !== "thread" || typeof event.thread_id !== "string")
               throw invalid();
@@ -383,6 +402,7 @@ export class CodexAgent implements AgentAdapter {
               break;
             }
             if (phase !== "active") throw invalid();
+            problem = "";
             const message = itemMessage(
               event.item,
               event.type === "item.completed",
@@ -399,8 +419,8 @@ export class CodexAgent implements AgentAdapter {
       const outcome = await exited;
       signal.throwIfAborted();
       if (outcome.error || outcome.code !== 0 || phase !== "done")
-        throw new DomainError(
-          409,
+        yield* failed(
+          phase === "done" ? "" : problem,
           "Codex exited without a successful turn. Check the CLI and model availability.",
         );
       yield { kind: "status", text: "Codex finished." };
