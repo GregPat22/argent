@@ -16,6 +16,10 @@ GitHub-URL workspaces and cloud execution are simulated.
   turn or keep the CLI defaults. Follow the transcript, send a follow-up or
   cancel. Edits-only is the default permission mode. Argent strips provider
   API-key variables from the agent environment.
+- **Run Codex.** Choose Claude Code or Codex for each new workspace, and a model
+  and effort for each message. The CLI decides which models your sign-in can
+  use. In Edits only, Codex can apply patches but cannot read files. See the
+  [supported versions and setup](docs/local-development.md#using-codex).
 - **Review a change.** Open **Changes** for the files and a bounded diff against
   the base. Select a line to draft feedback in the composer. You decide when to send it.
 - **Check a commit.** Review the base commit’s commands and any recognised changes
@@ -23,8 +27,9 @@ GitHub-URL workspaces and cloud execution are simulated.
   setup and test in a fresh checkout. Open **Checks** or choose **Refresh** to
   see whether the result still matches. The separate run action has its own consent.
 - **Decide what needs you.** The sidebar and cards show each workspace’s status,
-  check evidence and draft receipt. The open desktop can notify you of a new
-  reason to act. A Roadmap card shows a file you select from the base commit.
+  check evidence and draft receipt. The running app can notify you of a new
+  reason to act, even with its window closed. A Roadmap card shows a file you
+  select from the base commit.
 - **Publish a draft.** Review and commit staged changes, then confirm the
   destination and evidence to open a draft through your GitHub CLI sign-in.
   Archiving a clean workspace keeps its branch and history. Reopening the app
@@ -81,12 +86,6 @@ to what enforces them. Local execution provides no prevention control. See the [
 puts the latest agent comment above an expandable log. **Roadmap → Explore
 project map** shows the written plan and local worktrees.
 
-[Codex and model choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) is
-on `main` to try: choose Claude Code or Codex for each new workspace, and a
-model and effort for each message. The CLI decides which models your sign-in
-can use. In Edits only, Codex can apply patches but cannot read files. See the
-[supported versions and setup](docs/local-development.md#trying-codex-in-development).
-
 New workspaces are named after chemical elements and can be renamed. An archived
 workspace stays under its repository in the sidebar, with its conversation, and
 can be [restored on its kept branch](docs/specs/0021-local-workspace-lifecycle.md).
@@ -103,7 +102,7 @@ records a pull request opened through Argent and merged by a maintainer.
 Review by exception is in the app and stays after its
 [real-work trial](docs/specs/0020-cockpit.md#real-work-trial-5-december-2026).
 The [follow-up](docs/specs/0020-cockpit.md#trial-defect-verification) records the fixes and their verification.
-Before the signed macOS download come finishing Codex and its models, readable
+Before the signed macOS download come readable
 workspace names and removal, shipping from Argent through commit, pull request
 and a merge of the exact commit Argent checked, then clean-up, and setting the
 simulated cloud work aside. The checked-links experiment

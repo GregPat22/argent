@@ -74,7 +74,7 @@ absent. The original composer supports aliases and a typed model identifier. Eff
 one of the levels accepted by Claude Code. The service validates and stores
 the requested pair before dispatch. Retrying an uncertain submission keeps
 the same choices. Requested values remain distinct from the model Claude
-Code reports. Scripted workspaces do not offer model controls. The [Codex adapter and model picker](#l16-codex-and-model-choice) are in development.
+Code reports. Scripted workspaces do not offer model controls. The [Codex adapter and model picker](#l16-codex-and-model-choice) cover both agents.
 
 On 3 December 2026, the native walkthrough at `2999673` selected Sonnet and
 high effort from the composer and observed both on the saved local run. A
@@ -2313,12 +2313,13 @@ contract revises the table accordingly.
 
 ### L1.6 Codex and model choice
 
-In development before the first release. Choose an agent in the welcome
+Complete since 2 January 2027, when the maintainers accepted the
+[two real tasks](#what-the-two-tasks-show-together). Choose an agent in the welcome
 composer or when creating an additional workspace, then a model for each
 message. The [agent and model contract](#agent-and-model-choice) applies to both
 CLIs. Model suggestions are examples, independent of account entitlements.
 
-#### Acceptance for the Codex integration (in development)
+#### Acceptance for the Codex integration
 
 - Choose the agent once when creating a local workspace. An additional
   workspace asks in Argent's own dialog, which names the repository, says what
@@ -2738,7 +2739,7 @@ it continued without help.
 
 | Stop                                      | Agent       | Time lost                         | State on main                                                                                                                                                        |
 | ----------------------------------------- | ----------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Command approval nobody noticed           | Claude Code | 69 of 87 minutes of running time  | The notification arrives and opens the workspace, checked with a fake CLI. No banner while the window is closed                                                      |
+| Command approval nobody noticed           | Claude Code | 69 of 87 minutes of running time  | The notification arrives and opens the workspace, also with the window closed, checked with a fake CLI                                                               |
 | Usage limit already reached               | Codex       | Almost two hours before the start | The failure names the reset time. Nothing is shown before a message is sent. [Both CLIs can report it](../research/agent-allowance.md), and showing it is a proposal |
 | Full access needed from the first message | Codex       | Extra steps, not timed            | Unchanged. The welcome screen always starts in Edits only, where Codex cannot read files                                                                             |
 | Expired sign-in                           | Claude Code | About five minutes                | Unchanged. The chat names the remedy                                                                                                                                 |
@@ -2746,6 +2747,9 @@ it continued without help.
 The first blocker while a task was running was the unnoticed approval. Its
 smallest change was the packaging signature, now verified in the installed app.
 Neither task shows yet whether the banner shortens the wait in real use.
+
+The maintainers reviewed both tasks on 2 January 2027 and accepted work-queue
+item 12 as complete.
 
 ## Exit evidence for L1
 

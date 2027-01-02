@@ -58,14 +58,14 @@ its renderer is sandboxed and never sees credentials. See
 [ARCHITECTURE.md](../ARCHITECTURE.md) for the state machine, trust boundaries and
 the planned cloud design.
 
-| Layer         | Technology                                                     |
-| ------------- | -------------------------------------------------------------- |
-| Runtime       | Node.js 22.19.x, strict TypeScript, ESM                        |
-| Desktop       | Electron 45.2.3 with a sandboxed renderer and a narrow bridge  |
-| Persistence   | Built-in `node:sqlite`, WAL, full synchronous commits          |
-| Tests         | Node test runner, real multi-process crash/reconnect tests     |
-| Planned cloud | PostgreSQL plus an isolated workspace provider (E2B is first)  |
-| Agents        | Claude Code through its official CLI. Codex is in development. |
+| Layer         | Technology                                                    |
+| ------------- | ------------------------------------------------------------- |
+| Runtime       | Node.js 22.19.x, strict TypeScript, ESM                       |
+| Desktop       | Electron 45.2.3 with a sandboxed renderer and a narrow bridge |
+| Persistence   | Built-in `node:sqlite`, WAL, full synchronous commits         |
+| Tests         | Node test runner, real multi-process crash/reconnect tests    |
+| Planned cloud | PostgreSQL plus an isolated workspace provider (E2B is first) |
+| Agents        | Claude Code and Codex, each through its official CLI          |
 
 `node:sqlite` is experimental in the tested Node release. The current engine is
 built for a single trusted host on loopback, not for multi-tenant production.
@@ -113,7 +113,7 @@ restarting it.
 Run `npm run desktop:smoke -- permissions` for the offline Electron
 walkthrough with a fixture CLI and a temporary repository.
 
-## Trying Codex in development
+## Using Codex
 
 Use the official Codex CLI, from 0.177.1 to 0.179.0. Argent refuses newer
 versions until their Edits only tools have been checked. Run `codex login` and choose

@@ -51,10 +51,10 @@ address, never a personal one.
 
 - Write in the present tense only what works on `main` today. Everything else is
   labelled planned, in development or illustrative. On `main`, the desktop app
-  runs **Claude Code in local worktrees** (not a sandbox), shows changes, runs
-  approved exact-commit checks and opens GitHub draft pull requests. **Codex**
-  runs there too and stays labelled **in development** until work-queue item 12
-  is done; always state its Edits only limit. GitHub-URL workspaces and all
+  runs **Claude Code and Codex in local worktrees** (not a sandbox), shows
+  changes, runs approved exact-commit checks and opens GitHub draft pull
+  requests. Always state Codex's Edits only limit: it can apply patches but
+  cannot read files. GitHub-URL workspaces and all
   cloud work are **simulated**. Never describe other agents, cloud workspaces,
   mobile access or merging from Argent as working until they land there.
 - Describe `main`, not a branch. Never write "this branch contains…", "current
@@ -72,8 +72,8 @@ address, never a personal one.
   enforceable project rules, with evidence of completion Argent collects
   itself; rules are named by what enforces them (guidance, check, gate,
   prevention control) and Argent offers no prevention control; review by
-  exception ships with the first release and was kept after its trial; before
-  the release come Codex and its models,
+  exception ships with the first release and was kept after its trial; Codex
+  and its models are done; before the release come
   readable workspace names and removal, shipping from Argent up to a merge of
   the exact checked commit, and setting the simulated cloud work aside, and the
   release starts on the maintainers' go-ahead; checked links between workspaces (L2) are a planned experiment
