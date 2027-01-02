@@ -886,10 +886,14 @@ One pull request per step, in order, each reviewed before the next.
 - Adding the comment appends it to the existing composer draft. Cancellation,
   an oversized combined draft, a changed reading or a workspace switch must
   never submit or misdirect a message. Only Send submits the edited draft.
-- While the desktop window is open, a newly observed need for a decision
-  produces a native notification. Use the same reason as the sidebar. The
-  initial reading, ordinary completion and repeated unchanged polls are quiet.
-  Selecting a notification opens the corresponding workspace.
+- While the app is running, a newly observed need for a decision produces a
+  native notification. With the window closed, the app reads the same
+  summaries from the local service every two seconds, until a window opens.
+  Quitting Argent ends the notifications, while the service keeps running.
+  Use the same reason as the sidebar. The initial reading, ordinary
+  completion and repeated unchanged polls are quiet.
+  Selecting a notification opens the corresponding workspace, in a new window
+  if none is open.
 - The store records a commit, publication or archive as needing attention
   before the operation acts, so an interruption leaves it uncertain. While
   the window's own request for one is in flight, that record is not an
