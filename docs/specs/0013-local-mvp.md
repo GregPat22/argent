@@ -2678,7 +2678,9 @@ Where work stopped:
    own log shows that Argent asked for one within two seconds and macOS
    refused it, because the packaged app's signature did not cover the app. The
    [packaging fix](0004-desktop-prototype.md#package-signature-and-notifications)
-   removes that cause. It does not shorten a wait nobody notices.
+   removes that cause, and the installed app now
+   [delivers the banner](0004-desktop-prototype.md#notifications-from-the-installed-app-2-january-2027).
+   It does not shorten a wait nobody notices.
 2. **An expired sign-in.** One message passed the sign-in check before
    submission and failed within three seconds. The chat showed the
    CLI's explanation, which names `claude auth login`. The same message, sent
@@ -2731,6 +2733,19 @@ Where work stopped:
 
 During the run nothing waited for a person. Two of Codex's commands failed and
 it continued without help.
+
+#### What the two tasks show together
+
+| Stop                                      | Agent       | Time lost                         | State on main                                                                                                                                                        |
+| ----------------------------------------- | ----------- | --------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Command approval nobody noticed           | Claude Code | 69 of 87 minutes of running time  | The notification arrives and opens the workspace, checked with a fake CLI. No banner while the window is closed                                                      |
+| Usage limit already reached               | Codex       | Almost two hours before the start | The failure names the reset time. Nothing is shown before a message is sent. [Both CLIs can report it](../research/agent-allowance.md), and showing it is a proposal |
+| Full access needed from the first message | Codex       | Extra steps, not timed            | Unchanged. The welcome screen always starts in Edits only, where Codex cannot read files                                                                             |
+| Expired sign-in                           | Claude Code | About five minutes                | Unchanged. The chat names the remedy                                                                                                                                 |
+
+The first blocker while a task was running was the unnoticed approval. Its
+smallest change was the packaging signature, now verified in the installed app.
+Neither task shows yet whether the banner shortens the wait in real use.
 
 ## Exit evidence for L1
 

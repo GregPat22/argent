@@ -226,6 +226,32 @@ was not isolated.
 An ad-hoc signature is different for every build, so macOS may ask again after
 an update for permissions such as access to Documents. This was not tested.
 
+#### Notifications from the installed app, 2 January 2027
+
+The app installed from main `063a1bf` was opened through Launch Services on
+macOS 27, with a separate data directory and a fake Claude Code CLI that asks
+for permission to run a command. Notifications were already allowed for Argent
+on that Mac. A script submitted the message, looked for the banner and chose
+it. No account was used.
+
+| Argent's window                            | Banner                           | Choosing it                                                 |
+| ------------------------------------------ | -------------------------------- | ----------------------------------------------------------- |
+| Open behind another app                    | One, within 1.5 s of the request | Argent came to the front with the workspace that asked      |
+| Minimised                                  | One, within 1.5 s of the request | The window was restored and showed the workspace that asked |
+| Closed, with the app still running         | None within 7 s                  | Nothing to choose. The agent kept waiting                   |
+| Open, in a copy with the earlier signature | None within 8 s                  | Nothing to choose. macOS logged `addRequest not allowed`    |
+
+Another workspace was selected before each choice. The last row shows that the
+trial detects the original defect. The copy carried Electron's own signature on
+its executable, as earlier packages did. A copy with only a changed resource
+file failed `codesign` and still delivered its banner, so a delivered banner
+does not prove that the signature is intact.
+
+The closed window follows the
+[notification contract](0020-cockpit.md#diff-feedback-and-desktop-notifications),
+which covers an open window. Not checked: Focus modes, a locked screen, the
+first permission prompt on a new Mac and a request from a signed-in agent.
+
 ### Delivery evidence
 
 On 27 November 2026 the unsigned ZIP built at `c4e6eb8` included two obsolete

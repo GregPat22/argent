@@ -12,7 +12,12 @@ unsandboxed. Real account use requires maintainer authorization.
 
 The [Claude Code task](docs/specs/0013-local-mvp.md#real-task-with-claude-code-26-to-29-december-2026)
 and the [Codex task](docs/specs/0013-local-mvp.md#real-task-with-codex-1-january-2027)
-are recorded. The maintainers' review of both remains.
+are recorded. Their stops are
+[compared](docs/specs/0013-local-mvp.md#what-the-two-tasks-show-together).
+The longest stop during a run was a command
+approval nobody noticed. The installed app now
+[delivers that notification](docs/specs/0004-desktop-prototype.md#notifications-from-the-installed-app-2-january-2027)
+while its window is open. The maintainers' review of both tasks remains.
 
 **Before moving on**, compare the results with the [work queue](#work-queue).
 If a task stalled, identify the first blocker and the smallest change that
