@@ -26,7 +26,7 @@ begins. A later idea does not authorize implementation or a change in order.
 
 ## Questions to revisit
 
-- Next to investigate: what do Claude Code and Codex each report about the remaining allowance, and could Argent show it before a message is sent? An unavailable value stays unknown.
+- Could Argent show the remaining allowance before a message is sent? Claude Code and Codex [both report the used share and the reset time](docs/research/agent-allowance.md) in checks without an account. Showing it is a proposal. An unavailable value stays unknown.
 - Where does model or effort selection waste available capacity or interrupt useful work?
 - Which approved work could safely continue on an awake Mac when the developer steps away?
 - Where does shipping a reviewed change still require manual instructions?

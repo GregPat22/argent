@@ -30,6 +30,7 @@ evidence needed to finish each milestone.
 | [Decision register](DECISIONS.md)                              | Accepted requirements, provisional choices, reasons and open decisions.                              |
 | [Technical due diligence](research/technical-due-diligence.md) | Dated comparisons of foundations, infrastructure and agent interfaces. Recheck before adopting them. |
 | [T3 Code source evaluation](research/t3-adoption-spike.md)     | Source-only evaluation of an alternative foundation at a pinned revision.                            |
+| [Agent allowance](research/agent-allowance.md)                 | What Claude Code and Codex report about usage limits before a message is sent, and a proposal.       |
 
 ## Acceptance contracts
 
