@@ -224,6 +224,12 @@ export class UncertainExecutionError extends DomainError {
  */
 export const TASK_CHARACTERS = Object.freeze({ local: 20000, simulated: 4000 });
 
+/**
+ * The longest recorded log line. A local agent's reply is what the person
+ * reads to decide, so it gets room; every other line is a short label or error.
+ */
+export const LOG_CHARACTERS = Object.freeze({ reply: 65536, line: 2048 });
+
 export function requireString(
   value: unknown,
   name: string,

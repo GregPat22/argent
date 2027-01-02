@@ -1970,6 +1970,14 @@ body:has(#workspace-content:not([hidden]) #transcript > .turn) .texture {
 .says-text > * {
   margin: 0;
 }
+.says .says-cut,
+.step .says-cut {
+  color: var(--sterling);
+  font-size: 13px;
+}
+.step .says-cut {
+  grid-column: 2 / -1;
+}
 .says .md-p {
   white-space: pre-line;
 }

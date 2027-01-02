@@ -173,7 +173,7 @@ every request.
 
 Repeating a submission with the same key and payload returns the original run; a
 changed payload returns 409. Simulated runtime is bounded to 100–300,000 ms (default 30 s);
-local runs to 1 s–2 h (default 30 min) and 2,000 log events.
+local runs to 1 s–2 h (default 30 min) and 2,000 log events, with replies of up to 65,536 characters.
 A simulated run can emit at most 100 log events of up to 2,048 characters each, and request
 bodies are capped at 16 KiB. The desktop service also exposes an authenticated
 `/service/stop`, which standalone mode does not enable.

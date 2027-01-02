@@ -69,6 +69,7 @@ emit("turn.started");
 if(mode==="hang"){setInterval(()=>{},1000);}
 else{
  fs.writeFileSync("result.txt",input);
+ if(mode.startsWith("{")){const script=JSON.parse(mode);for(const event of script.events)emit(event.type,event);if("exit" in script)process.exit(script.exit);}
  if(mode==="huge")emit("item.completed",{item:{type:"command_execution",aggregated_output:"A".repeat(33<<20)}});
  emit("item.completed",{item:{type:"file_change",status:"completed"}});
  emit("item.completed",{item:{type:"agent_message",text:"finished"}});
@@ -363,6 +364,145 @@ test(
     );
   },
 );
+
+test("a failed Codex turn keeps the reason Codex gave, and a missing one keeps Argent's advice", async (t) => {
+  const f = fixture(t),
+    { store, worker } = f.open();
+  const { id } = await createLocalWorkspace(
+    store,
+    f.worktrees,
+    f.repo,
+    "codex",
+  );
+  // The wording Codex CLI 0.179.0 printed for a usage limit.
+  const limit =
+    "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 6:03 PM.";
+  const advice =
+    "Codex failed. Check sign-in, model availability and the selected permissions.";
+  const exited =
+    "Codex exited without a successful turn. Check the CLI and model availability.";
+  const error = (message: unknown) => ({ type: "error", message });
+  const ended = (error?: unknown) => ({ type: "turn.failed", error });
+  const cases: [object[], number, string | null, string][] = [
+    [[error(limit), ended({ message: limit })], 1, limit, "Codex failed."],
+    [[error(limit), ended()], 1, limit, "Codex failed."],
+    // The process can end before it says that the turn failed.
+    [[error(limit)], 1, limit, "Codex failed."],
+    [[error(limit)], 0, limit, "Codex failed."],
+    [[error("  ")], 1, null, exited],
+    [[error({ text: "x" }), ended(null)], 1, null, advice],
+    [[ended("x")], 1, null, advice],
+    [[ended({ message: "\0" })], 1, null, advice],
+    [[error(limit), error(undefined), ended()], 1, limit, "Codex failed."],
+    // A warning after the cause does not hide it.
+    [
+      [
+        error(limit),
+        { type: "item.completed", item: { type: "error", message: "warning" } },
+      ],
+      1,
+      limit,
+      "Codex failed.",
+    ],
+  ];
+  for (const [index, [script, exit, reported, reason]] of cases.entries()) {
+    f.mode(JSON.stringify({ events: script, exit }));
+    const run = store.createRun(id, "test", `failure-${index}`, 10000);
+    await worker.tick();
+    const events = store.events(run.id);
+    assert.equal(store.getRun(run.id).status, "failed");
+    assert.throws(() => store.evidence(run.id));
+    assert.equal(events.at(-1)!.type, "run.failed");
+    assert.equal(events.at(-1)!.data.reason, reason);
+    const errors = events.filter((item) => item.data.kind === "tool_error");
+    // Without a request kind the chat shows it as Codex's own reason.
+    assert.deepEqual(
+      errors.map(({ data }) => [data.message, data.request]),
+      reported ? [[reported, undefined]] : [],
+    );
+  }
+});
+
+test("Codex keeps working through a lost connection, and its later failure is not blamed on it", async (t) => {
+  const f = fixture(t),
+    { store, worker } = f.open();
+  const { id } = await createLocalWorkspace(
+    store,
+    f.worktrees,
+    f.repo,
+    "codex",
+  );
+  // What Codex CLI 0.179.0 printed when its stream was cut twice.
+  const lost = [1, 2].map((attempt) => ({
+    type: "error",
+    message: `Reconnecting... ${attempt}/5 (stream disconnected before completion: Transport error)`,
+  }));
+  const reply = {
+    type: "item.completed",
+    item: { type: "agent_message", text: "Still here" },
+  };
+  const messages = (run: string) =>
+    store.events(run).map(({ data }) => data.message);
+  const note = "Codex is reconnecting to the model service.";
+
+  f.mode(JSON.stringify({ events: lost }));
+  const recovered = store.createRun(id, "test", "recovered", 10000);
+  await worker.tick();
+  assert.equal(store.getRun(recovered.id).status, "completed");
+  assert.equal(store.evidence(recovered.id).passed, true);
+  assert.equal(
+    messages(recovered.id).filter((text) => text === note).length,
+    1,
+    "one note for one interruption",
+  );
+  assert.doesNotMatch(JSON.stringify(messages(recovered.id)), /1\/5/);
+
+  // Any sign of work after a reconnection clears it as the cause.
+  for (const [index, next] of [
+    { type: "item.updated", item: { type: "todo_list" } },
+    { type: "item.started", item: { type: "command_execution" } },
+  ].entries()) {
+    f.mode(JSON.stringify({ events: [...lost, next], exit: 1 }));
+    const run = store.createRun(id, "test", `stale-${index}`, 10000);
+    await worker.tick();
+    assert.match(
+      String(store.events(run.id).at(-1)!.data.reason),
+      /^Codex exited without a successful turn/,
+    );
+  }
+
+  // Another problem that Codex got past stays visible.
+  const problems = [
+    { type: "error", message: "Service note" },
+    { type: "error", message: "Another note" },
+    lost[0],
+    reply,
+    { type: "error" },
+  ];
+  f.mode(JSON.stringify({ events: problems }));
+  const noted = store.createRun(id, "test", "noted", 10000);
+  await worker.tick();
+  assert.equal(store.getRun(noted.id).status, "completed");
+  assert.deepEqual(
+    messages(noted.id).filter((text) => /a problem/.test(String(text))),
+    [
+      "Codex reported a problem: Service note",
+      "Codex reported a problem: Another note",
+      "Codex reported a problem without an explanation.",
+    ],
+  );
+
+  f.mode(JSON.stringify({ events: [...lost, reply, ...lost, reply], exit: 1 }));
+  const later = store.createRun(id, "test", "later", 10000);
+  await worker.tick();
+  assert.equal(store.getRun(later.id).status, "failed");
+  assert.throws(() => store.evidence(later.id));
+  assert.equal(messages(later.id).filter((text) => text === note).length, 2);
+  assert.match(
+    String(store.events(later.id).at(-1)!.data.reason),
+    /^Codex exited without a successful turn/,
+  );
+});
 
 test(
   "desktop probes the workspace agent, rejects sign-out before enqueue and keeps accepted requests idempotent",

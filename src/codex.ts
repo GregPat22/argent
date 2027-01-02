@@ -130,6 +130,47 @@ function record(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
+/** The CLI's explanation in an `error` or `turn.failed` event, if it gave one. */
+function failureText(event: Record<string, unknown>): string {
+  const { message } =
+    event.type === "turn.failed"
+      ? ((event.error ?? {}) as Record<string, unknown>)
+      : event;
+  return typeof message === "string" ? message.replaceAll("\0", "").trim() : "";
+}
+
+/**
+ * Ends the run. The CLI's own words name the cause and the remedy, such as when
+ * a usage limit resets, and the chat attributes them to Codex.
+ */
+function* failed(reported: string, advice: string): Generator<AgentMessage> {
+  if (reported) yield { kind: "tool_error", text: reported };
+  throw new DomainError(409, reported ? "Codex failed." : advice);
+}
+
+/** Only chooses the note in the chat; the run does not depend on this wording. */
+const RECONNECTING = /^Reconnecting\b/;
+
+/** A problem that did not end the turn. A reconnection already has its note. */
+function* noted(problem: string | null): Generator<AgentMessage> {
+  if (problem === null || RECONNECTING.test(problem)) return;
+  yield {
+    kind: "status",
+    text: problem
+      ? `Codex reported a problem: ${problem}`
+      : "Codex reported a problem without an explanation.",
+  };
+}
+
+/** Whether an event shows Codex getting on with the turn. */
+function continues(event: Record<string, unknown>): boolean {
+  const item = event.item as { type?: unknown } | null | undefined;
+  return (
+    event.type === "turn.completed" ||
+    (String(event.type).startsWith("item.") && item?.type !== "error")
+  );
+}
+
 function itemMessage(
   value: unknown,
   completed: boolean,
@@ -313,9 +354,13 @@ export class CodexAgent implements AgentAdapter {
           text: "Codex's model list could not be read, so Codex may offer sub-agents in this turn.",
         };
       let phase: "thread" | "turn" | "active" | "done" = "thread";
+      // The CLI's latest problem, until it gets on with the turn.
+      let problem: string | null = null;
       for await (const line of eventLines(child.stdout, "Codex", SKIPPABLE)) {
         if (line === SKIPPED) {
           if (phase !== "active") throw invalid();
+          yield* noted(problem);
+          problem = null;
           yield { kind: "status", text: skippedNote("Codex") };
           continue;
         }
@@ -329,13 +374,32 @@ export class CodexAgent implements AgentAdapter {
         }
         const event = record(value);
         if (typeof event.type !== "string" || phase === "done") throw invalid();
+        if (phase === "active" && continues(event)) {
+          yield* noted(problem);
+          problem = null;
+        }
         switch (event.type) {
-          case "error":
+          case "error": {
+            // Not the end: the CLI also reports each reconnection this way,
+            // then carries on. Only a failed turn or its exit ends the run.
+            const next = failureText(event);
+            // An error without words must not hide one that has them.
+            if (!next && problem) break;
+            if (problem && problem !== next) yield* noted(problem);
+            if (RECONNECTING.test(next) && !RECONNECTING.test(problem ?? ""))
+              yield {
+                kind: "status",
+                text: "Codex is reconnecting to the model service.",
+              };
+            problem = next;
+            break;
+          }
           case "turn.failed":
-            throw new DomainError(
-              409,
+            yield* failed(
+              failureText(event) || (problem ?? ""),
               "Codex failed. Check sign-in, model availability and the selected permissions.",
             );
+            break;
           case "thread.started":
             if (phase !== "thread" || typeof event.thread_id !== "string")
               throw invalid();
@@ -383,8 +447,8 @@ export class CodexAgent implements AgentAdapter {
       const outcome = await exited;
       signal.throwIfAborted();
       if (outcome.error || outcome.code !== 0 || phase !== "done")
-        throw new DomainError(
-          409,
+        yield* failed(
+          phase === "done" ? "" : (problem ?? ""),
           "Codex exited without a successful turn. Check the CLI and model availability.",
         );
       yield { kind: "status", text: "Codex finished." };

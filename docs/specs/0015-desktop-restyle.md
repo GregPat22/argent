@@ -334,14 +334,19 @@ visited one returns to its earlier position.
   link, source, style or handler. A link shows its label and its address as
   text and never navigates; an image is named with its address and never
   loads.
-- Paragraphs over 20,000 characters keep their text without inline
-  formatting, and lists nest at most four levels, so rendering stays bounded.
+- Paragraphs over 8,000 characters keep their text without inline
+  formatting, lists and quotes nest at most four levels, and the short table
+  rows of one reply get at most 5,000 empty cells, so the
+  [longest recorded reply](0013-local-mvp.md#whole-agent-replies-in-development)
+  renders in bounded time and memory.
+- A heading keeps a name that ends in a hash, such as `C#`. Only closing marks
+  after a space are dropped.
 - The live step list and the raw record still show the text as recorded.
 
 Renderer tests check the element tree for each construct, that hostile HTML,
 script and link text stays literal with no attributes or handlers, that
-unclosed marks stay literal, and that a 50,000-character reply of unmatched
-marks renders in bounded time. A transcript test checks a finished turn's
+unclosed marks stay literal, and that hostile replies of the longest recorded
+size render in bounded time with every letter kept. A transcript test checks a finished turn's
 reply.
 
 ### Step 7: check status at a glance

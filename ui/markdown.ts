@@ -5,9 +5,12 @@
 import { h } from "./dom.js";
 
 /** Longer paragraphs keep their text but skip inline formatting. */
-const INLINE_LIMIT = 20_000;
-/** Lists nest at most this deep; deeper items join the last level. */
+const INLINE_LIMIT = 8_000;
+/** Lists and quotes nest at most this deep; deeper marks stay in the last. */
 const DEPTH_LIMIT = 4;
+/** Short table rows get at most this many empty cells in one reply. */
+const PADDED_CELLS = 5_000;
+let padding = 0;
 
 type Inline = HTMLElement | string;
 
@@ -98,7 +101,7 @@ function inline(text: string): Inline[] {
         continue;
       }
     }
-    const link = /^(!?)\[([^\]\n]*)\]\(([^()\s]*)\)/.exec(rest);
+    const link = /^(!?)\[([^\]\n]{0,1000})\]\(([^()\s]*)\)/.exec(rest);
     if (link) {
       flush();
       const [whole, image, label, address] = link;
@@ -127,9 +130,19 @@ function inline(text: string): Inline[] {
 }
 
 const fence = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})\s*([^`\s]*)/;
-const heading = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+const heading = /^ {0,3}(#{1,6})\s(.*)$/;
+/** A heading's text without its closing marks, which follow a space. */
+function headingText(text: string): string {
+  const body = text.trim();
+  let end = body.length;
+  while (body[end - 1] === "#") end--;
+  return end === 0 || /\s/.test(body[end - 1]!)
+    ? body.slice(0, end).trimEnd()
+    : body;
+}
 const rule = /^ {0,3}([-*_])(\s*\1){2,}\s*$/;
-const item = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
+// `s`: a line separator inside the line must not make the gap backtrack.
+const item = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/s;
 const quote = /^ {0,3}>\s?(.*)$/;
 const cells = (line: string) =>
   line
@@ -137,7 +150,8 @@ const cells = (line: string) =>
     .replace(/^\||\|$/g, "")
     .split(/(?<!\\)\|/)
     .map((cell) => cell.trim().replace(/\\\|/g, "|"));
-const tableRule = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+// Tested on a trimmed line, so no two parts can claim the same spaces.
+const tableRule = /^\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?$/;
 
 /** Consume the body before interpreting any of its lines as list markers. */
 function codeBlock(
@@ -168,15 +182,16 @@ function codeBlock(
 }
 
 /** Block structure: headings, fences, lists, quotes, tables, rules, paragraphs. */
-function blocks(lines: string[]): HTMLElement[] {
+function blocks(lines: string[], depth = 0): HTMLElement[] {
   const out: HTMLElement[] = [];
   let i = 0;
+  const quotes = (line: string) => depth < DEPTH_LIMIT && quote.test(line);
   const starts = (line: string) =>
     fence.test(line) ||
     heading.test(line) ||
     rule.test(line) ||
     item.test(line) ||
-    quote.test(line);
+    quotes(line);
   while (i < lines.length) {
     const line = lines[i]!;
     if (!line.trim()) {
@@ -197,7 +212,7 @@ function blocks(lines: string[]): HTMLElement[] {
         h(
           level === 1 ? "h3" : level === 2 ? "h4" : "h5",
           { class: `md-heading md-h${level}` },
-          ...inline(title[2]!),
+          ...inline(headingText(title[2]!)),
         ),
       );
       i++;
@@ -208,11 +223,13 @@ function blocks(lines: string[]): HTMLElement[] {
       i++;
       continue;
     }
-    if (quote.test(line)) {
+    if (quotes(line)) {
       const body: string[] = [];
       while (i < lines.length && quote.test(lines[i]!))
         body.push(quote.exec(lines[i++]!)![1]!);
-      out.push(h("blockquote", { class: "md-quote" }, ...blocks(body)));
+      out.push(
+        h("blockquote", { class: "md-quote" }, ...blocks(body, depth + 1)),
+      );
       continue;
     }
     if (item.test(line)) {
@@ -224,7 +241,7 @@ function blocks(lines: string[]): HTMLElement[] {
     if (
       line.includes("|") &&
       i + 1 < lines.length &&
-      tableRule.test(lines[i + 1]!) &&
+      tableRule.test(lines[i + 1]!.trim()) &&
       lines[i + 1]!.includes("-")
     ) {
       const head = cells(line);
@@ -232,6 +249,12 @@ function blocks(lines: string[]): HTMLElement[] {
       i += 2;
       while (i < lines.length && lines[i]!.includes("|") && lines[i]!.trim())
         rows.push(cells(lines[i++]!));
+      const missing = rows.reduce(
+        (sum, row) => sum + Math.max(0, head.length - row.length),
+        0,
+      );
+      const padded = missing <= padding;
+      if (padded) padding -= missing;
       out.push(
         h(
           "div",
@@ -251,7 +274,10 @@ function blocks(lines: string[]): HTMLElement[] {
                 h(
                   "tr",
                   {},
-                  ...head.map((_, k) => h("td", {}, ...inline(row[k] ?? ""))),
+                  ...(padded
+                    ? head.map((_, k) => row[k] ?? "")
+                    : row.slice(0, head.length)
+                  ).map((cell) => h("td", {}, ...inline(cell))),
                 ),
               ),
             ),
@@ -341,5 +367,6 @@ function list(
 
 /** The reply as Markdown blocks built only from text nodes. */
 export function markdown(text: string): HTMLElement[] {
+  padding = PADDED_CELLS;
   return blocks(text.replace(/\r\n?/g, "\n").split("\n"));
 }

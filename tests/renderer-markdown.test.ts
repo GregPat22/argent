@@ -204,3 +204,58 @@ test("line breaks around inline code leave no empty decorated lines", () => {
     ["UL", ["LI", ["CODE", "one line"]], ["LI", "next"]],
   ]);
 });
+
+test("headings keep a name that ends in a hash and drop only closing marks", () => {
+  assert.deepEqual(render("## Move to C#\n# Plan ##\n### #").map(shape), [
+    ["H4", "Move to C#"],
+    ["H3", "Plan"],
+    ["H5"],
+  ]);
+});
+
+test("short rows are padded in an ordinary table", () => {
+  const [table] = render("| a | b |\n| - | - |\n| 1 |");
+  assert.deepEqual(shape(table!), [
+    "DIV",
+    [
+      "TABLE",
+      ["THEAD", ["TR", ["TH", "a"], ["TH", "b"]]],
+      ["TBODY", ["TR", ["TD", "1"], ["TD"]]],
+    ],
+  ]);
+});
+
+test("the longest recorded reply cannot exhaust the window's stack, memory or time", () => {
+  const size = 65_536;
+  const fill = (text: string) => text.repeat(Math.ceil(size / text.length));
+  const hostile = {
+    "nested quotes": ">".repeat(size),
+    "nested quotes with text": `${fill("> ")}end`,
+    "a wide table of empty rows": `${"|a".repeat(200)}\n${"|-".repeat(200)}\n${fill("|\n")}`,
+    "a heading with a gap": `# a${" ".repeat(size)}b`,
+    "a heading broken by a line separator": `# ${" ".repeat(size)}\u2028b`,
+    "a list item broken by a line separator": `- ${" ".repeat(size)}x\u2028b`,
+    "a nested item broken by a line separator": `- a\n  - ${" ".repeat(size / 2)}${"x".repeat(size / 2)}\u2028b`,
+    "many small tables of empty rows": fill(
+      `${"|".repeat(101)}\n|-|\n${"|\n".repeat(49)}\n`,
+    ),
+    "a table divider with a gap": `a|\n${" ".repeat(size)}-b`,
+    "paragraphs of open links": fill(`${"[".repeat(3_990)}\n\n`),
+    "paragraphs of open emphasis": fill(`${"*a ".repeat(1_300)}\n\n`),
+    "deepening lists": Array.from(
+      { length: 360 },
+      (_, depth) => `${" ".repeat(depth)}- a`,
+    ).join("\n"),
+    "an endless fence marker": "~".repeat(size),
+  };
+  for (const [name, text] of Object.entries(hostile)) {
+    const started = Date.now();
+    const nodes = all(render(text));
+    assert.ok(Date.now() - started < 5_000, `${name}: time`);
+    assert.ok(nodes.length <= 2 * size, `${name}: ${nodes.length} nodes`);
+    // Marks may become elements; the letters must all survive.
+    const letters = (value: string) => value.replace(/[^a-z]/g, "").length;
+    const shown = nodes.reduce((sum, n) => sum + letters(n.textContent), 0);
+    assert.equal(shown, letters(text), `${name}: text`);
+  }
+});

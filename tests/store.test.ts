@@ -212,6 +212,19 @@ test("a log line's request kind is one of the recorded kinds, on tool lines only
     () => store.appendLog(run.id, token, "x", 1004, "text", "command"),
     /Invalid tool request kind/,
   );
+  // Only a reply has room for more than a label, and only a reply can be cut.
+  assert.throws(
+    () => store.appendLog(run.id, token, "x".repeat(2049), 1004, "tool"),
+    /at most 2048 characters/,
+  );
+  assert.throws(
+    () => store.appendLog(run.id, token, "x".repeat(65537), 1004, "text"),
+    /at most 65536 characters/,
+  );
+  assert.throws(
+    () => store.appendLog(run.id, token, "x", 1004, "status", undefined, true),
+    /Only an agent's reply/,
+  );
   const logs = store
     .events(run.id)
     .filter((event) => event.type === "agent.log")

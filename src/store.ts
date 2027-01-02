@@ -32,6 +32,7 @@ import {
 import {
   DomainError,
   requireInteger,
+  LOG_CHARACTERS,
   TASK_CHARACTERS,
   requireString,
   type Evidence,
@@ -1735,10 +1736,19 @@ export class Store {
     at?: number,
     kind: LogKind = "text",
     request?: ToolRequest,
+    /** Argent recorded only the start of this reply. */
+    cut = false,
   ): void {
     this.requireAgentRun(id);
-    requireString(message, "message", 2048);
     if (!LOG_KINDS.has(kind)) throw new DomainError(400, "Invalid log kind");
+    const reply = kind === "text" && !this.getRun(id).simulation;
+    requireString(
+      message,
+      "message",
+      reply ? LOG_CHARACTERS.reply : LOG_CHARACTERS.line,
+    );
+    if (cut && !reply)
+      throw new DomainError(400, "Only an agent's reply can be marked as cut");
     // Only a tool request or a tool's error result carries its kind.
     if (
       request !== undefined &&
@@ -1771,6 +1781,7 @@ export class Store {
               message,
               kind,
               ...(request ? { request } : {}),
+              ...(cut ? { cut } : {}),
               simulation: false,
             },
         now,

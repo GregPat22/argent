@@ -425,6 +425,32 @@ test("a finished turn shows the agent's reply as Markdown built from text", asyn
   assert.ok(says.text.includes("<b>kept</b> literal"));
 });
 
+test("a reply Argent cut says so in Argent's voice, and a whole one does not", async () => {
+  const app = await launch();
+  const reply = (cursor: number, data: object) =>
+    app.history.push({
+      cursor,
+      runId: app.run.id,
+      type: "agent.log",
+      data: { kind: "text", ...data },
+      createdAt: cursor,
+    });
+  reply(1, { message: "```\ncode that never closes…", cut: true });
+  reply(2, { message: "The agent wrote an ellipsis itself…" });
+  await app.poll();
+  app.run.status = "completed";
+  await app.poll();
+  const says = app.element("transcript").find((e) => e.className === "says");
+  assert.deepEqual(
+    says?.children.map((child) => child.className),
+    ["says-label", "says-text", "says-cut", "says-text"],
+  );
+  assert.equal(
+    says.children[2]!.textContent,
+    "This reply was longer. Argent recorded its first 26 characters. Ask the agent for the rest.",
+  );
+});
+
 test("a busy local turn keeps the latest comment, typed requests and errors apart from evidence", async () => {
   const app = await launch();
   const push = (kind: string, message: string, request?: string) => {
