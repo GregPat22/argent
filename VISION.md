@@ -86,9 +86,8 @@ checks Argent runs itself, a report of whether the commit changed what judges
 it (its tests, what the approved commands run, or its dependencies) and a
 human-controlled pull request that a person can merge from Argent, bound to
 the commit they reviewed. It includes review by exception: one list that says
-which workspaces need a person and why. [Codex and per-run model and effort choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) are
-in development for that release. The local composer already supports Claude Code model and
-effort requests. [In-chat permission requests](docs/specs/0013-local-mvp.md#claude-code-permission-requests-in-development)
+which workspaces need a person and why. It also includes
+[Codex and per-run model and effort choice](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) for both agents. [In-chat permission requests](docs/specs/0013-local-mvp.md#claude-code-permission-requests-in-development)
 are in development so the developer can grant command access for the rest
 of one message while Claude Code waits. Checked links between workspaces follow the release, as an experiment:
 Argent warns when two linked workspaces changed the same paths and runs the
@@ -110,7 +109,7 @@ Whether they keep using a capability decides whether it stays.
 
 ## Today
 
-Claude Code runs in local worktrees, with Codex support in development, and the desktop changes panel shows
+Claude Code and Codex run in local worktrees, and the desktop changes panel shows
 current changed files and a bounded diff against the workspace base. Live diffs are
 observations of current files, not checks or immutable evidence. Argent runs approved checks against an exact commit after consent.
 Before consent, the judging-changes report lists recognised changes to tests,

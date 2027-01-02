@@ -1,7 +1,7 @@
 # Architecture
 
 Status: the M0 engine, the P1 local desktop prototype and the P2 desktop shell are
-implemented. The desktop app runs Claude Code, and Codex in development, in local worktrees
+implemented. The desktop app runs Claude Code and Codex in local worktrees
 with changes, exact-commit checks and confirmed GitHub draft publication
 ([local MVP](docs/specs/0013-local-mvp.md)). GitHub-URL workspaces and cloud work remain simulated. The managed architecture below is
 the proposed later target.
@@ -484,7 +484,7 @@ with the original tool input. A failed switch stops the turn. The grant
 records consent, never proof that a command ran. Restart loses the live
 pipe and any unanswered request. No worker reconstructs it from events.
 
-[Codex support](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) is in development.
+[Codex support](docs/specs/0013-local-mvp.md#l16-codex-and-model-choice) uses the same path.
 The workspace owns the agent choice. The store copies it onto each run at
 enqueue time and defaults existing local rows to Claude Code. The desktop
 service checks readiness for that CLI. The worker refuses a mismatched agent.

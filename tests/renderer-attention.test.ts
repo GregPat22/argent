@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { Workspace } from "../src/domain.js";
 import type { WorkspaceSummary } from "../src/workspace-summary.js";
 import {
+  AttentionMonitor,
   AttentionNotifications,
   OPERATIONS,
 } from "../src/desktop/attention-notifications.js";
@@ -363,4 +364,181 @@ test("a commit, publication or archive still in flight raises no banner until it
     "publishDraft",
     "restoreWorkspace",
   ]);
+});
+
+/** A service whose workspace and summary readings the test controls. */
+function monitored() {
+  const seen: string[] = [];
+  const asked: unknown[][] = [];
+  const service = {
+    connected: true,
+    workspaces: [workspace()],
+    items: [summary({ agent: agent("running") })],
+    /** Runs while a reading is on its way back. */
+    during: () => {},
+  };
+  const monitor = new AttentionMonitor(
+    async (method, args) => {
+      asked.push([method, args]);
+      if (!service.connected) return { ok: false, error: "disconnected" };
+      const value =
+        method === "listWorkspaces"
+          ? { items: service.workspaces, nextCursor: null }
+          : method === "workspaceSummaries"
+            ? service.items
+            : null;
+      if (method === "workspaceSummaries") service.during();
+      return { ok: true, value };
+    },
+    (ws, reason) => seen.push(ws.id + " " + reason),
+  );
+  const fromWindow = async () => {
+    await monitor.call("listWorkspaces", []);
+    await monitor.call("workspaceSummaries", [["one"]]);
+  };
+  return { seen, asked, service, monitor, fromWindow };
+}
+
+test("a closed window still notifies once of a new reason to act", async () => {
+  const { seen, asked, service, monitor, fromWindow } = monitored();
+  const closed = () => true;
+  await fromWindow();
+  await monitor.readClosed(closed);
+  assert.deepEqual(seen, []);
+  const waiting = agent("running");
+  service.items = [
+    summary({ agent: { ...waiting!, awaitingPermission: true } }),
+  ];
+  await monitor.readClosed(closed);
+  await monitor.readClosed(closed);
+  assert.deepEqual(seen, ["one Claude Code needs permission"]);
+  // The window that opens next reads the same reason: no second banner.
+  await fromWindow();
+  assert.deepEqual(seen, ["one Claude Code needs permission"]);
+  // It only ever reads the two lists the window itself reads.
+  assert.deepEqual(
+    [...new Set(asked.map(([method]) => method))],
+    ["listWorkspaces", "workspaceSummaries"],
+  );
+});
+
+test("a reason already known before the window closed stays quiet", async () => {
+  const { seen, service, monitor, fromWindow } = monitored();
+  service.items = [summary({ agent: agent("failed") })];
+  await fromWindow();
+  await monitor.readClosed(() => true);
+  assert.deepEqual(seen, []);
+});
+
+test("a window closed before its first reading starts from a quiet one", async () => {
+  const { seen, asked, service, monitor } = monitored();
+  service.items = [summary({ agent: agent("failed") })];
+  await monitor.readClosed(() => true);
+  assert.deepEqual(asked.at(-1), ["workspaceSummaries", [["one"]]]);
+  assert.deepEqual(seen, []);
+});
+
+test("a closed-window reading overtaken by a new window is discarded", async () => {
+  const { seen, service, monitor, fromWindow } = monitored();
+  await fromWindow();
+  let open = false;
+  service.items = [summary({ agent: agent("failed") })];
+  service.during = () => {
+    open = true;
+  };
+  await monitor.readClosed(() => !open);
+  assert.deepEqual(seen, []);
+  service.during = () => {};
+  await fromWindow();
+  assert.deepEqual(seen, ["one Last task failed"]);
+});
+
+test("a disconnected service raises nothing while the window is closed", async () => {
+  const { seen, asked, service, monitor, fromWindow } = monitored();
+  await fromWindow();
+  service.connected = false;
+  await monitor.readClosed(() => true);
+  assert.deepEqual(asked.at(-1), ["listWorkspaces", []]);
+  service.connected = true;
+  service.items = [summary({ agent: agent("failed") })];
+  await monitor.readClosed(() => true);
+  assert.deepEqual(seen, ["one Last task failed"]);
+});
+
+test("a draft still being published when the window closes is not an outcome", async () => {
+  const seen: string[] = [];
+  let finish = () => {};
+  const pushing = summary({
+    publication: published({
+      status: "needs_attention",
+      phase: "push",
+      url: null,
+    }),
+  });
+  let items = [summary({ agent: agent("completed") })];
+  const monitor = new AttentionMonitor(
+    async (method) => {
+      if (method === "publishDraft")
+        await new Promise<void>((resolve) => (finish = resolve));
+      return {
+        ok: true,
+        value:
+          method === "listWorkspaces"
+            ? { items: [workspace()], nextCursor: null }
+            : items,
+      };
+    },
+    (ws, reason) => seen.push(ws.id + " " + reason),
+  );
+  await monitor.call("listWorkspaces", []);
+  await monitor.call("workspaceSummaries", [["one"]]);
+  const publishing = monitor.call("publishDraft", ["one"]);
+  items = [pushing];
+  await monitor.readClosed(() => true);
+  assert.deepEqual(seen, []);
+  finish();
+  await publishing;
+  await monitor.readClosed(() => true);
+  assert.deepEqual(seen, ["one Draft publication needs inspection"]);
+});
+
+test("a draft that starts publishing during a reading is not an outcome yet", async () => {
+  const seen: string[] = [];
+  let finish = () => {};
+  let publishing: Promise<unknown> | undefined;
+  let items = [summary({ agent: agent("completed") })];
+  let publishes = false;
+  const monitor = new AttentionMonitor(
+    async (method) => {
+      if (method === "publishDraft")
+        await new Promise<void>((resolve) => (finish = resolve));
+      // The person confirms after this reading was asked for.
+      if (method === "workspaceSummaries" && publishes)
+        publishing ??= monitor.call("publishDraft", ["one"]);
+      return {
+        ok: true,
+        value:
+          method === "listWorkspaces"
+            ? { items: [workspace()], nextCursor: null }
+            : items,
+      };
+    },
+    (ws, reason) => seen.push(ws.id + " " + reason),
+  );
+  await monitor.call("listWorkspaces", []);
+  await monitor.call("workspaceSummaries", [["one"]]);
+  publishes = true;
+  items = [
+    summary({
+      publication: published({
+        status: "needs_attention",
+        phase: "push",
+        url: null,
+      }),
+    }),
+  ];
+  await monitor.call("workspaceSummaries", [["one"]]);
+  assert.deepEqual(seen, []);
+  finish();
+  await publishing;
 });

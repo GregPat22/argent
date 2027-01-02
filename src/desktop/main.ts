@@ -13,12 +13,8 @@ import { readModelCatalog } from "./model-catalog.js";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { Workspace, Page } from "../domain.js";
-import type { WorkspaceSummary } from "../workspace-summary.js";
-import {
-  AttentionNotifications,
-  OPERATIONS,
-} from "./attention-notifications.js";
+import type { Workspace } from "../domain.js";
+import { AttentionMonitor } from "./attention-notifications.js";
 import { APP_URL, DesktopClient, trustedSender } from "./bridge.js";
 import { ensureService } from "./service-client.js";
 import { WINDOW_BUTTONS } from "./window-chrome.js";
@@ -152,11 +148,7 @@ else {
       (_contents, _permission, callback) => callback(false),
     );
     session.defaultSession.setPermissionCheckHandler(() => false);
-    const notifications = new AttentionNotifications();
-    const listed = new Map<string, Workspace>();
     const banners = new Map<string, Notification>();
-    /** This window's commit, publication and archive requests in flight. */
-    const operating = new Map<string, number>();
     function notify(workspace: Workspace, reason: string) {
       if (!Notification.isSupported()) return;
       const id = workspace.id;
@@ -181,6 +173,23 @@ else {
         else open();
       });
       banner.show();
+    }
+    const monitor = new AttentionMonitor(
+      (method, args) => client.call(method, args),
+      notify,
+    );
+    let closedTimer: ReturnType<typeof setTimeout> | undefined;
+    /** Keeps reading for a new reason to act until a window opens. */
+    function watchClosedWindow() {
+      clearTimeout(closedTimer);
+      closedTimer = setTimeout(() => {
+        if (window) return;
+        void monitor
+          .readClosed(() => !window)
+          .finally(() => {
+            if (!window) watchClosedWindow();
+          });
+      }, 2000);
     }
     ipcMain.handle(
       "argent:call",
@@ -208,43 +217,7 @@ else {
           if (codexIcon) catalog.codex.icon = "./codex.png";
           return { ok: true, value: catalog };
         }
-        // A summary read that overlaps one of this window's own commit,
-        // publication or archive requests says nothing yet about its outcome.
-        const overlapping = new Set(operating.keys());
-        const target =
-          typeof method === "string" &&
-          OPERATIONS.has(method) &&
-          Array.isArray(args) &&
-          typeof args[0] === "string"
-            ? args[0]
-            : null;
-        if (target) operating.set(target, (operating.get(target) ?? 0) + 1);
-        let reply;
-        try {
-          reply = await client.call(method, args);
-        } finally {
-          if (target) {
-            const count = operating.get(target)! - 1;
-            if (count) operating.set(target, count);
-            else operating.delete(target);
-          }
-        }
-        for (const id of operating.keys()) overlapping.add(id);
-        if (reply.ok && method === "listWorkspaces") {
-          for (const workspace of (reply.value as Page<Workspace>).items)
-            listed.set(workspace.id, workspace);
-        } else if (reply.ok && method === "getWorkspace") {
-          const workspace = reply.value as Workspace;
-          listed.set(workspace.id, workspace);
-        } else if (reply.ok && method === "workspaceSummaries") {
-          notifications.observe(
-            listed,
-            reply.value as WorkspaceSummary[],
-            notify,
-            overlapping,
-          );
-        }
-        return reply;
+        return monitor.call(method, args);
       },
     );
 
@@ -276,7 +249,9 @@ else {
         event.preventDefault(),
       );
       created.once("closed", () => {
-        if (window === created) window = null;
+        if (window !== created) return;
+        window = null;
+        watchClosedWindow();
       });
       void created
         .loadURL(APP_URL)

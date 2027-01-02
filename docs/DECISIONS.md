@@ -69,6 +69,21 @@ Record the reason and evidence here when a choice is resolved.
 
 ## Engineering decisions
 
+### Codex is complete, and a closed window still notifies — 2 January 2027
+
+Accepted by the maintainers.
+
+- **Work-queue item 12 is complete.** One real task with each agent is
+  [recorded and compared](specs/0013-local-mvp.md#what-the-two-tasks-show-together).
+  Codex is no longer labelled in development. Its limit stays stated: in Edits
+  only it can apply patches but cannot read files. Item 15 is next.
+- **Argent also notifies with its window closed.** On macOS the app keeps
+  running without a window, and an agent waiting for permission was then
+  silent. The app now takes the window's own readings until one opens, under
+  the same [notification rule](specs/0020-cockpit.md#diff-feedback-and-desktop-notifications).
+  It reads only the local service, never a repository. After Quit there are no
+  notifications.
+
 ### Desktop permission and rename regressions (in development) — 21 December 2026
 
 The [composer checks](specs/0015-desktop-restyle.md#first-message-and-permission-recovery-in-development)
